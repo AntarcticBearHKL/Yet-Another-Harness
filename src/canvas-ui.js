@@ -758,16 +758,6 @@ function buildCanvasManagerPanel(manager, team, node) {
   head.append(
     el('span', 'canvas-management-card-title', manager.title || '产品经理')
   );
-  const clear = el('button', 'canvas-manager-clear', '清空');
-  clear.type = 'button';
-  clear.title = '清空与产品经理的对话';
-  clear.addEventListener('pointerdown', (event) => event.stopPropagation());
-  clear.addEventListener('click', async (event) => {
-    event.preventDefault();
-    event.stopPropagation();
-    await window.clearManagerConversation?.(manager);
-  });
-  head.append(clear);
   panelEl.append(head);
 
   panelEl.title = manager.title || '产品经理';
@@ -2811,13 +2801,16 @@ async function stopManagerTeam(managerId) {
   }
 }
 
-function deleteManagerNode(managerId) {
+function deleteManagerNode(managerId, options = {}) {
   const manager = state.sessions.find(
     (session) => session.id === managerId
   );
   if (!manager) return;
+  const reset = options.reset === true;
   openConfirm({
-    text: '删除这个管理 node 和 group 里的全部内容？所有工作 node、Agile、调度器、报告等都会一起删除，无法恢复。',
+    text: reset
+      ? '重置整个工作区？所有对话（产品经理、架构师、工程师）、交互项、Agile、调度器、报告等都会清空，无法恢复。'
+      : '删除这个管理 node 和 group 里的全部内容？所有工作 node、Agile、调度器、报告等都会一起删除，无法恢复。',
     action: async () => {
       await window.flushChats?.();
       try {
@@ -2895,10 +2888,11 @@ function openCanvasNodeMenu(sessionId, x, y) {
         action: () => void stopManagerTeam(session.id),
       },
       {
-        label: '删除管理 node',
+        label: '重置全部',
         icon: RING_ICONS.trash,
         danger: true,
-        action: () => deleteManagerNode(session.id),
+        action: () =>
+          deleteManagerNode(session.id, { reset: true }),
       }
     );
     openActionMenu({ x, y, items });
@@ -2965,22 +2959,37 @@ function openCanvasNodeMenu(sessionId, x, y) {
 function openCanvasWorkspaceMenu(projectId, x, y) {
   const project = state.projects.find((item) => item.id === projectId);
   if (!project) return;
+  const manager = state.sessions.find(
+    (session) =>
+      session.nodeRole === 'manager' &&
+      session.projectId === projectId &&
+      !session.archivedAt
+  );
+  const items = [
+    {
+      label: '编辑',
+      icon: RING_ICONS.rename,
+      action: () => openProjectDialog('edit', projectId),
+    },
+    {
+      label: '删除',
+      icon: RING_ICONS.trash,
+      danger: true,
+      action: () => confirmDeleteProject(projectId),
+    },
+  ];
+  if (manager) {
+    items.push({
+      label: '重置全部',
+      icon: RING_ICONS.trash,
+      danger: true,
+      action: () => deleteManagerNode(manager.id, { reset: true }),
+    });
+  }
   openActionMenu({
     x,
     y,
-    items: [
-      {
-        label: '编辑',
-        icon: RING_ICONS.rename,
-        action: () => openProjectDialog('edit', projectId),
-      },
-      {
-        label: '删除',
-        icon: RING_ICONS.trash,
-        danger: true,
-        action: () => confirmDeleteProject(projectId),
-      },
-    ],
+    items,
   });
 }
 
