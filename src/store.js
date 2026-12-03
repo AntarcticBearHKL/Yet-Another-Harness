@@ -1632,6 +1632,163 @@ function saveStructure(chats) {
   return normalized;
 }
 
+function resetManagerGroup(managerId) {
+  const id = String(managerId || '').trim();
+  const empty = { managerId: id, workSessionIds: [], systemNodeIds: [] };
+  if (!id) return empty;
+  const database = openDb();
+  const row = database
+    .prepare('SELECT * FROM sessions WHERE id = ?')
+    .get(id);
+  if (!row || row.node_role !== 'manager') return empty;
+  const group = managerGroupIds(id);
+  const workSessionIds = group.sessionIds.filter((sessionId) => sessionId !== id);
+  let rawConfig = null;
+  try {
+    rawConfig = row.node_config ? JSON.parse(row.node_config) : null;
+  } catch {
+    rawConfig = null;
+  }
+  const currentConfig = normalizeNodeConfig(rawConfig) || {};
+  const nodeConfig = normalizeNodeConfig({
+    kind: 'manager',
+    directories: currentConfig.directories || [],
+    files: [],
+    engineerCount: currentConfig.engineerCount || 3,
+  });
+  const title = titleForNode(MANAGER_SESSION_TITLE, 'manager');
+  const hash = metadataHash({
+    title,
+    system: row.system,
+    agentId: row.agent_id,
+    projectId: row.project_id,
+    subagent: false,
+    parentSessionId: null,
+    nodeRole: 'manager',
+    managerId: null,
+    nodeConfig,
+    mcpDisabled: [],
+  });
+  const now = Date.now();
+  database.exec('BEGIN IMMEDIATE');
+  try {
+    if (workSessionIds.length > 0) {
+      const placeholders = workSessionIds.map(() => '?').join(',');
+      for (const table of [
+        'steps',
+        'requests',
+        'messages',
+        'runs',
+        'events',
+        'archive_jobs',
+      ]) {
+        database
+          .prepare(`DELETE FROM ${table} WHERE session_id IN (${placeholders})`)
+          .run(...workSessionIds);
+      }
+      database
+        .prepare(`DELETE FROM sessions WHERE id IN (${placeholders})`)
+        .run(...workSessionIds);
+    }
+    database.prepare('DELETE FROM system_nodes WHERE manager_id = ?').run(id);
+    for (const table of [
+      'steps',
+      'requests',
+      'messages',
+      'runs',
+      'events',
+      'archive_jobs',
+    ]) {
+      database.prepare(`DELETE FROM ${table} WHERE session_id = ?`).run(id);
+    }
+    database
+      .prepare(
+        `UPDATE sessions
+         SET title = ?, agents_md = NULL, mcp_disabled = '[]', fold_state = NULL,
+             pending_queue = '[]', goal = NULL, compaction = NULL,
+             frozen = 0, subagent = 0, parent_session_id = NULL,
+             node_role = 'manager', manager_id = NULL,
+             archived_at = NULL, archived_status = NULL,
+             node_config = ?, content_hash = ?, updated_at = ?
+         WHERE id = ?`
+      )
+      .run(title, JSON.stringify(nodeConfig), hash, now, id);
+    database.exec('COMMIT');
+  } catch (error) {
+    try {
+      database.exec('ROLLBACK');
+    } catch {
+      /* ignore */
+    }
+    throw error;
+  }
+  return {
+    managerId: id,
+    workSessionIds,
+    systemNodeIds: group.systemNodeIds,
+  };
+}
+
+function cleanupOrphans() {
+  const database = openDb();
+  const managerIds = new Set(
+    database
+      .prepare("SELECT id FROM sessions WHERE node_role = 'manager'")
+      .all()
+      .map((row) => String(row.id))
+  );
+  const workSessionIds = database
+    .prepare(
+      "SELECT id FROM sessions WHERE node_role = 'work' AND (manager_id IS NULL OR manager_id = '')"
+    )
+    .all()
+    .map((row) => String(row.id));
+  const systemNodeIds = database
+    .prepare('SELECT id, manager_id FROM system_nodes')
+    .all()
+    .filter((row) => !managerIds.has(String(row.manager_id || '')))
+    .map((row) => String(row.id));
+  if (workSessionIds.length === 0 && systemNodeIds.length === 0) {
+    return { workSessionIds, systemNodeIds };
+  }
+  database.exec('BEGIN IMMEDIATE');
+  try {
+    if (workSessionIds.length > 0) {
+      const placeholders = workSessionIds.map(() => '?').join(',');
+      for (const table of [
+        'steps',
+        'requests',
+        'messages',
+        'runs',
+        'events',
+        'archive_jobs',
+      ]) {
+        database
+          .prepare(`DELETE FROM ${table} WHERE session_id IN (${placeholders})`)
+          .run(...workSessionIds);
+      }
+      database
+        .prepare(`DELETE FROM sessions WHERE id IN (${placeholders})`)
+        .run(...workSessionIds);
+    }
+    if (systemNodeIds.length > 0) {
+      const placeholders = systemNodeIds.map(() => '?').join(',');
+      database
+        .prepare(`DELETE FROM system_nodes WHERE id IN (${placeholders})`)
+        .run(...systemNodeIds);
+    }
+    database.exec('COMMIT');
+  } catch (error) {
+    try {
+      database.exec('ROLLBACK');
+    } catch {
+      /* ignore */
+    }
+    throw error;
+  }
+  return { workSessionIds, systemNodeIds };
+}
+
 function clearSession(sessionId) {
   const id = String(sessionId || '').trim();
   if (!id) return false;
@@ -2707,6 +2864,8 @@ module.exports = {
   deleteSessionsTree,
   managerGroupIds,
   deleteManagerGroup,
+  resetManagerGroup,
+  cleanupOrphans,
   appendMessage,
   replaceSessionMessages,
   createSession,

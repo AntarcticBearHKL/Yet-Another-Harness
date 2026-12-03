@@ -70,6 +70,8 @@ const dom = {
   managerDropEmpty: $('manager-drop-empty'),
   managerDropChips: $('manager-drop-chips'),
   managerComposerError: $('manager-composer-error'),
+  managerCancel: $('manager-cancel'),
+  managerSubmit: $('manager-submit'),
   projectName: $('project-name'),
   projectDrop: $('project-drop'),
   projectDirs: $('project-dirs'),
@@ -747,6 +749,9 @@ function openManagerComposer(managerId = null) {
       : 3,
   };
   if (dom.managerComposerError) dom.managerComposerError.hidden = true;
+  if (dom.managerSubmit) {
+    dom.managerSubmit.textContent = manager ? '保存' : '创建';
+  }
   if (dom.managerComposerTitle) {
     dom.managerComposerTitle.textContent = manager
       ? '配置产品经理'
@@ -10232,6 +10237,10 @@ function bindEvents() {
   });
   dom.managerComposer?.addEventListener('click', (event) => {
     if (event.target === dom.managerComposer) closeManagerComposer();
+  });
+  dom.managerCancel?.addEventListener('click', () => closeManagerComposer());
+  dom.managerSubmit?.addEventListener('click', () => {
+    void createManagerFromComposer();
   });
   dom.managerComposer?.addEventListener('contextmenu', (event) => {
     event.preventDefault();

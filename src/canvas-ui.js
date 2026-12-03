@@ -1972,6 +1972,7 @@ function renderCanvasNodes(index) {
       });
     });
   }
+  if (canvasWorkspaceMode()) return;
   for (const root of regularRoots) {
     const node = canvasState.nodes[root.id];
     if (!node) continue;
@@ -2801,51 +2802,77 @@ async function stopManagerTeam(managerId) {
   }
 }
 
-function deleteManagerNode(managerId, options = {}) {
+function resetManagerWorkspace(managerId) {
   const manager = state.sessions.find(
-    (session) => session.id === managerId
+    (session) => session.id === managerId && session.nodeRole === 'manager'
   );
   if (!manager) return;
-  const reset = options.reset === true;
   openConfirm({
-    text: reset
-      ? '重置整个工作区？所有对话（产品经理、架构师、工程师）、交互项、Agile、调度器、报告等都会清空，无法恢复。'
-      : '删除这个管理 node 和 group 里的全部内容？所有工作 node、Agile、调度器、报告等都会一起删除，无法恢复。',
+    text: '清空这个项目的所有记录？所有对话（产品经理、架构师、工程师）、交互项、Agile、调度器和报告都会清空，项目本身保留。',
     action: async () => {
       await window.flushChats?.();
       try {
         const result = await requestJson(
-          `/api/managers/${encodeURIComponent(managerId)}`,
-          { method: 'DELETE' }
+          `/api/managers/${encodeURIComponent(managerId)}/reset`,
+          { method: 'POST' }
         );
-        const ids = new Set([
-          managerId,
-          ...(Array.isArray(result?.sessionIds) ? result.sessionIds : []),
-          ...(Array.isArray(result?.systemNodeIds) ? result.systemNodeIds : []),
-        ]);
+        const workIds = new Set(
+          Array.isArray(result?.workSessionIds) ? result.workSessionIds : []
+        );
+        const nodeIds = new Set(
+          Array.isArray(result?.systemNodeIds) ? result.systemNodeIds : []
+        );
         state.sessions = state.sessions.filter(
-          (session) => !ids.has(session.id)
+          (session) => !workIds.has(session.id)
         );
+        const currentManager = state.sessions.find(
+          (session) => session.id === managerId
+        );
+        if (currentManager) {
+          currentManager.msgs = [];
+          currentManager.pendingQueue = [];
+          currentManager.goal = null;
+          currentManager.compaction = null;
+          currentManager.foldState = null;
+          currentManager.agentsMd = null;
+          currentManager.title = '产品经理';
+          currentManager.nodeConfig = {
+            kind: 'manager',
+            directories: Array.isArray(currentManager.nodeConfig?.directories)
+              ? currentManager.nodeConfig.directories
+              : [],
+            files: [],
+            engineerCount: Math.max(
+              3,
+              Number(currentManager.nodeConfig?.engineerCount) || 3
+            ),
+          };
+        }
         canvasState.systemNodes = canvasState.systemNodes.filter(
-          (node) => !ids.has(node.id)
+          (node) => !nodeIds.has(node.id)
         );
-        for (const id of ids) delete canvasState.nodes[id];
+        for (const id of [...workIds, ...nodeIds]) {
+          delete canvasState.nodes[id];
+        }
         canvasState.frames = (canvasState.frames || [])
           .map((frame) => ({
             ...frame,
-            nodeIds: (frame.nodeIds || []).filter((id) => !ids.has(id)),
+            nodeIds: (frame.nodeIds || []).filter(
+              (id) => !workIds.has(id) && !nodeIds.has(id)
+            ),
           }))
           .filter((frame) => frame.nodeIds.length > 0);
         const selectionHit =
-          [...canvasState.selectedIds].some((id) => ids.has(id)) ||
-          ids.has(canvasState.selectedId);
+          [...canvasState.selectedIds].some(
+            (id) => workIds.has(id) || nodeIds.has(id)
+          ) || workIds.has(canvasState.selectedId);
         if (selectionHit) canvasClearSelection();
         renderCanvas();
         scheduleCanvasSave();
         await window.refreshChats?.();
         await reloadCanvas();
       } catch (error) {
-        console.error('delete manager group failed', error);
+        console.error('reset manager workspace failed', error);
       }
     },
   });
@@ -2888,11 +2915,10 @@ function openCanvasNodeMenu(sessionId, x, y) {
         action: () => void stopManagerTeam(session.id),
       },
       {
-        label: '重置全部',
+        label: '清空记录',
         icon: RING_ICONS.trash,
         danger: true,
-        action: () =>
-          deleteManagerNode(session.id, { reset: true }),
+        action: () => resetManagerWorkspace(session.id),
       }
     );
     openActionMenu({ x, y, items });
@@ -2980,10 +3006,10 @@ function openCanvasWorkspaceMenu(projectId, x, y) {
   ];
   if (manager) {
     items.push({
-      label: '重置全部',
+      label: '清空记录',
       icon: RING_ICONS.trash,
       danger: true,
-      action: () => deleteManagerNode(manager.id, { reset: true }),
+      action: () => resetManagerWorkspace(manager.id),
     });
   }
   openActionMenu({

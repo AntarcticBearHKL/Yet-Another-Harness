@@ -1405,6 +1405,170 @@ test('deleteManagerGroup removes work nodes, subagents and system nodes', () => 
   });
 });
 
+test('resetManagerGroup clears records but keeps the manager and project', () => {
+  withStoreDir(() => {
+    store.saveChats({
+      projects: [{ id: 'p1', name: 'Project 1', directories: ['C:\\work'] }],
+      sessions: [
+        {
+          id: 'm1',
+          title: 'Manager',
+          system: 'sys',
+          agentId: 'manager',
+          projectId: 'p1',
+          nodeRole: 'manager',
+          nodeConfig: {
+            kind: 'manager',
+            directories: ['C:\\work'],
+            files: ['C:\\work\\old.md'],
+            engineerCount: 4,
+            task: 'old task',
+            taskId: 'tsk-old',
+            reportId: 'sys-old-report',
+          },
+          mcpDisabled: [],
+          pendingQueue: [],
+          msgs: [],
+        },
+        {
+          id: 'w1',
+          title: 'Worker',
+          system: 'sys',
+          agentId: 'basic',
+          projectId: 'p1',
+          nodeRole: 'work',
+          managerId: 'm1',
+          mcpDisabled: [],
+          pendingQueue: [],
+          msgs: [],
+        },
+        {
+          id: 'sub1',
+          title: 'Subagent',
+          system: 'sys',
+          agentId: 'basic',
+          projectId: 'p1',
+          subagent: true,
+          parentSessionId: 'w1',
+          mcpDisabled: [],
+          pendingQueue: [],
+          msgs: [],
+        },
+        {
+          id: 'm2',
+          title: 'Manager 2',
+          system: 'sys',
+          agentId: 'manager',
+          projectId: 'p1',
+          nodeRole: 'manager',
+          mcpDisabled: [],
+          pendingQueue: [],
+          msgs: [],
+        },
+      ],
+      current: 0,
+      seq: 5,
+    });
+    store.appendMessage('m1', 'User', 'hello manager');
+    store.appendMessage('w1', 'User', 'hello worker');
+    store.createSystemNode({
+      id: 'sys-m1',
+      managerId: 'm1',
+      type: 'agile',
+      status: 'running',
+      title: 'Agile',
+    });
+    store.createSystemNode({
+      id: 'sys-m2',
+      managerId: 'm2',
+      type: 'agile',
+      status: 'running',
+      title: 'Agile',
+    });
+
+    const reset = store.resetManagerGroup('m1');
+    assert.deepEqual(new Set(reset.workSessionIds), new Set(['w1', 'sub1']));
+    assert.deepEqual(reset.systemNodeIds, ['sys-m1']);
+
+    const manager = store.getSession('m1');
+    assert.ok(manager);
+    assert.equal(manager.title, '产品经理');
+    assert.equal(manager.nodeRole, 'manager');
+    assert.equal(manager.managerId, null);
+    assert.equal(manager.msgs.length, 0);
+    assert.deepEqual(manager.nodeConfig.directories, ['C:\\work']);
+    assert.equal(manager.nodeConfig.engineerCount, 4);
+    assert.equal(manager.nodeConfig.task, '');
+    assert.equal(manager.nodeConfig.taskId, null);
+    assert.equal(manager.nodeConfig.reportId, null);
+    assert.deepEqual(manager.nodeConfig.files, []);
+
+    assert.equal(store.getSession('w1'), null);
+    assert.equal(store.getSession('sub1'), null);
+    assert.equal(store.getSystemNode('sys-m1'), null);
+    assert.ok(store.getSession('m2'));
+    assert.ok(store.getSystemNode('sys-m2'));
+    assert.ok(store.loadChats().projects.some((project) => project.id === 'p1'));
+  });
+});
+
+test('cleanupOrphans removes unattached work chats and orphan system nodes', () => {
+  withStoreDir(() => {
+    store.saveChats({
+      projects: [{ id: 'p1', name: 'Project 1', directories: ['C:\\work'] }],
+      sessions: [
+        {
+          id: 'm1',
+          title: 'Manager',
+          system: 'sys',
+          agentId: 'manager',
+          projectId: 'p1',
+          nodeRole: 'manager',
+          mcpDisabled: [],
+          pendingQueue: [],
+          msgs: [],
+        },
+        {
+          id: 'orphan',
+          title: 'Chat',
+          system: 'sys',
+          agentId: 'research',
+          projectId: 'p1',
+          nodeRole: 'work',
+          managerId: null,
+          mcpDisabled: [],
+          pendingQueue: [],
+          msgs: [],
+        },
+      ],
+      current: 0,
+      seq: 2,
+    });
+    store.createSystemNode({
+      id: 'sys-m1',
+      managerId: 'm1',
+      type: 'agile',
+      status: 'running',
+      title: 'Agile',
+    });
+    store.createSystemNode({
+      id: 'sys-orphan',
+      managerId: 'missing-manager',
+      type: 'agile',
+      status: 'running',
+      title: 'Agile',
+    });
+
+    const cleaned = store.cleanupOrphans();
+    assert.deepEqual(cleaned.workSessionIds, ['orphan']);
+    assert.deepEqual(cleaned.systemNodeIds, ['sys-orphan']);
+    assert.equal(store.getSession('orphan'), null);
+    assert.equal(store.getSystemNode('sys-orphan'), null);
+    assert.ok(store.getSession('m1'));
+    assert.ok(store.getSystemNode('sys-m1'));
+  });
+});
+
 test('structure saves refuse to wipe every session by accident', () => {
   withStoreDir(() => {
     store.saveStructure({

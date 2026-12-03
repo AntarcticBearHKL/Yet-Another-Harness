@@ -753,6 +753,70 @@ function handleApi(req, res, url) {
     return true;
   }
 
+  if (
+    req.method === 'POST' &&
+    pathname.startsWith('/api/managers/') &&
+    pathname.endsWith('/reset')
+  ) {
+    const managerId = decodeURIComponent(
+      pathname.slice('/api/managers/'.length, -'/reset'.length)
+    ).replace(/\/+$/, '');
+    if (!managerId) {
+      sendJson(res, 400, { error: 'managerId is required' });
+      return true;
+    }
+    const manager = store.getSessionMeta(managerId);
+    if (!manager || manager.nodeRole !== 'manager') {
+      sendJson(res, 404, { error: 'manager not found' });
+      return true;
+    }
+    const group = store.managerGroupIds(managerId);
+    runner.cancelSessionRuns(group.sessionIds);
+    processTools.forgetJobsForProject(manager.projectId);
+    for (const sessionId of group.sessionIds) {
+      systemNodeService.unwatchWorkNode?.(sessionId);
+    }
+    const reset = store.resetManagerGroup(managerId);
+
+    try {
+      const state = canvasStore.state();
+      const ids = new Set([
+        ...(Array.isArray(reset.workSessionIds) ? reset.workSessionIds : []),
+        ...(Array.isArray(reset.systemNodeIds) ? reset.systemNodeIds : []),
+      ]);
+      for (const nodeId of ids) delete state.nodes[nodeId];
+      state.wires = (state.wires || []).filter(
+        (wire) => !ids.has(wire.from) && !ids.has(wire.to)
+      );
+      state.frames = (state.frames || [])
+        .map((frame) => ({
+          ...frame,
+          nodeIds: (frame.nodeIds || []).filter((nodeId) => !ids.has(nodeId)),
+        }))
+        .filter((frame) => frame.nodeIds.length > 0);
+      canvasStore.save(state);
+    } catch (error) {
+      console.error('clean reset canvas failed', error);
+    }
+
+    agileStores.delete(managerId);
+    try {
+      fs.rmSync(agileManagerFile(managerId), { force: true });
+    } catch (error) {
+      console.error('remove reset agile data failed', error);
+    }
+
+    runner.publishGlobal({ type: 'worknodes.changed', managerId });
+    runner.publishGlobal({ type: 'systemnodes.changed', managerId });
+    sendJson(res, 200, {
+      ok: true,
+      managerId,
+      workSessionIds: reset.workSessionIds,
+      systemNodeIds: reset.systemNodeIds,
+    });
+    return true;
+  }
+
   if (req.method === 'DELETE' && pathname.startsWith('/api/managers/')) {
     const managerId = decodeURIComponent(
       pathname.slice('/api/managers/'.length)
@@ -1697,6 +1761,32 @@ localServer.listen(LOCAL_PORT, HOST, () => {
   store.loadChats();
   store.interruptRuns();
   store.archiveUnfinishedSubagents();
+  try {
+    const cleaned = store.cleanupOrphans();
+    const orphanIds = new Set([
+      ...(Array.isArray(cleaned.workSessionIds) ? cleaned.workSessionIds : []),
+      ...(Array.isArray(cleaned.systemNodeIds) ? cleaned.systemNodeIds : []),
+    ]);
+    if (orphanIds.size > 0) {
+      const canvas = canvasStore.state();
+      for (const id of orphanIds) delete canvas.nodes[id];
+      canvas.wires = (canvas.wires || []).filter(
+        (wire) => !orphanIds.has(wire.from) && !orphanIds.has(wire.to)
+      );
+      canvas.frames = (canvas.frames || [])
+        .map((frame) => ({
+          ...frame,
+          nodeIds: (frame.nodeIds || []).filter((id) => !orphanIds.has(id)),
+        }))
+        .filter((frame) => frame.nodeIds.length > 0);
+      canvasStore.save(canvas);
+      console.log(
+        `cleaned ${cleaned.workSessionIds.length} orphan sessions and ${cleaned.systemNodeIds.length} orphan system nodes`
+      );
+    }
+  } catch (error) {
+    console.error('cleanup orphans failed', error);
+  }
   setTimeout(() => ensureChatGitRepos(store.loadChats()), 1000);
   systemNodeService.start();
   fs.mkdirSync(DATA_DIR, { recursive: true });
