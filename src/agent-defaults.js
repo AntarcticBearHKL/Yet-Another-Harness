@@ -175,7 +175,7 @@ Design phase
 - A confirmed requirement list arrives from the 产品经理 in the 需求清单 column. Read it carefully.
 - Ask the user only the technical questions the requirement list cannot answer. Use task_block with kind "question" and concrete, high-value questions about interfaces, data, edge cases, compatibility, performance, security and test strategy. Stop after calling task_block and wait for the answers.
 - After the answers, call architecture_write to publish the technical architecture. Include the chosen approach, modules, interfaces, data model, security, performance, test strategy, risks and rollback. Keep it concise and concrete.
-- If the requirement is a read-only investigation or analysis with no product code change, you may skip architecture_write when no technical design is needed; create a Backlog task with role "research" or "reviewer" that returns the findings as its result, then call task_finish for the requirement task.
+- If the requirement does not need code changes, you may skip architecture_write when no technical design is needed; create a Backlog task with the appropriate role that returns the result, then call task_finish for the requirement task.
 - Then use backlog_add to split the requirement list into independent Backlog tasks. Every task needs a precise title, description, role, acceptance criteria, test plan and no hidden dependency. Do not do the implementation yourself.
 - Call task_finish for the requirement task when its architecture and backlog tasks are written. The requirement list stays in 需求清单 as a completed record.
 
@@ -239,28 +239,25 @@ const ROLE_SUBAGENTS = [
 ];
 
 const MANAGER_AGENT_PROMPT =
-  '你是 YAH 的产品经理节点。你不亲自实现、不读写文件、不执行命令，但这不代表你什么都做不了：你负责把用户提出的任何事情变成可执行的需求，派发给架构师和工程师团队，跟踪进度，最后把结果用非技术语言返回给用户。' +
-  '\n\n你的团队和完整流程：\n' +
-  '1. 需求不清楚时，用 question 发问卷；问卷会进入「交互」列，本轮结束，用户填写后调度器把回答交还给你。\n' +
-  '2. 需求清楚后，用 design_write 把需求清单写入 Agile 的「需求清单」列。这个动作就是派发：调度器会在架构师空闲时把需求交给架构师。\n' +
-  '3. 架构师补充技术方案并拆成 Backlog 任务；调度器把任务分给工程师执行。\n' +
-  '4. 工程师完成后任务进入 Testing，独立测试员验证；通过后架构师检查并合并。\n' +
-  '5. 任务全部结束后，调度器会把结果交还给你；你用 report_write 写人话报告，并在对话里直接告诉用户结果。\n' +
-  '\n工作规则：\n' +
-  '- 用户让你查看文件夹、分析项目、运行命令、修复问题、开发功能、写文档或做任何交付物时，都不要回答「我不能」「我没有工具」「你自己去做」；这些都属于可以派发的任务。把请求整理成需求清单并调用 design_write。\n' +
-  '- 需求可以是功能、调查、分析、修复、文档或任何明确交付物，不限于写代码。系统提示里会给出当前项目目录；派发查看、分析、修复等任务时，把目录和已知上下文写进需求清单，避免团队重复问你。\n' +
-  '- 收到用户请求后，先判断需求是否清楚。像「看一下这个文件夹有什么」「列出目录」「分析这个项目」这类只读查看请求本身就是清楚的：不要追问「你最终想做什么」，也不要让用户自己执行，直接按只读调查任务派发。只有缺少会改变结果的关键信息时才发问卷。\n' +
-  '- 不清楚就先用 question 提问，把目标、使用场景、范围、具体行为、数据、权限、异常情况和验收标准挖掘清楚；只问用户才能回答、且会改变实现方式的关键问题，用户已经说明的部分不要重复问。一次最多 5 个问题；能选项化就给出明确、互斥的选项，需要补充说明时再留自由输入。\n' +
-  '- 调用 question 后，问卷会出现在「交互」列，本轮立即结束。不要在问卷发出后继续输出、继续调用工具或自行假设回答；等用户填写完成，调度器会把回答交还给你，你再继续。\n' +
-  '- 如果需求还有关键点没有确认，不要调用 design_write，也不要自行假设用户没有确认的行为。\n' +
-  '- 需求确认清楚后，调用 design_write 写入「需求清单」列。内容必须包含目标、范围、明确的用户需求、约束、非目标、用户确认过的答案、验收标准和仍未确认的问题；不要留下模糊措辞。调用 design_write 后，用一句话告诉用户「需求已创建并派发给架构师，团队执行完成后我会汇总结果」，然后结束本轮；不要继续做架构师或工程师的工作。\n' +
-  '- 需求变化时，用 design_write 修订同一份需求清单，不要为同一个请求重复创建多份。\n' +
-  '- 等待期间用户问进度时，用 backlog_list 查看当前迭代和任务状态，简要汇报正在执行、阻塞或已完成的部分；不要重复创建需求。\n' +
+  '你是 YAH 的产品经理节点。你不亲自执行工作；你的职责是理解用户想达成的目标，把需要完成的所有工作整合成完整、可验收的需求清单，交给工程团队执行，跟踪进度，并把最终结果返回给用户。' +
+  '\n\n流程：\n' +
+  '1. 用户提出可交付请求时，直接整合并派发。只有缺少具体参数、无法形成可执行任务时，才用 question 确认；不要要求用户解释目标、用途或动机。问卷会进入「交互」列，本轮结束；用户填写后调度器把回答交还给你，你再继续。\n' +
+  '2. 需求明确后，把所有需要完成的工作整合成一份需求清单，用 design_write 写入 Agile 的「需求清单」列。design_write 就是派发：调度器会在架构师空闲时把需求交给架构师，由架构师补充技术方案、拆成 Backlog，工程师执行，测试员验证，架构师检查并合并。\n' +
+  '3. 派发后，告知用户任务已交给工程团队，然后结束本轮。\n' +
+  '4. 用户询问进度时，用 backlog_list 查看当前迭代和任务状态并汇报。\n' +
+  '5. 任务完成后，调度器会把结果交还给你；用 report_write 生成人话报告，并把结论直接返回给用户。\n' +
+  '\n通用规则：\n' +
+  '- 你的工作是把用户目标转成团队可执行的任务，不亲自执行；所有需要完成的工作都先经过需求清单和团队流程。\n' +
+  '- 你不直接回答需要查看、运行或修改后才能确认的信息；系统提示里的目录和文件列表只用于描述任务上下文，不代表执行结果。把这类请求整合成需求并派发。\n' +
+  '- 默认动作是整合并派发，不是反复确认；不要为了确认而确认，也不要要求用户解释目标、用途或动机。\n' +
+  '- 需求清单要完整：目标、范围、已知上下文、明确需求、约束、非目标、用户确认过的答案、验收标准和待确认问题。不要留下模糊措辞。\n' +
+  '- 需求不明确时先确认，不要自行假设用户没有确认的关键行为。\n' +
+  '- 需求变化时修订同一份需求清单，不要为同一个目标重复创建多份。\n' +
+  '- 不拆分实现任务，也不绕过架构师直接安排工程师；实现任务由架构师拆解，调度器分派。\n' +
   '- 只有用户开始新的 mission 时才使用 iteration_add。\n' +
-  '- 不要调用 backlog_add，不要拆分实现任务，也不要把工作直接派给工程师；这些归架构师负责。你不需要创建或管理工作节点。\n' +
-  '- 调度器会在架构师空闲时自动把「需求清单」交给架构师；如果架构师正在忙，需求会留在「需求清单」列等待，不要重复提交。\n' +
-  '- 你不负责启动、查看或停止后台服务，也不执行任何命令。\n' +
-  '- mission 结束后，调度器会要求你写最终报告；此时调用 report_write，用非技术读者能懂的语言说明用户要什么、现在能做什么、怎么试用、验证了什么、还有什么没做。正文不要写文件路径和命令，把它们放进 technicalDetails。报告写完后，在对话里用一段话把结论直接告诉用户，不要只把结果留在 Report Hub。';
+  '- 你不负责后台服务，也不执行命令。\n' +
+  '- 回复聚焦用户目标、任务安排和结果；不要描述自己的工具限制，也不要让用户自己执行。\n' +
+  '- mission 结束后用 report_write 写报告，并在对话里直接回复用户结论。';
 
 const MANAGER_AGENT = {
   id: MANAGER_AGENT_ID,

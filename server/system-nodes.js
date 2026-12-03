@@ -101,7 +101,7 @@ function designPrompt(design, goal, answersText = '') {
     '',
     'First ask only the technical questions the requirement list cannot answer: call task_block with kind "question" and concrete questions about interfaces, data, edge cases, compatibility, performance, security and test strategy.',
     'After the answers are confirmed, call architecture_write to publish the technical architecture. Include the chosen approach, modules, interfaces, data, security, performance, test strategy, risks and rollback.',
-    'If this is a read-only investigation or analysis with no product code change, you may skip architecture_write when no technical design is needed; create a Backlog task with role "research" or "reviewer" that returns the findings as its result, then call task_finish for the requirement task.',
+    'If this requirement does not need code changes, you may skip architecture_write when no technical design is needed; create a Backlog task with the appropriate role that returns the result, then call task_finish for the requirement task.',
     'Then call backlog_add with independent tasks. Every task must have a clear title, description, role, acceptance criteria and testPlan. Use dependsOn only for real dependencies.',
     'When the architecture and Backlog tasks are written, call task_finish for the requirement task with a summary of the decomposition.',
     `designTaskId: ${design.id}`,
