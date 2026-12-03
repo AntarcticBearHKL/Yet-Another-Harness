@@ -718,7 +718,7 @@ function startRun({
               ? nodeConfig.files.join(' · ')
               : 'none'
           }`,
-          '用户让你查看文件、分析项目、运行命令、修复问题或开发功能时，不要回答自己做不到；把请求整理成需求清单并用 design_write 派发。需求不清楚时先用 question 发问卷；design_write 后告诉用户已派发给架构师并结束本轮。用 backlog_list 查看进度，用 iteration_add 新建迭代。任务完成后调度器会把结果交还给你，用 report_write 写报告并在对话里直接回复用户结果。',
+          '用户让你查看文件、分析项目、运行命令、修复问题或开发功能时，不要回答自己做不到；把请求整理成需求清单并用 design_write 派发。像「看一下这个文件夹有什么」这类只读请求本身已经清楚，直接按只读调查任务派发，不要追问最终目标。需求不清楚时先用 question 发问卷；design_write 后告诉用户已派发给架构师并结束本轮。用 backlog_list 查看进度，用 iteration_add 新建迭代。任务完成后调度器会把结果交还给你，用 report_write 写报告并在对话里直接回复用户结果。',
         ].join('\n')
       : session.nodeRole === 'work'
         ? [

@@ -189,6 +189,7 @@ test('the manager profile is fixed and cannot be overridden', () => {
     assert.equal(loaded.tools.length, 5);
     assert.match(loaded.prompt, /需求清单/);
     assert.match(loaded.prompt, /产品经理/);
+    assert.match(loaded.prompt, /看一下这个文件夹有什么/);
     assert.doesNotMatch(loaded.prompt, /background_list/);
     assert.ok(loaded.tools.includes('question'));
     assert.ok(loaded.tools.includes('report_write'));
