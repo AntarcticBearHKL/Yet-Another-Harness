@@ -1906,6 +1906,52 @@ body.maximized .system-node-page {
   overflow: hidden;
 }
 
+.system-node-page.orchestrator-log-page {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: var(--solid);
+}
+
+.system-node-page .system-node-modal.orchestrator-log-page {
+  padding: 18px 22px 22px;
+  overflow: hidden;
+}
+
+.system-node-orchestrator-log {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 5px;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 6px;
+  color: var(--text-soft);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  line-height: 1.55;
+  scrollbar-width: thin;
+}
+
+.orchestrator-log-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.orchestrator-log-time {
+  flex: none;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.orchestrator-log-message {
+  min-width: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
 .system-node-page .system-node-modal-head {
   padding: 0 0 12px;
   -webkit-app-region: drag;

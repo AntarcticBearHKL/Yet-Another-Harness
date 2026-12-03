@@ -1003,6 +1003,38 @@ function canvasReportMarkdown(markdown) {
     .replace(/^\s*状态：[^\n]*阻塞。[ \t]*\r?\n?/m, '');
 }
 
+function orchestratorLogEntries(node) {
+  const steps = Array.isArray(node?.payload?.steps)
+    ? node.payload.steps
+    : [];
+  return steps.slice(-400);
+}
+
+function buildOrchestratorLogRows(node) {
+  return orchestratorLogEntries(node).map((step) => {
+    const row = el('div', 'orchestrator-log-row');
+    if (step.at) {
+      row.append(
+        el(
+          'span',
+          'orchestrator-log-time',
+          new Date(step.at).toLocaleString([], {
+            month: '2-digit',
+            day: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+          })
+        )
+      );
+    }
+    row.append(
+      el('span', 'orchestrator-log-message', String(step.message || ''))
+    );
+    return row;
+  });
+}
+
 function buildSystemNodeCard(node, options = {}) {
   const onClose =
     typeof options.onClose === 'function'
@@ -1010,6 +1042,16 @@ function buildSystemNodeCard(node, options = {}) {
       : closeSystemNodeModal;
   function closeSystemNodeModal() {
     onClose();
+  }
+  if (node.type === 'orchestrator') {
+    const logPage = el(
+      'div',
+      'system-node-modal orchestrator-log-page'
+    );
+    const log = el('div', 'system-node-orchestrator-log');
+    log.append(...buildOrchestratorLogRows(node));
+    logPage.append(log);
+    return logPage;
   }
   if (node.type === 'report') {
     const reportCard = el(
@@ -1230,25 +1272,6 @@ function buildSystemNodeCard(node, options = {}) {
     const foot = el('div', 'system-node-modal-actions');
     foot.append(systemNodeButton('关闭', async () => closeSystemNodeModal()));
     card.append(foot);
-  } else if (node.type === 'orchestrator') {
-    const payload = node.payload || {};
-    const info = el('div', 'system-node-fields');
-    const roleMap = payload.roleMap || {};
-    for (const [label, value] of [
-      ['Mission', String(Array.isArray(payload.boardIds) ? payload.boardIds.length : 0)],
-      ['WIP', String(payload.wipLimit || 2)],
-      ['角色映射', Object.entries(roleMap).map(([role, name]) => `${role}→${name}`).join(' · ')],
-    ]) {
-      if (!value) continue;
-      const row = el('div', 'system-node-field');
-      row.append(el('span', 'system-node-field-label', label));
-      row.append(el('span', 'system-node-field-value', String(value)));
-      info.append(row);
-    }
-    card.append(info);
-    const foot = el('div', 'system-node-modal-actions');
-    foot.append(systemNodeButton('关闭', async () => closeSystemNodeModal()));
-    card.append(foot);
   }
   return card;
 }
@@ -1259,6 +1282,29 @@ function closeSystemNodeWindow() {
     return;
   }
   document.querySelector('.system-node-page')?.remove();
+}
+
+async function refreshOrchestratorLogPage(nodeId) {
+  const page = document.querySelector(
+    '.system-node-page.orchestrator-log-page'
+  );
+  if (!page || page.dataset.nodeId !== nodeId) return;
+  const log = page.querySelector('.system-node-orchestrator-log');
+  if (!log) return;
+  const nearBottom =
+    log.scrollHeight - log.scrollTop - log.clientHeight < 48;
+  const previous = log.scrollTop;
+  try {
+    const data = await requestJson(
+      `/api/system-nodes/${encodeURIComponent(nodeId)}`
+    );
+    const node = data?.node;
+    if (!node || node.type !== 'orchestrator') return;
+    log.replaceChildren(...buildOrchestratorLogRows(node));
+    log.scrollTop = nearBottom ? log.scrollHeight : previous;
+  } catch {
+    /* keep the last log on a failed refresh */
+  }
 }
 
 function openSystemNodeWindow(nodeId) {
@@ -1287,10 +1333,10 @@ async function openSystemNodePage(nodeId) {
   }
   if (!node) return;
   document.querySelector('.system-node-page')?.remove();
-  const page = el(
-    'div',
-    `system-node-page${node.type === 'report' ? ' report-page' : ''}`
-  );
+  const pageClass = ['system-node-page'];
+  if (node.type === 'report') pageClass.push('report-page');
+  if (node.type === 'orchestrator') pageClass.push('orchestrator-log-page');
+  const page = el('div', pageClass.join(' '));
   page.dataset.nodeId = node.id;
   page.append(
     buildSystemNodeCard(node, {
@@ -1298,6 +1344,10 @@ async function openSystemNodePage(nodeId) {
     })
   );
   document.body.append(page);
+  if (node.type === 'orchestrator') {
+    const log = page.querySelector('.system-node-orchestrator-log');
+    if (log) log.scrollTop = log.scrollHeight;
+  }
 }
 
 function buildCanvasSystemNode(node) {
@@ -3378,6 +3428,15 @@ api.onWorknodesChanged?.(() => {
 });
 
 api.onSystemNodesChanged?.(() => {
+  if (state.systemNodeWindow) {
+    const page = document.querySelector(
+      '.system-node-page.orchestrator-log-page'
+    );
+    if (page?.dataset.nodeId) {
+      void refreshOrchestratorLogPage(page.dataset.nodeId);
+    }
+    return;
+  }
   if (!canvasOverlayOpen()) return;
   if (canvasInteractionActive()) {
     canvasState.pendingReload = true;
