@@ -1173,58 +1173,158 @@ function buildSystemNodeCard(node, options = {}) {
     }
     if (info.childNodes.length > 0) card.append(info);
     const questions = Array.isArray(payload.questions) ? payload.questions : [];
+    if (node.status !== 'pending') {
+      const answers = Array.isArray(payload.answers) ? payload.answers : [];
+      const summary = el('div', 'system-node-questionnaire-answers');
+      for (const [index, question] of questions.entries()) {
+        const row = el('div', 'system-node-answer-row');
+        row.append(
+          el('div', 'system-node-answer-question', question.question)
+        );
+        const values = Array.isArray(answers[index])
+          ? answers[index].map(String).filter(Boolean)
+          : [];
+        row.append(
+          el(
+            'div',
+            'system-node-answer-value',
+            values.length ? values.join('、') : '未回答'
+          )
+        );
+        summary.append(row);
+      }
+      if (questions.length > 0) card.append(summary);
+      return card;
+    }
+
     const form = el('div', 'system-node-questionnaire');
+    const progress = el('div', 'system-node-questionnaire-progress');
+    const count = el(
+      'span',
+      'system-node-questionnaire-count',
+      questions.length ? `1 / ${questions.length}` : '0 / 0'
+    );
+    progress.append(count);
+    form.append(progress);
     const controls = [];
+    const fields = [];
     for (const [index, question] of questions.entries()) {
       const field = el('div', 'system-node-question');
+      if (index === 0) field.classList.add('active');
       field.append(el('div', 'system-node-question-title', question.question));
       const options = Array.isArray(question.options) ? question.options : [];
+      const name = `system-node-q-${node.id}-${index}`;
       if (options.length > 0) {
         const group = el('div', 'system-node-options');
         for (const option of options) {
           const label = el('label', 'system-node-option');
           const input = document.createElement('input');
           input.type = question.multiple ? 'checkbox' : 'radio';
-          input.name = `system-node-q-${index}`;
+          input.name = name;
           input.value = option.label;
           label.append(input, el('span', '', option.label));
           if (option.description) {
-            label.append(el('span', 'system-node-option-desc', option.description));
+            label.append(
+              el('span', 'system-node-option-desc', option.description)
+            );
           }
           group.append(label);
         }
+        const customRow = el(
+          'div',
+          'system-node-option system-node-option-custom'
+        );
+        const customChoice = el('label', 'system-node-custom-choice');
+        const customInput = document.createElement('input');
+        customInput.type = question.multiple ? 'checkbox' : 'radio';
+        customInput.name = name;
+        customInput.value = '__custom__';
+        customChoice.append(customInput, el('span', '', '自己输入'));
+        const customText = el('input', 'system-node-custom-input');
+        customText.type = 'text';
+        customText.placeholder = '输入你自己的答案';
+        customText.autocomplete = 'off';
+        customText.addEventListener('input', () => {
+          if (customText.value.trim()) customInput.checked = true;
+        });
+        customInput.addEventListener('change', () => {
+          if (customInput.checked) customText.focus();
+        });
+        customRow.append(customChoice, customText);
+        group.append(customRow);
         field.append(group);
-        controls.push({ index, kind: 'options', group, multiple: question.multiple });
+        controls.push({
+          index,
+          kind: 'options',
+          group,
+          customInput,
+          customText,
+        });
       } else {
         const input = el('textarea', 'system-node-input');
         input.rows = 3;
+        input.placeholder = '输入你的回答';
         field.append(input);
         controls.push({ index, kind: 'text', input });
       }
+      fields.push(field);
       form.append(field);
     }
-    card.append(form);
-    if (node.status === 'pending') {
-      const foot = el('div', 'system-node-modal-actions');
-      foot.append(
-        systemNodeButton('提交回答', async () => {
-          const answers = [];
-          for (const control of controls) {
-            if (control.kind === 'text') {
-              answers[control.index] = [control.input.value.trim()].filter(Boolean);
-            } else {
-              answers[control.index] = [
-                ...control.group.querySelectorAll('input:checked'),
-              ].map((input) => input.value);
-            }
+
+    const nav = el('div', 'system-node-questionnaire-nav');
+    const error = el('div', 'system-node-questionnaire-error hidden');
+    const actions = el('div', 'system-node-questionnaire-actions');
+    let current = 0;
+    const show = (index) => {
+      if (fields.length === 0) return;
+      current = Math.max(0, Math.min(fields.length - 1, index));
+      fields.forEach((field, fieldIndex) => {
+        field.classList.toggle('active', fieldIndex === current);
+      });
+      count.textContent = `${current + 1} / ${fields.length}`;
+      prev.classList.toggle('hidden', current === 0);
+      next.classList.toggle('hidden', current === fields.length - 1);
+      submit.classList.toggle('hidden', current !== fields.length - 1);
+      error.classList.add('hidden');
+      error.textContent = '';
+    };
+    const prev = systemNodeButton('上一题', () => show(current - 1));
+    const next = systemNodeButton('下一题', () => show(current + 1));
+    const submit = systemNodeButton('提交回答', async () => {
+      const answers = [];
+      for (const control of controls) {
+        if (control.kind === 'text') {
+          answers[control.index] = [
+            control.input.value.trim(),
+          ].filter(Boolean);
+          continue;
+        }
+        const values = [
+          ...control.group.querySelectorAll('input:checked'),
+        ]
+          .filter((input) => input.value !== '__custom__')
+          .map((input) => input.value);
+        if (control.customInput.checked) {
+          const custom = control.customText.value.trim();
+          if (!custom) {
+            show(control.index);
+            error.textContent = '请填写自己输入的答案，或取消选择。';
+            error.classList.remove('hidden');
+            control.customText.focus();
+            return;
           }
-          await systemNodeAction(node.id, 'answer', { answers });
-          closeSystemNodeModal();
-        })
-      );
-      foot.append(systemNodeButton('关闭', async () => closeSystemNodeModal()));
-      card.append(foot);
-    }
+          values.push(custom);
+        }
+        answers[control.index] = values;
+      }
+      await systemNodeAction(node.id, 'answer', { answers });
+      closeSystemNodeModal();
+    });
+    actions.append(prev, next, submit);
+    nav.append(error, actions);
+    form.append(nav);
+    card.append(form);
+    show(0);
   } else if (node.type === 'background') {
     const jobs = Array.isArray(node.payload?.jobs) ? node.payload.jobs : [];
     const list = el('div', 'system-node-jobs');

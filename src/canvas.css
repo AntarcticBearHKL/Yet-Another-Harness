@@ -2225,8 +2225,86 @@ body.maximized .system-node-page {
 
 .system-node-fields,
 .system-node-questionnaire {
-  overflow: auto;
-  padding: 0 18px 6px;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 18px 10px;
+}
+
+.system-node-questionnaire-progress {
+  flex: none;
+  padding: 2px 0 4px;
+  color: var(--faint);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.system-node-questionnaire-count {
+  font-weight: 600;
+}
+
+.system-node-questionnaire-nav {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.system-node-questionnaire-error {
+  flex: 1;
+  color: #99533a;
+  font-size: 10px;
+  line-height: 1.4;
+}
+
+.system-node-questionnaire-actions {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.system-node-questionnaire-actions .system-node-action {
+  min-height: 30px;
+  padding: 0 12px;
+  font-size: 11px;
+}
+
+.system-node-questionnaire-actions .system-node-action.hidden,
+.system-node-questionnaire-error.hidden {
+  display: none;
+}
+
+.system-node-questionnaire-answers {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 18px 14px;
+}
+
+.system-node-answer-row {
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.system-node-answer-question {
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.system-node-answer-value {
+  margin-top: 3px;
+  color: var(--text-soft);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
 }
 
 .system-node-field {
@@ -2248,8 +2326,35 @@ body.maximized .system-node-page {
 }
 
 .system-node-question {
-  padding: 10px 0;
-  border-bottom: 1px solid var(--line);
+  display: none;
+  padding: 4px 0 0;
+}
+
+.system-node-question.active {
+  display: block;
+}
+
+.system-node-option-custom {
+  margin-top: 4px;
+}
+
+.system-node-custom-choice {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+}
+
+.system-node-custom-input {
+  flex: 1;
+  min-width: 120px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: rgba(252, 246, 238, 0.55);
+  color: var(--text);
+  font: inherit;
+  font-size: 11.5px;
 }
 
 .system-node-question-title {
