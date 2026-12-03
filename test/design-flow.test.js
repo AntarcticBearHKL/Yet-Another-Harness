@@ -369,6 +369,21 @@ test('requirements flow from the product manager to the architect, grill questio
     assert.match(reportNode.payload.humanReport, /## 一句话/);
     assert.match(reportNode.payload.humanReport, /## 例子/);
     assert.match(reportNode.payload.reportMarkdown, /Login is ready/);
+
+    const readOnly = agile.createTask({
+      boardId: written.iterationId,
+      column: 'verified',
+      title: 'Inspect project folder',
+      description: 'Read-only investigation with no code changes',
+      role: 'research',
+      acceptance: 'A clear summary of the folder contents',
+    });
+    agile.updateTask(readOnly.id, { testVerdict: 'pass' });
+    const readOnlyMerged = JSON.parse(
+      await tasks.taskMerge({ taskId: readOnly.id }, { sessionId: 'e-1' })
+    );
+    assert.equal(readOnlyMerged.ok, true);
+    assert.equal(agile.getTask(readOnly.id).column, 'merged');
   } finally {
     service.stop();
     store.close();

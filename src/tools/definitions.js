@@ -720,7 +720,7 @@ const OMO = [
 const TASK_TOOLS = [
   fn(
     'design_write',
-    'Product manager (产品经理) only. First use question until the requirements of every task are fully clarified and confirmed. Then write the confirmed requirement list into the 需求清单 column. The orchestrator hands it to the architect (架构师) when the architect is idle. Include goal, scope, explicit requirements, constraints, non-goals, confirmed user answers, acceptance and open questions. Use designId to revise an existing requirement list.',
+    'Product manager (产品经理) only. This is how the product manager dispatches work. Use it for any user request that needs the team, including feature work, research, inspection, analysis, fixes and documentation; never answer that you cannot do it. First use question until the requirements of every task are fully clarified and confirmed. Then write the confirmed requirement list into the 需求清单 column; the orchestrator hands it to the architect (架构师) when the architect is idle. Include goal, scope, explicit requirements, constraints, non-goals, confirmed user answers, acceptance and open questions. Use designId to revise an existing requirement list.',
     {
       iterationId: str('Iteration id; omit to use or create the active iteration'),
       designId: str('Existing requirement list task id to revise; omit to create a new one'),

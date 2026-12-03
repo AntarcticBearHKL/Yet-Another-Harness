@@ -627,9 +627,6 @@ async function taskMerge(args = {}, context = null) {
   if (!isLeadEngineer(lead)) {
     return error('task_merge can only be called by the architect');
   }
-  if (typeof providers.mergeTaskBranches !== 'function') {
-    return error('git merge service is not configured');
-  }
   const manager = store.getSession(lead.managerId);
   if (!manager || manager.nodeRole !== 'manager') {
     return error('product manager not found');
@@ -668,25 +665,27 @@ async function taskMerge(args = {}, context = null) {
         (item) => item.branch === branch.branch && item.repo === branch.repo
       ) === index
   );
-  if (branches.length === 0) {
-    return error('task has no Git branches to merge');
-  }
-  let merged;
-  try {
-    merged = await providers.mergeTaskBranches(branches, {
-      message: `merge: ${task.title}${
-        text(args.summary) ? ` - ${text(args.summary).slice(0, 120)}` : ''
-      }`,
-    });
-  } catch (mergeError) {
-    return error(`git merge failed: ${mergeError.message}`);
-  }
-  if (!merged?.ok) {
-    const reason = (merged?.errors || [])
-      .map((item) => item.message || item)
-      .filter(Boolean)
-      .join('; ');
-    return error(`git merge failed: ${reason || 'unknown error'}`);
+  let merged = { ok: true, results: [], errors: [] };
+  if (branches.length > 0) {
+    if (typeof providers.mergeTaskBranches !== 'function') {
+      return error('git merge service is not configured');
+    }
+    try {
+      merged = await providers.mergeTaskBranches(branches, {
+        message: `merge: ${task.title}${
+          text(args.summary) ? ` - ${text(args.summary).slice(0, 120)}` : ''
+        }`,
+      });
+    } catch (mergeError) {
+      return error(`git merge failed: ${mergeError.message}`);
+    }
+    if (!merged?.ok) {
+      const reason = (merged?.errors || [])
+        .map((item) => item.message || item)
+        .filter(Boolean)
+        .join('; ');
+      return error(`git merge failed: ${reason || 'unknown error'}`);
+    }
   }
   const actor = { type: 'agent', id: lead.id };
   let updated;

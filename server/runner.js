@@ -718,7 +718,7 @@ function startRun({
               ? nodeConfig.files.join(' · ')
               : 'none'
           }`,
-          '先向用户提问，确认并挖掘清楚所有需求；需求清楚后用 design_write 提交到「需求清单」列。用 backlog_list 查看进度，用 iteration_add 新建迭代。调度器会在架构师空闲时把需求清单交给架构师，架构师补充技术方案并拆成 Backlog，工程师负责实现。',
+          '用户让你查看文件、分析项目、运行命令、修复问题或开发功能时，不要回答自己做不到；把请求整理成需求清单并用 design_write 派发。需求不清楚时先用 question 发问卷；design_write 后告诉用户已派发给架构师并结束本轮。用 backlog_list 查看进度，用 iteration_add 新建迭代。任务完成后调度器会把结果交还给你，用 report_write 写报告并在对话里直接回复用户结果。',
         ].join('\n')
       : session.nodeRole === 'work'
         ? [

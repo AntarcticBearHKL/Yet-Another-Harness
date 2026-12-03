@@ -101,6 +101,7 @@ function designPrompt(design, goal, answersText = '') {
     '',
     'First ask only the technical questions the requirement list cannot answer: call task_block with kind "question" and concrete questions about interfaces, data, edge cases, compatibility, performance, security and test strategy.',
     'After the answers are confirmed, call architecture_write to publish the technical architecture. Include the chosen approach, modules, interfaces, data, security, performance, test strategy, risks and rollback.',
+    'If this is a read-only investigation or analysis with no product code change, you may skip architecture_write when no technical design is needed; create a Backlog task with role "research" or "reviewer" that returns the findings as its result, then call task_finish for the requirement task.',
     'Then call backlog_add with independent tasks. Every task must have a clear title, description, role, acceptance criteria and testPlan. Use dependsOn only for real dependencies.',
     'When the architecture and Backlog tasks are written, call task_finish for the requirement task with a summary of the decomposition.',
     `designTaskId: ${design.id}`,
@@ -196,7 +197,7 @@ function reportPrompt(goal, tasks, report = null) {
   }
   lines.push(
     '用非技术读者能懂的语言写：短段落、具体例子、改动前后的行为对比。说明用户原来要什么、现在能做什么、怎么试用、验证了什么、还有什么没做、下一步是什么。正文不要写文件路径和命令，把它们放进 technicalDetails。',
-    '只调用一次 report_write 写最终内容。不要修改代码或任务。',
+    '只调用一次 report_write 写最终内容。不要修改代码或任务。报告写完后，在对话里用一段话把结论直接告诉用户，不要只把结果留在 Report Hub。',
     `reportId: ${report?.id || ''}`
   );
   return lines.join('\n');
