@@ -1,0 +1,96 @@
+:root {
+  --titlebar-height: 34px;
+}
+
+body.web,
+body.embed-chat {
+  --titlebar-height: 0px;
+}
+
+body.web .app-titlebar,
+body.embed-chat .app-titlebar {
+  display: none !important;
+}
+
+.app-titlebar {
+  position: relative;
+  z-index: 110;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: var(--titlebar-height);
+  flex: 0 0 var(--titlebar-height);
+  min-width: 0;
+  padding: 0 10px 0 16px;
+  background: transparent;
+  cursor: default;
+  user-select: none;
+}
+
+body.window-dragging .app-titlebar {
+  cursor: grabbing;
+}
+
+.app-titlebar-title {
+  overflow: hidden;
+  min-width: 0;
+  flex: 1;
+  color: var(--faint);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  line-height: 1;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.app-titlebar-controls {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+
+.app-titlebar-button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dim);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.app-titlebar-button:hover {
+  background: rgba(74, 54, 40, 0.07);
+  color: var(--text);
+}
+
+.app-titlebar-button.close:hover {
+  background: rgba(180, 76, 62, 0.14);
+  color: #a53f34;
+}
+
+/* Keep the titlebar accessible while overlays are open. */
+.overlay,
+.mcp-config,
+.catalog,
+.web-content,
+.mcp,
+.archive-page,
+.system-node-page {
+  top: calc(var(--window-inset, 0px) + var(--titlebar-height));
+}
+
+/* Window dragging is handled by the titlebar only. */
+.system-node-page .system-node-modal-head,
+.system-node-page .system-node-report-head {
+  -webkit-app-region: no-drag !important;
+}

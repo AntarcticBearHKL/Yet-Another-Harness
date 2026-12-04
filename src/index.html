@@ -14,9 +14,18 @@
     <link rel="stylesheet" href="archive.css" />
     <link rel="stylesheet" href="chat-window.css" />
     <link rel="stylesheet" href="resize.css" />
+    <link rel="stylesheet" href="titlebar.css" />
   </head>
   <body>
     <div id="app">
+      <header id="app-titlebar" class="app-titlebar">
+        <span id="app-titlebar-title" class="app-titlebar-title">YAH</span>
+        <div class="app-titlebar-controls">
+          <button id="titlebar-min" class="app-titlebar-button" type="button" aria-label="最小化">–</button>
+          <button id="titlebar-max" class="app-titlebar-button" type="button" aria-label="最大化">□</button>
+          <button id="titlebar-close" class="app-titlebar-button close" type="button" aria-label="关闭">×</button>
+        </div>
+      </header>
       <div id="shell">
         <main id="main">
           <section id="messages" class="messages" aria-live="polite"></section>

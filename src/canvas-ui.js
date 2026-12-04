@@ -88,7 +88,6 @@ const canvasState = {
   inlineChatSessionId: null,
   inlineHost: null,
   inlineFrame: null,
-  inlineTitle: null,
   inlineEmpty: null,
 };
 
@@ -1849,13 +1848,15 @@ function applyCanvasDashScale(zoom) {
 function buildCanvasManagerColumn(column, rows) {
   const columnEl = el('section', 'canvas-manager-column');
   columnEl.dataset.column = column.key;
-  columnEl.append(
-    el(
-      'div',
-      'canvas-manager-column-head',
-      CANVAS_MANAGER_COLUMN_LABELS[column.key] || ''
-    )
-  );
+  if (!canvasWorkspaceMode()) {
+    columnEl.append(
+      el(
+        'div',
+        'canvas-manager-column-head',
+        CANVAS_MANAGER_COLUMN_LABELS[column.key] || ''
+      )
+    );
+  }
   const list = el('div', 'canvas-manager-column-list');
   if (rows.length === 0) {
     list.append(el('div', 'canvas-manager-column-empty', '暂无'));
@@ -2857,17 +2858,6 @@ function onCanvasPointerUp() {
 function ensureInlineChatHost() {
   if (canvasState.inlineHost) return canvasState.inlineHost;
   const host = el('div', 'canvas-inline-chat hidden');
-  const head = el('header', 'canvas-inline-chat-head');
-  const title = el('div', 'canvas-inline-chat-title', '对话');
-  const close = el('button', 'canvas-inline-chat-close', '×');
-  close.type = 'button';
-  close.setAttribute('aria-label', '关闭对话');
-  close.addEventListener('click', (event) => {
-    event.preventDefault();
-    event.stopPropagation();
-    closeInlineChat();
-  });
-  head.append(title, close);
   const body = el('div', 'canvas-inline-chat-body');
   const empty = el(
     'div',
@@ -2879,11 +2869,10 @@ function ensureInlineChatHost() {
   frame.title = '对话';
   frame.hidden = true;
   body.append(empty, frame);
-  host.append(head, body);
+  host.append(body);
   canvasDom.stage?.append(host);
   canvasState.inlineHost = host;
   canvasState.inlineFrame = frame;
-  canvasState.inlineTitle = title;
   canvasState.inlineEmpty = empty;
   return host;
 }
@@ -2898,12 +2887,10 @@ function inlineChatUrl(sessionId, compose = false) {
   return `/?${params.toString()}`;
 }
 
-function showInlineFrame(src, title) {
+function showInlineFrame(src) {
   const host = ensureInlineChatHost();
   host.classList.remove('hidden');
   host.classList.add('has-chat');
-  canvasState.inlineTitle.textContent = title || '对话';
-  canvasState.inlineFrame.title = title || '对话';
   if (canvasState.inlineFrame.dataset.src !== src) {
     canvasState.inlineFrame.dataset.src = src;
     canvasState.inlineFrame.src = src;
@@ -2922,26 +2909,19 @@ function openInlineChat(sessionId, options = {}) {
   canvasState.selectedChildId = options.childId || null;
   canvasState.selectedIds = new Set([id]);
   canvasApplySelection();
-  showInlineFrame(
-    inlineChatUrl(id, options.compose === true),
-    session.title || '对话'
-  );
+  showInlineFrame(inlineChatUrl(id, options.compose === true));
   return true;
 }
 
 function openInlineNode(nodeId) {
   const id = String(nodeId || '').trim();
   if (!id) return false;
-  const node = canvasState.systemNodes.find((item) => item.id === id);
   canvasState.inlineChatSessionId = null;
   canvasState.selectedIds = new Set();
   canvasState.selectedId = null;
   canvasState.selectedChildId = null;
   canvasApplySelection();
-  showInlineFrame(
-    `/?systemNode=${encodeURIComponent(id)}&embed=1`,
-    node?.title || '面板'
-  );
+  showInlineFrame(`/?systemNode=${encodeURIComponent(id)}&embed=1`);
   return true;
 }
 
@@ -2953,10 +2933,7 @@ function openInlineAgile(managerId) {
   canvasState.selectedId = null;
   canvasState.selectedChildId = null;
   canvasApplySelection();
-  showInlineFrame(
-    `/agile.html?managerId=${encodeURIComponent(id)}&embed=1`,
-    'Agile'
-  );
+  showInlineFrame(`/agile.html?managerId=${encodeURIComponent(id)}&embed=1`);
   return true;
 }
 
@@ -2972,7 +2949,6 @@ function closeInlineChat() {
     canvasState.inlineFrame.dataset.src = '';
   }
   canvasState.inlineEmpty?.classList.remove('hidden');
-  if (canvasState.inlineTitle) canvasState.inlineTitle.textContent = '对话';
   canvasState.selectedIds = new Set();
   canvasState.selectedId = null;
   canvasState.selectedChildId = null;
@@ -2989,9 +2965,7 @@ function syncInlineChat() {
   );
   if (!session) {
     closeInlineChat();
-    return;
   }
-  canvasState.inlineTitle.textContent = session.title || '对话';
 }
 
 function placeInlineChatHost() {

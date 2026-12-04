@@ -250,6 +250,7 @@ const STATIC_FILES = new Map([
   ['/code-parse.js', 'code-parse.js'],
   ['/resize.css', 'resize.css'],
   ['/resize.js', 'resize.js'],
+  ['/titlebar.css', 'titlebar.css'],
   ['/tool-i18n.js', 'tool-i18n.js'],
   ['/tool-groups.js', 'tool-groups.js'],
   ['/renderer.js', 'renderer.js'],

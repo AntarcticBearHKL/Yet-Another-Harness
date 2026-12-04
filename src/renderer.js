@@ -7901,19 +7901,6 @@ function closeSettings() {
 }
 
 /* ---------------------------------------------------------------- window drag */
-const DRAG_EXCLUDE =
-  'button, a, input, textarea, select, label, [contenteditable="true"], .switch-card, .composer-box, .agent-menu, .action-menu, .usage-card, .question-dock, .canvas-manager, .canvas-manager-panel, .canvas-system-node, .manager-composer, .manager-composer-content, #web-content';
-
-function hitsScrollbar(target, event) {
-  if (target.scrollHeight <= target.clientHeight && target.scrollWidth <= target.clientWidth) {
-    return false;
-  }
-  const rect = target.getBoundingClientRect();
-  return (
-    event.clientX >= rect.left + target.clientWidth - 1 ||
-    event.clientY >= rect.top + target.clientHeight - 1
-  );
-}
 
 async function syncMaximized() {
   if (!api.isElectron) return;
@@ -7921,88 +7908,33 @@ async function syncMaximized() {
   document.body.classList.toggle('maximized', maximized);
 }
 
-function isWebContentTextTarget(target) {
-  if (!(target instanceof Element)) return false;
-  if (
-    target.closest(
-      'img, figure, .web-content-image-wrap, .web-content-image'
-    )
-  ) {
-    return false;
-  }
-  const textRoot = target.closest(
-    '.md-body, .text-block, .code-line, .code-text, pre, code, table, blockquote, .web-content-image-caption'
-  );
-  return Boolean(textRoot && String(textRoot.textContent || '').trim());
-}
-
 function onWindowDragStart(event) {
   if (!api.isElectron) return;
-  if (event.button !== 0 && event.button !== 1) return;
+  if (event.button !== 0) return;
   const target = event.target;
   if (!(target instanceof Element)) return;
-  const webContentTarget = target.closest('#web-content');
-  const webContentText = webContentTarget
-    ? isWebContentTextTarget(target)
-    : false;
-  const webContentDrag = Boolean(webContentTarget && !webContentText);
-  if (webContentDrag) {
-    if (
-      target.closest(
-        'button, a, input, textarea, select, [contenteditable="true"]'
-      )
-    ) {
-      return;
-    }
-    if (event.button !== 0) return;
-    event.preventDefault();
-  } else if (target.closest(DRAG_EXCLUDE)) {
+  if (!target.closest('.app-titlebar')) return;
+  if (
+    target.closest(
+      'button, a, input, textarea, select, [contenteditable="true"]'
+    )
+  ) {
     return;
   }
-  const canvasOverlay = target.closest('#canvas');
-  const overlay = target.closest('.overlay');
-  if (overlay && overlay !== dom.switcher && overlay !== canvasOverlay) return;
-  if (canvasOverlay) {
-    // 画布首页和 Tab 工作区页的空白处都可以用左键直接拖动窗口。
-    if (event.button !== 0 || event.shiftKey) return;
-    const workspacePage = target.closest('.canvas-workspaces-page');
-    const excluded = workspacePage
-      ? '.canvas-workspace, button, input, textarea, select, [contenteditable="true"]'
-      : '.canvas-group, .canvas-child, .canvas-manager, .canvas-manager-panel, .canvas-system-node, .canvas-frame, .canvas-zoom-indicator, .manager-composer, .manager-composer-content, button, input, textarea, select, [contenteditable="true"]';
-    if (target.closest(excluded)) return;
-  } else if (event.button !== 0) {
-    return;
-  }
-  if (!dom.settingsOverlay.classList.contains('hidden')) return;
-  if (target instanceof HTMLElement && hitsScrollbar(target, event)) return;
-  if (event.button === 1) event.preventDefault();
-
-  const isCardHead = Boolean(
-    target.closest('.card-head')
-  );
-  const isComposerScrim = Boolean(
-    state.composerOpen &&
-      target.closest('#composer') &&
-      !target.closest('.composer-box')
-  );
-  const needsThreshold = isCardHead || isComposerScrim || webContentDrag;
+  event.preventDefault();
   suppressNextCardClick = false;
+  dragFromComposer = false;
   windowDrag = {
     x: event.screenX,
     y: event.screenY,
-    started: !needsThreshold,
-    isCardHead,
-    isComposerScrim,
-    isWebContentDrag: webContentDrag,
+    started: true,
+    isCardHead: false,
+    isComposerScrim: false,
+    isWebContentDrag: false,
   };
-  dragFromComposer = Boolean(
-    state.composerOpen && target.closest('#composer')
-  );
-  if (!needsThreshold) {
-    document.body.classList.add('window-dragging');
-    window.getSelection()?.removeAllRanges();
-    api.dragStart({ x: event.screenX, y: event.screenY });
-  }
+  document.body.classList.add('window-dragging');
+  window.getSelection()?.removeAllRanges();
+  api.dragStart({ x: event.screenX, y: event.screenY });
 }
 
 function onWindowDragMove(event) {
@@ -10710,6 +10642,19 @@ function bindEvents() {
   $('win-min')?.addEventListener('click', () => api.minimize());
   $('win-max')?.addEventListener('click', () => api.maximize());
   $('win-close')?.addEventListener('click', () => api.close());
+
+  $('titlebar-min')?.addEventListener('click', () => api.minimize());
+  $('titlebar-max')?.addEventListener('click', () => api.maximize());
+  $('titlebar-close')?.addEventListener('click', () => api.close());
+  $('app-titlebar')?.addEventListener('dblclick', (event) => {
+    if (
+      event.target instanceof Element &&
+      event.target.closest('button')
+    ) {
+      return;
+    }
+    api.maximize();
+  });
 
   dom.apiKey.addEventListener('input', () => {
     state.settings.apiKey = dom.apiKey.value;
