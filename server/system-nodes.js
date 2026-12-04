@@ -3012,12 +3012,4 @@ function createSystemNodeService({
 
 module.exports = {
   createSystemNodeService,
-  DEFAULT_ROLE_MAP,
-  taskPrompt,
-  testPrompt,
-  reportPrompt,
-  managerQuestionnairePrompt,
-  buildReportMarkdown,
-  buildHumanReportMarkdown,
-  reportCounts,
 };

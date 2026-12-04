@@ -16,9 +16,7 @@
 }
 
 body.archive-window #main,
-body.archive-window #canvas,
-body.archive-window #switcher,
-body.archive-window #background-badge {
+body.archive-window #canvas {
   display: none !important;
 }
 

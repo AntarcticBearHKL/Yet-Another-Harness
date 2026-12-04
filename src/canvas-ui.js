@@ -6,14 +6,10 @@ const canvasDom = {
   grid: document.getElementById('canvas-grid'),
   world: document.getElementById('canvas-world'),
   zoomLayer: document.getElementById('canvas-zoom'),
-  frames: document.getElementById('canvas-frames'),
   nodes: document.getElementById('canvas-nodes'),
   marquee: document.getElementById('canvas-marquee'),
   empty: document.getElementById('canvas-empty'),
   zoomIndicator: document.getElementById('canvas-zoom-indicator'),
-  page: document.getElementById('canvas-workspaces-page'),
-  workspaces: document.getElementById('canvas-workspaces'),
-  addWorkspace: document.getElementById('canvas-add-workspace'),
 };
 
 const CANVAS_GROUP_WIDTH = 300;
@@ -31,23 +27,12 @@ const CANVAS_MANAGER_COLUMN_LABELS = {
 };
 const CANVAS_GROUP_DRAG_GAP = 16;
 const CANVAS_DRAG_STEP = 12;
-const CANVAS_FRAME_PADDING = 32;
 const CANVAS_MIN_ZOOM = 0.2;
 const CANVAS_MAX_ZOOM = 3;
 
 function canvasWorkspaceMode() {
   return Boolean(state?.homeWindow);
 }
-const CANVAS_WORKSPACE_COLORS = [
-  '#b96f3d',
-  '#6f8a5c',
-  '#8a6f9e',
-  '#5d7f9e',
-  '#b08a4a',
-  '#a66f74',
-];
-const CANVAS_FOLDER_ICON =
-  '<path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/>';
 const CANVAS_MANAGER_ICON =
   '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M18.4 5.6l-2.8 2.8M8.4 15.6l-2.8 2.8"/><circle cx="12" cy="12" r="2.6"/>';
 
@@ -55,20 +40,16 @@ const canvasState = {
   open: false,
   loaded: false,
   loading: false,
-  pageOpen: false,
   view: { x: 0, y: 0, k: 1 },
   nodes: {},
-  frames: [],
   systemNodes: [],
   visibleIds: new Set(),
   selectedId: null,
   selectedChildId: null,
   selectedIds: new Set(),
   groupDrag: null,
-  frameDrag: null,
   marquee: null,
   pan: null,
-  workspaceDrag: null,
   running: new Set(),
   runsTimer: null,
   runsRequest: 0,
@@ -80,7 +61,6 @@ const canvasState = {
   worknodesTimer: null,
   saveInFlight: false,
   saveTimer: null,
-  pageTimer: null,
   zoomTimer: null,
   request: 0,
   reloadRequest: 0,
@@ -109,85 +89,11 @@ function canvasNormalizeView(raw) {
   };
 }
 
-function canvasWorkspaceFor(session) {
-  return (
-    state.projects.find((project) => project.id === session?.projectId) || null
-  );
-}
-
-function canvasWorkspaceColor(project) {
-  const index = state.projects.findIndex((item) => item.id === project?.id);
-  return CANVAS_WORKSPACE_COLORS[
-    Math.max(0, index) % CANVAS_WORKSPACE_COLORS.length
-  ];
-}
-
-function canvasWorkspaceSessionCount(projectId) {
-  return state.sessions.filter((session) => session.projectId === projectId)
-    .length;
-}
-
 function canvasAgentName(session) {
   const agent = state.agents.find(
     (item) => item.id === (session?.agentId || DEFAULT_AGENT_ID)
   );
   return agent?.name || session?.agentId || 'Build';
-}
-
-function canvasConversationStatus(session) {
-  if (!session) return { label: '空白', tone: 'idle' };
-  if (session === currentSession() && state.streaming) {
-    return { label: '运行中', tone: 'running' };
-  }
-  if (session.goal?.status === 'active') {
-    return { label: '目标中', tone: 'running' };
-  }
-  const messages = Array.isArray(session.msgs) ? session.msgs : [];
-  const last = messages[messages.length - 1];
-  if (!last) return { label: '空白', tone: 'idle' };
-  if (last.role === 'Agent' && String(last.text || '').trim()) {
-    return { label: '完成', tone: 'done' };
-  }
-  if (last.role === 'User') return { label: '等待', tone: 'idle' };
-  return { label: '进行中', tone: 'running' };
-}
-
-function canvasPreviewText(value) {
-  return String(value || '')
-    .replace(/```[\s\S]*?```/g, ' ')
-    .replace(/`([^`]+)`/g, '$1')
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
-    .replace(/^#{1,6}\s+/gm, '')
-    .replace(/\*\*([^*]+)\*\*/g, '$1')
-    .replace(/\*([^*]+)\*/g, '$1')
-    .replace(/^>\s?/gm, '')
-    .replace(/^\s*[-*+]\s+/gm, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-function canvasSessionPreview(session) {
-  if (
-    session === currentSession() &&
-    state.streaming &&
-    state.streamMessage
-  ) {
-    const currentText = String(state.streamMessage.text || '').trim();
-    if (currentText) return canvasPreviewText(currentText);
-    const steps = Array.isArray(state.streamMessage.steps)
-      ? state.streamMessage.steps
-      : [];
-    const lastStep = [...steps]
-      .reverse()
-      .find((step) => String(step.text || '').trim());
-    if (lastStep) return canvasPreviewText(lastStep.text);
-  }
-  const messages = Array.isArray(session.msgs) ? session.msgs : [];
-  const last = [...messages]
-    .reverse()
-    .find((message) => String(message.text || '').trim());
-  return canvasPreviewText(last?.text) || '还没有消息';
 }
 
 /* ------------------------------- 分组模型 ------------------------------- */
@@ -256,10 +162,6 @@ function ensureCanvasGroups() {
       .map((session) => session.id)
   );
   let dirty = index.dirty;
-  if (canvasState.frames.length > 0) {
-    canvasState.frames = [];
-    dirty = true;
-  }
   for (const id of Object.keys(canvasState.nodes)) {
     const isSession = ids.has(id);
     const isSystemNode = canvasState.systemNodes.some(
@@ -321,208 +223,6 @@ function canvasGroupSessionIds(rootId) {
     .filter((session) => index.rootFor(session).id === rootId)
     .map((session) => session.id);
 }
-
-/* -------------------------------- 分组框 -------------------------------- */
-
-function canvasFrameBounds(frame) {
-  const nodes = frame.nodeIds
-    .map((id) => canvasState.nodes[id])
-    .filter(Boolean);
-  if (nodes.length === 0) return null;
-  let minX = Infinity;
-  let minY = Infinity;
-  let maxX = -Infinity;
-  let maxY = -Infinity;
-  for (const node of nodes) {
-    minX = Math.min(minX, node.x);
-    minY = Math.min(minY, node.y);
-    maxX = Math.max(maxX, node.x + node.width);
-    maxY = Math.max(maxY, node.y + node.height);
-  }
-  return {
-    x: minX - CANVAS_FRAME_PADDING,
-    y: minY - CANVAS_FRAME_PADDING,
-    width: maxX - minX + CANVAS_FRAME_PADDING * 2,
-    height: maxY - minY + CANVAS_FRAME_PADDING * 2,
-  };
-}
-
-function buildCanvasFrame(frame) {
-  const bounds = canvasFrameBounds(frame);
-  if (!bounds) return null;
-  const frameEl = el('div', 'canvas-frame');
-  frameEl.dataset.frameId = frame.id;
-  frameEl.style.left = `${bounds.x}px`;
-  frameEl.style.top = `${bounds.y}px`;
-  frameEl.style.width = `${bounds.width}px`;
-  frameEl.style.height = `${bounds.height}px`;
-
-  const label = el('div', 'canvas-frame-label');
-  label.append(el('span', 'canvas-frame-dot'));
-  label.append(el('span', 'canvas-frame-title', 'GROUP'));
-  label.append(el('span', 'canvas-frame-count', String(frame.nodeIds.length)));
-  frameEl.append(label);
-
-  frameEl.addEventListener('pointerdown', (event) =>
-    startCanvasFrameDrag(event, frame, frameEl)
-  );
-  frameEl.addEventListener('contextmenu', (event) => {
-    event.preventDefault();
-  });
-  return frameEl;
-}
-
-function renderCanvasFrames() {
-  if (!canvasDom.frames) return;
-  const valid = new Set(
-    [...canvasDom.nodes.querySelectorAll('.canvas-group')]
-      .map((group) => group.dataset.sessionId)
-      .filter(Boolean)
-  );
-  let changed = false;
-  const next = [];
-  for (const frame of canvasState.frames) {
-    const nodeIds = frame.nodeIds.filter((id) => valid.has(id));
-    if (nodeIds.length !== frame.nodeIds.length) changed = true;
-    if (nodeIds.length === 0) {
-      changed = true;
-      continue;
-    }
-    frame.nodeIds = nodeIds;
-    next.push(frame);
-  }
-  canvasState.frames = next;
-  canvasDom.frames.replaceChildren();
-  for (const frame of canvasState.frames) {
-    const frameEl = buildCanvasFrame(frame);
-    if (frameEl) canvasDom.frames.append(frameEl);
-  }
-  if (changed) scheduleCanvasSave();
-}
-
-function updateCanvasFrameElements() {
-  if (!canvasDom.frames) return;
-  for (const frame of canvasState.frames) {
-    const frameEl = canvasDom.frames.querySelector(
-      `[data-frame-id="${frame.id}"]`
-    );
-    if (!frameEl) continue;
-    const bounds = canvasFrameBounds(frame);
-    if (!bounds) continue;
-    frameEl.style.left = `${bounds.x}px`;
-    frameEl.style.top = `${bounds.y}px`;
-    frameEl.style.width = `${bounds.width}px`;
-    frameEl.style.height = `${bounds.height}px`;
-  }
-}
-
-function createCanvasFrameFromSelection() {
-  const ids = new Set(canvasSelectedNodeIds());
-  if (ids.size < 2) return;
-  let frame = { nodeIds: [...ids] };
-  let bounds = canvasFrameBounds(frame);
-  if (!bounds) return;
-  let changed = true;
-  while (changed) {
-    changed = false;
-    for (const root of canvasGroupIndex().roots) {
-      if (ids.has(root.id)) continue;
-      const node = canvasState.nodes[root.id];
-      if (!node) continue;
-      const centerX = node.x + node.width / 2;
-      const centerY = node.y + node.height / 2;
-      if (
-        centerX >= bounds.x &&
-        centerX <= bounds.x + bounds.width &&
-        centerY >= bounds.y &&
-        centerY <= bounds.y + bounds.height
-      ) {
-        ids.add(root.id);
-        changed = true;
-      }
-    }
-    if (changed) {
-      frame = { nodeIds: [...ids] };
-      bounds = canvasFrameBounds(frame);
-    }
-  }
-  for (const existing of canvasState.frames) {
-    existing.nodeIds = existing.nodeIds.filter((id) => !ids.has(id));
-  }
-  canvasState.frames = canvasState.frames.filter(
-    (existing) => existing.nodeIds.length > 0
-  );
-  const id = `frame-${Date.now().toString(36)}-${Math.random()
-    .toString(36)
-    .slice(2, 7)}`;
-  canvasState.frames.push({ id, nodeIds: [...ids] });
-  renderCanvasFrames();
-  scheduleCanvasSave();
-  canvasClearSelection();
-}
-
-function removeCanvasFrame(frameId) {
-  const next = canvasState.frames.filter((frame) => frame.id !== frameId);
-  if (next.length === canvasState.frames.length) return;
-  canvasState.frames = next;
-  renderCanvasFrames();
-  scheduleCanvasSave();
-}
-
-function openCanvasFrameMenu(frameId, x, y) {
-  const frame = canvasState.frames.find((item) => item.id === frameId);
-  if (!frame) return;
-  openActionMenu({
-    x,
-    y,
-    items: [
-      {
-        label: 'Ungroup',
-        icon: '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8 8l8 8M16 8l-8 8"/>',
-        action: () => removeCanvasFrame(frameId),
-      },
-    ],
-  });
-}
-
-function startCanvasFrameDrag(event, frame, frameEl) {
-  if (event.button !== 0) return;
-  event.stopPropagation();
-  const nodes = [];
-  for (const id of frame.nodeIds) {
-    const node = canvasState.nodes[id];
-    if (!node) continue;
-    const groupEl = canvasDom.nodes.querySelector(
-      `.canvas-group[data-session-id="${CSS.escape(id)}"]`
-    );
-    if (!groupEl) continue;
-    nodes.push({
-      node,
-      groupEl,
-      originX: node.x,
-      originY: node.y,
-    });
-  }
-  if (nodes.length === 0) return;
-  canvasState.frameDrag = {
-    frame,
-    frameEl,
-    nodes,
-    startX: event.clientX,
-    startY: event.clientY,
-    moved: false,
-    pointerId: event.pointerId,
-  };
-  frameEl.classList.add('dragging');
-  try {
-    frameEl.setPointerCapture(event.pointerId);
-  } catch {
-    /* ignore */
-  }
-  event.preventDefault();
-}
-
-/* -------------------------------- 框选 ---------------------------------- */
 
 function renderCanvasMarquee(marquee) {
   if (!canvasDom.marquee) return;
@@ -646,9 +346,7 @@ async function loadCanvasRuns() {
       canvasState.runsDirty &&
       canvasOverlayOpen() &&
       !canvasState.groupDrag &&
-      !canvasState.frameDrag &&
-      !canvasState.marquee &&
-      !canvasState.workspaceDrag
+      !canvasState.marquee
     ) {
       canvasState.runsDirty = false;
       renderCanvas();
@@ -816,7 +514,7 @@ function buildCanvasManagerPanel(manager, team, node) {
 }
 
 const CANVAS_SYSTEM_ICONS = {
-  agile: RING_ICONS.agile,
+  agile: ACTION_ICONS.agile,
   orchestrator:
     '<path d="M4 12a8 8 0 0 1 14-5M20 12a8 8 0 0 1-14 5"/><path d="M18 3v4h-4M6 21v-4h4"/>',
   report:
@@ -1854,7 +1552,7 @@ function buildCanvasSystemNode(node) {
   const head = el('header', 'canvas-management-card-head');
   const icon = el('span', 'canvas-management-card-icon');
   icon.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${
-    CANVAS_SYSTEM_ICONS[node.type] || RING_ICONS.folder
+    CANVAS_SYSTEM_ICONS[node.type] || ACTION_ICONS.folder
   }</svg>`;
   head.append(
     icon,
@@ -1905,7 +1603,7 @@ function openSystemNodeMenu(node, x, y) {
       label: node.type === 'agile' ? '打开 Agile 面板' : '打开面板',
       icon:
         node.type === 'agile'
-          ? RING_ICONS.agile
+          ? ACTION_ICONS.agile
           : '<path d="M5 12h14M13 6l6 6-6 6"/>',
       action: () => {
         if (node.type === 'agile') openManagerAgile(node.managerId);
@@ -1916,7 +1614,7 @@ function openSystemNodeMenu(node, x, y) {
   if (node.type === 'orchestrator') {
     items.push({
       label: node.status === 'paused' ? '恢复调度器' : '暂停调度器',
-      icon: RING_ICONS.settings,
+      icon: ACTION_ICONS.settings,
       action: () =>
         void systemNodeAction(
           node.id,
@@ -1925,7 +1623,7 @@ function openSystemNodeMenu(node, x, y) {
     });
     items.push({
       label: '关闭调度器',
-      icon: RING_ICONS.close,
+      icon: ACTION_ICONS.close,
       danger: true,
       confirm: true,
       action: () => void systemNodeAction(node.id, 'close'),
@@ -1934,18 +1632,18 @@ function openSystemNodeMenu(node, x, y) {
     if (node.status === 'ready') {
       items.push({
         label: '标记已读',
-        icon: RING_ICONS.archive,
+        icon: ACTION_ICONS.archive,
         action: () => void systemNodeAction(node.id, 'read'),
       });
     }
     items.push({
       label: '归档报告',
-      icon: RING_ICONS.archive,
+      icon: ACTION_ICONS.archive,
       action: () => void systemNodeAction(node.id, 'archive'),
     });
     items.push({
       label: '删除报告',
-      icon: RING_ICONS.trash,
+      icon: ACTION_ICONS.trash,
       danger: true,
       confirm: true,
       action: () => void systemNodeAction(node.id, 'delete'),
@@ -2683,12 +2381,6 @@ function canvasToggleGroupSelection(rootId) {
   canvasApplySelection();
 }
 
-function canvasSelectedNodeIds() {
-  return [...canvasState.selectedIds].filter((id) =>
-    Boolean(canvasState.nodes[id])
-  );
-}
-
 function canvasClearSelection() {
   canvasState.selectedId = null;
   canvasState.selectedChildId = null;
@@ -2698,217 +2390,6 @@ function canvasClearSelection() {
   )) {
     item.classList.remove('selected');
   }
-}
-
-/* ------------------------------- 工作区页 ------------------------------- */
-
-function renderWorkspacePage() {
-  if (!canvasDom.workspaces) return;
-  if (canvasState.workspaceDrag?.active) return;
-  canvasDom.workspaces.replaceChildren();
-  const projects = Array.isArray(state.projects) ? state.projects : [];
-  if (projects.length === 0) {
-    canvasDom.workspaces.append(
-      el(
-        'div',
-        'canvas-workspaces-empty',
-        '还没有工作区。点右上角「+ 新建」绑定一个开发目录。'
-      )
-    );
-    return;
-  }
-  projects.forEach((project) => {
-    const card = el('article', 'canvas-workspace');
-    card.dataset.projectId = project.id;
-    card.style.setProperty(
-      '--canvas-workspace-color',
-      canvasWorkspaceColor(project)
-    );
-
-    const head = el('header', 'canvas-workspace-head');
-    head.append(el('span', 'canvas-workspace-dot'));
-    head.append(
-      el('span', 'canvas-workspace-name', project.name || '未命名工作区')
-    );
-    card.append(head);
-
-    const directories = Array.isArray(project.directories)
-      ? project.directories
-      : [];
-    card.append(
-      el(
-        'div',
-        'canvas-workspace-meta',
-        `${directories.length} 个目录 · ${canvasWorkspaceSessionCount(
-          project.id
-        )} 个对话`
-      )
-    );
-
-    const dirs = el('div', 'canvas-workspace-dirs');
-    directories.slice(0, 2).forEach((directory) => {
-      const row = el('div', 'canvas-workspace-dir');
-      const icon = el('span', 'canvas-workspace-dir-icon');
-      icon.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${CANVAS_FOLDER_ICON}</svg>`;
-      row.append(icon, el('span', '', directory));
-      row.title = directory;
-      dirs.append(row);
-    });
-    if (directories.length > 2) {
-      dirs.append(
-        el(
-          'div',
-          'canvas-workspace-dir-more',
-          `+${directories.length - 2} 个目录`
-        )
-      );
-    }
-    card.append(dirs);
-
-    const foot = el('footer', 'canvas-workspace-foot');
-    foot.append(el('span', '', '拖到画布开始对话'));
-    foot.append(el('span', 'canvas-workspace-grip', '⠿'));
-    card.append(foot);
-
-    card.addEventListener('pointerdown', (event) => {
-      if (event.button !== 0) return;
-      startWorkspaceDrag(event, project);
-    });
-    card.addEventListener('contextmenu', (event) => {
-      event.preventDefault();
-    });
-    card.title = project.name || '未命名工作区';
-    canvasDom.workspaces.append(card);
-  });
-}
-
-function showWorkspacePage() {
-  if (!canvasDom.page) return;
-  renderWorkspacePage();
-  canvasDom.page.classList.remove('hidden');
-  canvasDom.page.classList.remove('dragging');
-  canvasState.pageOpen = true;
-  // 强制一次 reflow，避免后台窗口里 requestAnimationFrame 被节流导致页面一直透明
-  void canvasDom.page.offsetWidth;
-  canvasDom.page.classList.add('open');
-}
-
-function hideWorkspacePage() {
-  if (!canvasDom.page) return;
-  canvasState.pageOpen = false;
-  canvasDom.page.classList.remove('open');
-  clearTimeout(canvasState.pageTimer);
-  canvasState.pageTimer = setTimeout(() => {
-    if (canvasState.pageOpen) return;
-    canvasDom.page.classList.add('hidden');
-    canvasDom.page.classList.remove('dragging');
-  }, 200);
-}
-
-function canvasWorkspacePageOpen() {
-  return Boolean(
-    canvasState.pageOpen &&
-      canvasDom.page &&
-      !canvasDom.page.classList.contains('hidden')
-  );
-}
-
-function pointInStage(clientX, clientY) {
-  const rect = canvasDom.stage?.getBoundingClientRect();
-  if (!rect) return false;
-  return (
-    clientX >= rect.left &&
-    clientX <= rect.right &&
-    clientY >= rect.top &&
-    clientY <= rect.bottom
-  );
-}
-
-function startWorkspaceDrag(event, project) {
-  if (!canvasDom.stage) return;
-  event.preventDefault();
-  canvasState.workspaceDrag = {
-    projectId: project.id,
-    projectName: project.name || '未命名工作区',
-    color: canvasWorkspaceColor(project),
-    startX: event.clientX,
-    startY: event.clientY,
-    x: event.clientX,
-    y: event.clientY,
-    active: false,
-    card: event.currentTarget,
-    ghost: null,
-  };
-}
-
-function updateWorkspaceDrag(event) {
-  const drag = canvasState.workspaceDrag;
-  if (!drag) return;
-  drag.x = event.clientX;
-  drag.y = event.clientY;
-  if (!drag.active) {
-    const distance =
-      Math.abs(event.clientX - drag.startX) +
-      Math.abs(event.clientY - drag.startY);
-    if (distance < 5) return;
-    drag.active = true;
-    canvasDom.page?.classList.add('dragging');
-    drag.card?.classList.add('dragging');
-    const ghost = el('div', 'canvas-drag-ghost');
-    ghost.style.setProperty('--canvas-workspace-color', drag.color);
-    ghost.append(el('span', 'canvas-drag-ghost-dot'));
-    const copy = el('div', 'canvas-drag-ghost-copy');
-    copy.append(el('span', 'canvas-drag-ghost-name', drag.projectName));
-    copy.append(el('span', 'canvas-drag-ghost-hint', '松开放到画布'));
-    ghost.append(copy);
-    document.body.append(ghost);
-    drag.ghost = ghost;
-  }
-  if (drag.ghost) {
-    drag.ghost.style.left = `${drag.x}px`;
-    drag.ghost.style.top = `${drag.y}px`;
-  }
-  canvasDom.stage?.classList.toggle('drop-target', pointInStage(drag.x, drag.y));
-}
-
-function endWorkspaceDrag() {
-  const drag = canvasState.workspaceDrag;
-  canvasState.workspaceDrag = null;
-  if (!drag) return;
-  drag.ghost?.remove();
-  drag.card?.classList.remove('dragging');
-  canvasDom.page?.classList.remove('dragging');
-  canvasDom.stage?.classList.remove('drop-target');
-}
-
-function finishWorkspaceDrag() {
-  const drag = canvasState.workspaceDrag;
-  if (!drag) return;
-  const drop =
-    drag.active && pointInStage(drag.x, drag.y)
-      ? {
-          projectId: drag.projectId,
-          x: drag.x,
-          y: drag.y,
-        }
-      : null;
-  endWorkspaceDrag();
-  if (drop) {
-    createCanvasConversationAt(drop.projectId, drop.x, drop.y);
-    hideWorkspacePage();
-  }
-}
-
-function canvasTabReleased() {
-  if (canvasState.workspaceDrag) {
-    finishWorkspaceDrag();
-  }
-  hideWorkspacePage();
-}
-
-function cancelCanvasPage() {
-  endWorkspaceDrag();
-  hideWorkspacePage();
 }
 
 /* --------------------------------- 缩放 --------------------------------- */
@@ -3085,11 +2566,6 @@ function startCanvasGroupDrag(event, groupEl, node, managerId = '') {
 }
 
 function onCanvasPointerMove(event) {
-  if (canvasState.workspaceDrag) {
-    updateWorkspaceDrag(event);
-    event.preventDefault();
-    return;
-  }
   if (canvasState.groupDrag) {
     const drag = canvasState.groupDrag;
     const dx = (event.clientX - drag.startX) / canvasState.view.k;
@@ -3125,29 +2601,6 @@ function onCanvasPointerMove(event) {
     event.preventDefault();
     return;
   }
-  if (canvasState.frameDrag) {
-    const drag = canvasState.frameDrag;
-    const dx = (event.clientX - drag.startX) / canvasState.view.k;
-    const dy = (event.clientY - drag.startY) / canvasState.view.k;
-    if (
-      !drag.moved &&
-      Math.abs(event.clientX - drag.startX) +
-        Math.abs(event.clientY - drag.startY) <
-        4
-    ) {
-      return;
-    }
-    drag.moved = true;
-    for (const item of drag.nodes) {
-      item.node.x = item.originX + dx;
-      item.node.y = item.originY + dy;
-      item.groupEl.style.left = `${item.node.x}px`;
-      item.groupEl.style.top = `${item.node.y}px`;
-    }
-    updateCanvasFrameElements();
-    event.preventDefault();
-    return;
-  }
   if (canvasState.marquee) {
     updateCanvasMarquee(event);
     return;
@@ -3171,11 +2624,6 @@ function onCanvasPointerMove(event) {
 }
 
 function onCanvasPointerUp() {
-  if (canvasState.workspaceDrag) {
-    finishWorkspaceDrag();
-    void flushCanvasDeferredUpdates();
-    return;
-  }
   if (canvasState.groupDrag) {
     const drag = canvasState.groupDrag;
     canvasState.groupDrag = null;
@@ -3188,23 +2636,6 @@ function onCanvasPointerUp() {
       renderCanvas();
       void saveCanvasNow();
     }
-  }
-  if (canvasState.frameDrag) {
-    const drag = canvasState.frameDrag;
-    if (drag.moved) {
-      canvasState.suppressClick = true;
-      setTimeout(() => {
-        canvasState.suppressClick = false;
-      }, 80);
-      void saveCanvasNow();
-    }
-    try {
-      drag.frameEl.releasePointerCapture(drag.pointerId);
-    } catch {
-      /* ignore */
-    }
-    drag.frameEl.classList.remove('dragging');
-    canvasState.frameDrag = null;
   }
   if (canvasState.marquee) {
     finishCanvasMarquee();
@@ -3386,96 +2817,6 @@ function openCanvasSession(sessionId) {
   if (!session.subagent) openComposer();
 }
 
-function createCanvasSession(projectId, parentSessionId = null) {
-  ensureProjects();
-  const parent = parentSessionId
-    ? state.sessions.find((session) => session.id === parentSessionId)
-    : null;
-  const target =
-    state.projects.find((project) => project.id === projectId) ||
-    (parent
-      ? state.projects.find((project) => project.id === parent.projectId)
-      : null) ||
-    state.projects[0] ||
-    null;
-  if (!target) return null;
-  if (state.sessions.length === 0) state.seq = 0;
-  state.seq += 1;
-  const siblings = state.sessions.filter(
-    (session) => session.projectId === target.id
-  );
-  const previous = siblings[siblings.length - 1];
-  const session = {
-    id: makeId(),
-    title: `Chat ${state.seq}`,
-    system: parent?.system || DEFAULT_SYSTEM_PROMPT,
-    agentsMd: parent?.agentsMd || null,
-    agentId: previous?.agentId || parent?.agentId || DEFAULT_AGENT_ID,
-    projectId: target.id,
-    parentSessionId: parentSessionId || null,
-    mcpDisabled: Array.isArray(parent?.mcpDisabled)
-      ? [...parent.mcpDisabled]
-      : ['*'],
-    foldState: null,
-    pendingQueue: [],
-    msgs: [],
-  };
-  state.sessions.push(session);
-  state.switcherProjectId = target.id;
-  saveChatsSoon();
-  return session;
-}
-
-function createCanvasConversationAt(projectId, clientX, clientY) {
-  if (!canvasDom.stage) return;
-  const rect = canvasDom.stage.getBoundingClientRect();
-  const px = clientX - rect.left;
-  const py = clientY - rect.top;
-  const worldX = (px - canvasState.view.x) / canvasState.view.k;
-  const worldY = (py - canvasState.view.y) / canvasState.view.k;
-  const session = createCanvasSession(projectId);
-  if (!session) return;
-  canvasState.nodes[session.id] = {
-    x: Math.round(worldX - CANVAS_GROUP_WIDTH / 2),
-    y: Math.round(worldY - CANVAS_GROUP_HEIGHT / 2),
-    width: CANVAS_GROUP_WIDTH,
-    height: CANVAS_GROUP_HEIGHT,
-    parentSessionId: null,
-  };
-  canvasState.selectedId = session.id;
-  canvasState.selectedChildId = null;
-  canvasState.selectedIds = new Set([session.id]);
-  renderCanvas();
-  const node = canvasState.nodes[session.id];
-  const groupEl = canvasDom.nodes.querySelector(
-    `[data-session-id="${session.id}"]`
-  );
-  if (node && groupEl) {
-    const offsetX = (groupEl.offsetWidth - CANVAS_GROUP_WIDTH) / 2;
-    const offsetY = (groupEl.offsetHeight - CANVAS_GROUP_HEIGHT) / 2;
-    if (offsetX !== 0 || offsetY !== 0) {
-      node.x -= offsetX;
-      node.y -= offsetY;
-      groupEl.style.left = `${node.x}px`;
-      groupEl.style.top = `${node.y}px`;
-    }
-  }
-  scheduleCanvasSave();
-  if (canvasWorkspaceMode()) {
-    const ready = window.flushChats ? window.flushChats() : Promise.resolve();
-    Promise.resolve(ready)
-      .then(() => openInlineChat(session.id, { compose: true }))
-      .catch((error) => console.error('open new chat failed', error));
-    return;
-  }
-  if (api.isElectron && api.openChatWindow) {
-    const ready = window.flushChats ? window.flushChats() : Promise.resolve();
-    Promise.resolve(ready)
-      .then(() => window.openSessionWindow?.(session.id, { compose: true }))
-      .catch((error) => console.error('open new chat failed', error));
-  }
-}
-
 function deleteCanvasGroup(rootId) {
   const ids = canvasGroupSessionIds(rootId);
   if (ids.length === 0) return;
@@ -3583,14 +2924,6 @@ function resetManagerWorkspace(managerId) {
         for (const id of [...workIds, ...nodeIds]) {
           delete canvasState.nodes[id];
         }
-        canvasState.frames = (canvasState.frames || [])
-          .map((frame) => ({
-            ...frame,
-            nodeIds: (frame.nodeIds || []).filter(
-              (id) => !workIds.has(id) && !nodeIds.has(id)
-            ),
-          }))
-          .filter((frame) => frame.nodeIds.length > 0);
         const selectionHit =
           [...canvasState.selectedIds].some(
             (id) => workIds.has(id) || nodeIds.has(id)
@@ -3619,7 +2952,7 @@ function openCanvasNodeMenu(sessionId, x, y) {
       },
       {
         label: '配置',
-        icon: RING_ICONS.settings,
+        icon: ACTION_ICONS.settings,
         action: () => window.openManagerComposer?.(session.id),
       },
     ];
@@ -3640,12 +2973,12 @@ function openCanvasNodeMenu(sessionId, x, y) {
     items.push(
       {
         label: '停止全部',
-        icon: RING_ICONS.close,
+        icon: ACTION_ICONS.close,
         action: () => void stopManagerTeam(session.id),
       },
       {
         label: '清空记录',
-        icon: RING_ICONS.trash,
+        icon: ACTION_ICONS.trash,
         danger: true,
         action: () => resetManagerWorkspace(session.id),
       }
@@ -3667,7 +3000,7 @@ function openCanvasNodeMenu(sessionId, x, y) {
   if (session.managerId) {
     items.push({
       label: '打开管理 node',
-      icon: RING_ICONS.settings,
+      icon: ACTION_ICONS.settings,
       action: () => openCanvasSession(session.managerId),
     });
   }
@@ -3677,19 +3010,19 @@ function openCanvasNodeMenu(sessionId, x, y) {
   if (!permanentEngineer) {
     items.push({
       label: '归档',
-      icon: RING_ICONS.archive,
+      icon: ACTION_ICONS.archive,
       action: () => window.openArchiveWindowForSession?.(session.id),
     });
   }
   items.push({
     label: '改名',
-    icon: RING_ICONS.rename,
-    action: () => openRename('session', session.id),
+    icon: ACTION_ICONS.rename,
+    action: () => openRename(session.id),
   });
   if (!permanentEngineer) {
     items.push({
       label: '删除',
-      icon: RING_ICONS.trash,
+      icon: ACTION_ICONS.trash,
       danger: true,
       action: () => {
         if (isRoot && groupIds.length > 1) {
@@ -3709,43 +3042,6 @@ function openCanvasNodeMenu(sessionId, x, y) {
     });
   }
   openActionMenu({ x, y, items });
-}
-
-function openCanvasWorkspaceMenu(projectId, x, y) {
-  const project = state.projects.find((item) => item.id === projectId);
-  if (!project) return;
-  const manager = state.sessions.find(
-    (session) =>
-      session.nodeRole === 'manager' &&
-      session.projectId === projectId &&
-      !session.archivedAt
-  );
-  const items = [
-    {
-      label: '编辑',
-      icon: RING_ICONS.rename,
-      action: () => openProjectDialog('edit', projectId),
-    },
-    {
-      label: '删除',
-      icon: RING_ICONS.trash,
-      danger: true,
-      action: () => confirmDeleteProject(projectId),
-    },
-  ];
-  if (manager) {
-    items.push({
-      label: '清空记录',
-      icon: RING_ICONS.trash,
-      danger: true,
-      action: () => resetManagerWorkspace(manager.id),
-    });
-  }
-  openActionMenu({
-    x,
-    y,
-    items,
-  });
 }
 
 function createCanvasManagerNode(sessionId) {
@@ -3805,38 +3101,24 @@ function openCanvas() {
   scheduleCanvasRunsPoll();
 }
 
-function openCanvasWorkspaces() {
-  openCanvas();
-}
-
 function closeCanvas() {
   if (state.homeWindow) return;
   if (!canvasDom.overlay) return;
   closeSystemNodeModal();
   canvasState.open = false;
-  canvasState.pageOpen = false;
   canvasState.runsRequest += 1;
   clearTimeout(canvasState.runsTimer);
   canvasState.runsTimer = null;
-  endWorkspaceDrag();
-  clearTimeout(canvasState.pageTimer);
-  canvasDom.page?.classList.add('hidden');
-  canvasDom.page?.classList.remove('open');
   canvasDom.overlay.classList.add('hidden');
   canvasDom.overlay.setAttribute('aria-hidden', 'true');
   canvasState.groupDrag = null;
-  canvasState.frameDrag = null;
   canvasState.marquee = null;
   canvasState.pan = null;
   canvasDom.marquee?.classList.add('hidden');
-  canvasDom.frames
-    ?.querySelectorAll('.canvas-frame.dragging')
-    .forEach((frame) => frame.classList.remove('dragging'));
   canvasDom.stage?.classList.remove('marquee');
   canvasDom.stage?.classList.remove('panning');
   document.body.classList.remove('canvas-space');
   document.body.classList.remove('canvas-window-dragging');
-  canvasDom.stage?.classList.remove('drop-target');
   void saveCanvasNow();
 }
 
@@ -3850,12 +3132,7 @@ function canvasOverlayOpen() {
 
 function refreshCanvas() {
   if (!canvasOverlayOpen()) return;
-  if (
-    canvasState.groupDrag ||
-    canvasState.frameDrag ||
-    canvasState.marquee ||
-    canvasState.workspaceDrag
-  ) {
+  if (canvasState.groupDrag || canvasState.marquee) {
     return;
   }
   renderCanvas();
@@ -3919,7 +3196,6 @@ async function reloadCanvas() {
     const changed = signature !== canvasState.displaySignature;
     canvasState.view = canvasNormalizeView(data?.view);
     canvasState.nodes = nodes;
-    canvasState.frames = [];
     canvasState.systemNodes = systemNodes;
     canvasState.loaded = true;
     canvasState.displaySignature = signature;
@@ -3951,8 +3227,6 @@ async function saveCanvasNow() {
       body: {
         view: canvasState.view,
         nodes: canvasState.nodes,
-        frames: canvasState.frames,
-        wires: [],
       },
     });
   } catch (error) {
@@ -3981,18 +3255,6 @@ async function loadCanvas() {
   canvasState.systemNodes = Array.isArray(data?.systemNodes)
     ? data.systemNodes
     : [];
-  canvasState.frames = Array.isArray(data?.frames)
-    ? data.frames
-        .map((frame) => {
-          if (!frame || typeof frame !== 'object') return null;
-          const id = String(frame.id || '').trim();
-          const nodeIds = Array.isArray(frame.nodeIds)
-            ? [...new Set(frame.nodeIds.map(String).filter(Boolean))]
-            : [];
-          return id && nodeIds.length > 0 ? { id, nodeIds } : null;
-        })
-        .filter(Boolean)
-    : [];
   canvasState.loaded = true;
   canvasState.loading = false;
   renderCanvas();
@@ -4003,10 +3265,6 @@ async function loadCanvas() {
 function bindCanvasEvents() {
   window.addEventListener('resize', () => {
     if (canvasWorkspaceMode()) requestAnimationFrame(placeInlineChatHost);
-  });
-
-  canvasDom.addWorkspace?.addEventListener('click', () => {
-    openProjectDialog('new');
   });
 
   canvasDom.empty?.addEventListener('click', () => {
@@ -4022,9 +3280,7 @@ function bindCanvasEvents() {
     if (event.button === 1) {
       if (
         event.target instanceof Element &&
-        event.target.closest(
-          '.canvas-workspaces-page, .canvas-zoom-indicator, button'
-        )
+        event.target.closest('.canvas-zoom-indicator, button')
       ) {
         return;
       }
@@ -4049,7 +3305,7 @@ function bindCanvasEvents() {
     if (
       event.target instanceof Element &&
       event.target.closest(
-        '.canvas-group, .canvas-manager, .canvas-manager-panel, .canvas-manager-group, .canvas-system-node, .canvas-frame, .manager-composer, .canvas-workspaces-page, .canvas-zoom-indicator, button'
+        '.canvas-group, .canvas-manager, .canvas-manager-panel, .canvas-manager-group, .canvas-system-node, .manager-composer, .canvas-zoom-indicator, button'
       )
     ) {
       return;
@@ -4072,7 +3328,7 @@ function bindCanvasEvents() {
     }
     if (
       event.target instanceof Element &&
-      event.target.closest('.canvas-group, .canvas-manager, .canvas-manager-panel, .canvas-manager-group, .canvas-system-node, .canvas-frame, .manager-composer, .canvas-workspaces-page, button')
+      event.target.closest('.canvas-group, .canvas-manager, .canvas-manager-panel, .canvas-manager-group, .canvas-system-node, .manager-composer, button')
     ) {
       return;
     }
@@ -4083,7 +3339,6 @@ function bindCanvasEvents() {
     'wheel',
     (event) => {
       if (canvasWorkspaceMode()) return;
-      if (canvasState.pageOpen) return;
       event.preventDefault();
       const rect = canvasDom.stage.getBoundingClientRect();
       const factor = Math.exp(-event.deltaY * 0.0015);
@@ -4099,12 +3354,8 @@ function bindCanvasEvents() {
 }
 
 window.openCanvas = openCanvas;
-window.openCanvasWorkspaces = openCanvasWorkspaces;
 window.closeCanvas = closeCanvas;
 window.canvasOverlayOpen = canvasOverlayOpen;
-window.canvasWorkspacePageOpen = canvasWorkspacePageOpen;
-window.canvasTabReleased = canvasTabReleased;
-window.cancelCanvasPage = cancelCanvasPage;
 window.refreshCanvas = refreshCanvas;
 window.reloadCanvas = reloadCanvas;
 window.openInlineChat = openInlineChat;
@@ -4116,18 +3367,14 @@ window.openCanvasNodeMenu = openCanvasNodeMenu;
 window.openSystemNodePage = openSystemNodePage;
 window.openSystemNodeWindow = openSystemNodeWindow;
 window.openSystemNodeMenuById = openSystemNodeMenuById;
-window.openCanvasFrameMenu = openCanvasFrameMenu;
-window.openCanvasWorkspaceMenu = openCanvasWorkspaceMenu;
 
 bindCanvasEvents();
 
 function canvasInteractionActive() {
   return Boolean(
     canvasState.groupDrag ||
-      canvasState.frameDrag ||
       canvasState.marquee ||
       canvasState.pan ||
-      canvasState.workspaceDrag ||
       canvasState.saveInFlight
   );
 }

@@ -47,4 +47,7 @@ function ensureAgentsMd(session, chats) {
   return text;
 }
 
-module.exports = { readAgentsMd, ensureAgentsMd, MAX_AGENTS_MD };
+module.exports = {
+  readAgentsMd,
+  ensureAgentsMd,
+};

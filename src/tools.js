@@ -3,7 +3,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const mcp = require('./mcp-registry');
-const { guardPath } = require('./tools/guard');
 const { mergedDefinitions } = require('./tools/definitions');
 const files = require('./tools/files');
 const processTools = require('./tools/process');
@@ -618,22 +617,9 @@ function truncate(text, max) {
 }
 
 module.exports = {
-  SEARCH_URL,
   configure,
   definitions,
   execute,
   normalizeArguments,
   statusLabel,
-  webSearch,
-  // 供 node --test 使用
-  _test: {
-    parseResults,
-    decodeEntities,
-    decodeDdgUrl,
-    cleanHtml,
-    truncate,
-    parseToolArguments,
-    unwrapToolArguments,
-    normalizeArguments,
-  },
 };

@@ -193,10 +193,4 @@ module.exports = {
   isMcpTool,
   exposedName,
   buildEntries,
-  normalizeSchema,
-  _test: {
-    slug,
-    hashSuffix,
-    buildEntries,
-  },
 };

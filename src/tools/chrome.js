@@ -1882,10 +1882,4 @@ loadSavedState();
 
 module.exports = {
   chromeTool,
-  normalizeUrl,
-  findChrome,
-  buildLaunchArgs,
-  keyDefinition,
-  isChromeVersion,
-  _state: state,
 };

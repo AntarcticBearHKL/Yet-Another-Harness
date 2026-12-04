@@ -22,7 +22,6 @@ const mcpDom = {
   remove: document.getElementById('mcp-delete'),
   toast: document.getElementById('mcp-toast'),
   formOverlay: document.getElementById('mcp-form-overlay'),
-  formClose: document.getElementById('mcp-form-close'),
   formCancel: document.getElementById('mcp-form-cancel'),
   formSave: document.getElementById('mcp-form-save'),
   formError: document.getElementById('mcp-form-error'),
@@ -194,10 +193,6 @@ function mcpFormatKeyValues(map) {
     .join('\n');
 }
 
-function mcpCountLabel(count, singular) {
-  return `${count} ${singular}`;
-}
-
 /* ---------------------------------------------------------------- open/close */
 
 function mcpOverlayOpen() {
@@ -205,7 +200,7 @@ function mcpOverlayOpen() {
 }
 
 function openMcp() {
-  if (typeof closeRingMenu === 'function') closeRingMenu();
+  if (typeof closeActionMenu === 'function') closeActionMenu();
   if (typeof closeCatalog === 'function') closeCatalog();
   if (typeof closeComposer === 'function') closeComposer();
   if (typeof closeSettings === 'function') closeSettings();
@@ -2083,16 +2078,6 @@ function mcpRenderPromptMessages(messages) {
 
 /* --------------------------------------------------------------- insertion */
 
-function mcpExposedName(server, tool) {
-  const slug = (text, max) =>
-    String(text || '')
-      .replace(/[^A-Za-z0-9_-]+/g, '_')
-      .replace(/_+/g, '_')
-      .replace(/^_+|_+$/g, '')
-      .slice(0, max) || 'tool';
-  return `mcp__${slug(server.name, 18)}__${slug(tool.name, 44)}`;
-}
-
 function mcpInsertText(text) {
   const value = String(text || '').trim();
   if (!value) return;
@@ -2365,7 +2350,6 @@ function mcpBindEvents() {
     mcpRenderDetail();
   });
 
-  mcpDom.formClose?.addEventListener('click', mcpCloseForm);
   mcpDom.formCancel.addEventListener('click', mcpCloseForm);
   mcpDom.formSave.addEventListener('click', () => void mcpSaveForm());
   mcpDom.formTransport.addEventListener('click', (event) => {

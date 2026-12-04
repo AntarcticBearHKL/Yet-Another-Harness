@@ -1,7 +1,5 @@
 'use strict';
 
-const fs = require('node:fs');
-const path = require('node:path');
 const {
   MANAGER_AGENT,
   ROLE_SUBAGENTS,
@@ -25,21 +23,7 @@ function loadAgents() {
   return builtinAgents();
 }
 
-function saveAgents(file) {
-  const agents = builtinAgents();
-  const payload = agents.map(({ builtin, ...agent }) => agent);
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  const temp = `${file}.tmp`;
-  fs.writeFileSync(
-    temp,
-    JSON.stringify({ agents: payload }, null, 2),
-    'utf8'
-  );
-  fs.renameSync(temp, file);
-  return builtinAgents();
-}
-
-function getAgent(file, id) {
+function getAgent(id) {
   const key = String(id || '').trim();
   const agents = builtinAgents();
   if (!key) {
@@ -55,7 +39,7 @@ function getAgent(file, id) {
   );
 }
 
-function getSubagent(file, id) {
+function getSubagent(id) {
   const key = String(id || '').trim();
   const agents = builtinAgents();
   if (!key) {
@@ -77,7 +61,6 @@ module.exports = {
   DEFAULT_AGENT_ID,
   DEFAULT_WORKER_AGENT_ID,
   loadAgents,
-  saveAgents,
   getAgent,
   getSubagent,
 };

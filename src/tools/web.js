@@ -116,4 +116,6 @@ async function webfetchTool(args) {
   return `${raw}\n${contentType}\n\n${output}`;
 }
 
-module.exports = { webfetchTool, htmlToText, htmlToMarkdown };
+module.exports = {
+  webfetchTool,
+};

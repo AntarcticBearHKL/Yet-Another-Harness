@@ -1574,8 +1574,5 @@ function createAgileStore(file) {
 
 module.exports = {
   createAgileStore,
-  COLUMNS,
-  normalizeColumn,
   columnName,
-  iterationLabel,
 };

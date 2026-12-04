@@ -2,7 +2,6 @@
 
 const api = window.yah;
 const content = document.getElementById('content');
-const closeButton = document.getElementById('content-close');
 
 let currentKey = null;
 let currentKind = 'text';
@@ -1675,7 +1674,6 @@ api.onContentUpdate((payload) => {
   updateText(payload.text);
 });
 
-closeButton?.addEventListener('click', () => api.close());
 window.addEventListener('keydown', (event) => {
   if (event.key === 'Tab') event.preventDefault();
   if (event.key === 'Escape') {

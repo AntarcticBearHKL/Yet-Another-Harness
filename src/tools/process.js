@@ -189,18 +189,6 @@ function cancelJob(id, projectId = '') {
   return job;
 }
 
-function cancelJobsForProject(projectId) {
-  const id = String(projectId || '').trim();
-  if (!id) return [];
-  const cancelled = [];
-  for (const job of jobs.values()) {
-    if (job.projectId !== id || job.status !== 'running') continue;
-    cancelJob(job.id, id);
-    cancelled.push(job.id);
-  }
-  return cancelled;
-}
-
 function forgetJobsForProject(projectId) {
   const id = String(projectId || '').trim();
   if (!id) return 0;
@@ -229,16 +217,6 @@ function renderJob(job) {
   if (job.stderr.trim()) parts.push(`--- stderr ---\n${job.stderr.trimEnd()}`);
   if (job.truncated) parts.push('(output truncated)');
   return parts.join('\n');
-}
-
-function elapsedLabel(job) {
-  const end = job.endedAt || Date.now();
-  const ms = Math.max(0, end - job.startedAt);
-  if (ms < 1000) return `${ms}ms`;
-  const seconds = Math.round(ms / 1000);
-  if (seconds < 60) return `${seconds}s`;
-  const minutes = Math.floor(seconds / 60);
-  return `${minutes}m ${seconds % 60}s`;
 }
 
 function backgroundProjectId(context = null) {
@@ -380,9 +358,7 @@ module.exports = {
   monitorList,
   listJobs,
   cancelJob,
-  cancelJobsForProject,
   forgetJobsForProject,
-  canStopJob,
   jobSummary,
   tail,
 };

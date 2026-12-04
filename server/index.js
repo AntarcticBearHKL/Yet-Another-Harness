@@ -36,7 +36,6 @@ const DATA_DIR = path.resolve(
 );
 const STATIC_DIR = path.resolve(process.env.YAH_STATIC_DIR || path.join(ROOT, 'src'));
 const ASSETS_DIR = path.join(ROOT, 'assets');
-const AGENTS_FILE = path.join(DATA_DIR, 'agents.json');
 attachments.init(path.join(DATA_DIR, 'attachments'));
 const AGILE_FILE = path.join(DATA_DIR, 'agile.json');
 const AGILE_DIR = path.join(DATA_DIR, 'agile');
@@ -191,7 +190,7 @@ const skillService = createSkillService({
   mcpManager,
 });
 const subagentService = createSubagentService({
-  resolveAgent: (agentId) => getSubagent(AGENTS_FILE, agentId),
+  resolveAgent: (agentId) => getSubagent(agentId),
   prepareWorktree: gitWorktrees.prepareWorktree,
   commitWorktree: gitWorktrees.commitWorktree,
   branchSummary: gitWorktrees.branchSummary,
@@ -212,7 +211,7 @@ const systemNodeService = createSystemNodeService({
   prepareTestWorktree: gitWorktrees.prepareTestWorktree,
   commitWorktree: gitWorktrees.commitWorktree,
   branchSummary: gitWorktrees.branchSummary,
-  getAgent: (agentId) => getAgent(AGENTS_FILE, agentId),
+  getAgent: (agentId) => getAgent(agentId),
   notify: (event) => runner.publishGlobal(event),
 });
 runner.setQuestionnaireHandler((input) => systemNodeService.askQuestionnaire(input));
@@ -228,8 +227,8 @@ tools.configure({
   store,
   canvasStore,
   runner,
-  getAgent: (agentId) => getAgent(AGENTS_FILE, agentId),
-  listAgents: () => loadAgents(AGENTS_FILE),
+  getAgent: (agentId) => getAgent(agentId),
+  listAgents: () => loadAgents(),
   notify: (event) => runner.publishGlobal(event),
 });
 
@@ -436,8 +435,7 @@ async function respondPairing(res) {
 function sessionMcpDisabled(sessionId) {
   const id = String(sessionId || '').trim();
   if (!id) return [];
-  const chats = store.loadChats();
-  const session = chats.sessions.find((item) => item.id === id);
+  const session = store.getSession(id);
   const disabled = Array.isArray(session?.mcpDisabled)
     ? session.mcpDisabled
     : [];
@@ -449,7 +447,7 @@ function sessionMcpDisabled(sessionId) {
 function sessionAllowedSkills(sessionId) {
   const id = String(sessionId || '').trim();
   if (!id) return null;
-  const session = store.loadChats().sessions.find((item) => item.id === id);
+  const session = store.getSession(id);
   if (!Array.isArray(session?.nodeConfig?.skills)) return null;
   return session.nodeConfig.skills.map(String);
 }
@@ -796,15 +794,6 @@ function handleApi(req, res, url) {
         ...(Array.isArray(reset.systemNodeIds) ? reset.systemNodeIds : []),
       ]);
       for (const nodeId of ids) delete state.nodes[nodeId];
-      state.wires = (state.wires || []).filter(
-        (wire) => !ids.has(wire.from) && !ids.has(wire.to)
-      );
-      state.frames = (state.frames || [])
-        .map((frame) => ({
-          ...frame,
-          nodeIds: (frame.nodeIds || []).filter((nodeId) => !ids.has(nodeId)),
-        }))
-        .filter((frame) => frame.nodeIds.length > 0);
       canvasStore.save(state);
     } catch (error) {
       console.error('clean reset canvas failed', error);
@@ -853,15 +842,6 @@ function handleApi(req, res, url) {
       const state = canvasStore.state();
       const ids = new Set([...group.sessionIds, ...group.systemNodeIds]);
       for (const nodeId of ids) delete state.nodes[nodeId];
-      state.wires = (state.wires || []).filter(
-        (wire) => !ids.has(wire.from) && !ids.has(wire.to)
-      );
-      state.frames = (state.frames || [])
-        .map((frame) => ({
-          ...frame,
-          nodeIds: (frame.nodeIds || []).filter((nodeId) => !ids.has(nodeId)),
-        }))
-        .filter((frame) => frame.nodeIds.length > 0);
       canvasStore.save(state);
     } catch (error) {
       console.error('clean manager group canvas failed', error);
@@ -955,11 +935,10 @@ function handleApi(req, res, url) {
           body?.skills,
           sessionMcpDisabled(sessionId)
         );
-        const chats = store.loadChats();
-        const session = chats.sessions.find((item) => item.id === sessionId);
+        const session = store.getSession(sessionId);
         const agent =
-          getAgent(AGENTS_FILE, body?.agentId || session?.agentId) ||
-          getAgent(AGENTS_FILE, DEFAULT_AGENT_ID);
+          getAgent(body?.agentId || session?.agentId) ||
+          getAgent(DEFAULT_AGENT_ID);
         const result = runner.startRun({
           sessionId,
           text: String(body?.text || ''),
@@ -1093,7 +1072,7 @@ function handleApi(req, res, url) {
   }
 
   if (req.method === 'GET' && pathname === '/api/agents') {
-    sendJson(res, 200, { agents: loadAgents(AGENTS_FILE) });
+    sendJson(res, 200, { agents: loadAgents() });
     return true;
   }
 
@@ -1797,15 +1776,6 @@ localServer.listen(LOCAL_PORT, HOST, () => {
     if (orphanIds.size > 0) {
       const canvas = canvasStore.state();
       for (const id of orphanIds) delete canvas.nodes[id];
-      canvas.wires = (canvas.wires || []).filter(
-        (wire) => !orphanIds.has(wire.from) && !orphanIds.has(wire.to)
-      );
-      canvas.frames = (canvas.frames || [])
-        .map((frame) => ({
-          ...frame,
-          nodeIds: (frame.nodeIds || []).filter((id) => !orphanIds.has(id)),
-        }))
-        .filter((frame) => frame.nodeIds.length > 0);
       canvasStore.save(canvas);
       console.log(
         `cleaned ${cleaned.workSessionIds.length} orphan sessions and ${cleaned.systemNodeIds.length} orphan system nodes`

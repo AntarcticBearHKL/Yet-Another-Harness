@@ -318,13 +318,6 @@ function flushPersist(state) {
   persist(state);
 }
 
-function lastAgentIndex(messages) {
-  for (let index = messages.length - 1; index >= 0; index -= 1) {
-    if (messages[index]?.role === 'Agent') return index;
-  }
-  return -1;
-}
-
 function sanitizeStoredRequest(body) {
   if (!body || typeof body !== 'object') return body;
   for (const message of Array.isArray(body.messages) ? body.messages : []) {
@@ -625,7 +618,7 @@ function startRun({
   const resolvedAgentConfig =
     agentConfig ||
     sessionAgentConfigs.get(sessionId) ||
-    getAgent(null, DEFAULT_WORKER_AGENT_ID);
+    getAgent(DEFAULT_WORKER_AGENT_ID);
   const gateway = gatewayFor(settings, resolvedAgentConfig, sessionId);
   if (!apiKey && !gateway) {
     throw Object.assign(new Error('no API key configured'), {

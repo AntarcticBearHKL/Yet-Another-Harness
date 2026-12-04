@@ -32,7 +32,6 @@ const dom = {
   questionTimerValue: $('question-dock-timer-value'),
   questionTimerProgress: $('question-dock-timer-progress'),
   questionBody: $('question-dock-body'),
-  questionClose: $('question-dock-close'),
   questionBack: $('question-dock-back'),
   questionNext: $('question-dock-next'),
   composerContext: $('composer-context'),
@@ -48,9 +47,6 @@ const dom = {
   skillArgsError: $('skill-args-error'),
   skillArgsCancel: $('skill-args-cancel'),
   skillArgsAttach: $('skill-args-attach'),
-  switcher: $('switcher'),
-  switcherList: $('switcher-list'),
-  projectList: $('project-list'),
   settingsOverlay: $('settings-overlay'),
   rawOverlay: $('raw-overlay'),
   renameOverlay: $('rename-overlay'),
@@ -100,18 +96,14 @@ const dom = {
   pairingState: $('pairing-state'),
   pairingAddress: $('pairing-address'),
   pairingPassword: $('pairing-password'),
-  ringMenu: $('ring-menu'),
-  ringSvg: $('ring-svg'),
   catalog: $('catalog'),
   catalogCategories: $('catalog-categories'),
   catalogList: $('catalog-list'),
   catalogClose: $('catalog-close'),
   webContent: $('web-content'),
   webContentBody: $('web-content-body'),
-  webContentClose: $('web-content-close'),
   composerEffortRail: $('composer-effort-rail'),
   composerEffortLevel: $('composer-effort-level'),
-  modelPicker: $('model-picker'),
   modelPickerButton: $('model-picker-button'),
   modelPickerValue: $('model-picker-value'),
   modelMenu: $('model-menu'),
@@ -129,12 +121,6 @@ const dom = {
   mcpConfig: $('mcp-config'),
   mcpConfigSummary: $('mcp-config-summary'),
   mcpConfigGrid: $('mcp-config-grid'),
-  backgroundBadge: $('background-badge'),
-  backgroundBadgeCount: $('background-badge-count'),
-  backgroundOverlay: $('background-overlay'),
-  backgroundSummary: $('background-summary'),
-  backgroundList: $('background-list'),
-  backgroundClose: $('background-close'),
 };
 
 const state = {
@@ -159,9 +145,7 @@ const state = {
   gatewayDraft: null,
   gatewaySaving: false,
   modelMenuIndex: 0,
-  switcherOpen: false,
-  switcherIndex: 0,
-  switcherProjectId: null,
+  activeProjectId: null,
   composerOpen: false,
   effortDragging: false,
   openCardKey: null,
@@ -184,14 +168,11 @@ const state = {
   foldSessionId: null,
   renderVersion: 0,
   lastWheelNav: 0,
-  tabHeld: false,
   streaming: false,
   requestId: null,
   streamMessage: null,
   compactStatus: null,
   liveReplyViewer: null,
-  pendingDelete: -1,
-  deleteTimer: null,
   pendingQueueDelete: null,
   queueDeleteTimer: null,
   saveTimer: null,
@@ -201,11 +182,7 @@ const state = {
   followBottom: true,
   autoScrolling: false,
   autoScrollTimer: null,
-  ringOpen: false,
-  ringIndex: -1,
-  ringSuppress: false,
-  ringMoved: false,
-  ringConfirmIndex: -1,
+  actionMenuOpen: false,
   catalogOpen: false,
   catalogKind: null,
   catalogData: null,
@@ -220,13 +197,6 @@ const state = {
   mcpServersLoading: false,
   mcpServersFetchedAt: 0,
   mcpConfigSessionId: null,
-  background: {
-    sessionId: null,
-    jobs: [],
-    loading: false,
-    fetchedAt: 0,
-  },
-  backgroundPollTimer: null,
   systemInfo: {
     key: '',
     loading: false,
@@ -295,7 +265,6 @@ const eventHandlers = new Map();
 let chatEvents = null;
 let chatEventsSessionId = null;
 let backgroundEvents = null;
-
 function subscribeEvent(type, callback) {
   if (!eventHandlers.has(type)) eventHandlers.set(type, new Set());
   eventHandlers.get(type).add(callback);
@@ -414,8 +383,7 @@ function renderWebContent(payload) {
 
 function openWebContent(payload) {
   if (!dom.webContent) return Promise.resolve();
-  closeRingMenu();
-  state.ringSuppress = false;
+  closeActionMenu();
   webContentKey = payload?.key || null;
   webContentKind = payload?.kind || 'text';
   renderWebContent(payload);
@@ -446,8 +414,7 @@ function updateWebContent(payload) {
 
 function closeWebContent() {
   if (!dom.webContent) return;
-  closeRingMenu();
-  state.ringSuppress = false;
+  closeActionMenu();
   webContentKey = null;
   dom.webContent.classList.remove('image-mode');
   dom.webContent.classList.add('hidden');
@@ -594,20 +561,6 @@ const api = {
         sessionId
       )}&id=${encodeURIComponent(jobId)}`
     ),
-  loadBackground: (sessionId) =>
-    requestJson(
-      `/api/background?sessionId=${encodeURIComponent(sessionId)}`
-    ),
-  stopBackground: (sessionId, id) =>
-    requestJson('/api/background/stop', {
-      method: 'POST',
-      body: { sessionId, id },
-    }),
-  stopProjectBackground: (projectId) =>
-    requestJson('/api/background/stop-project', {
-      method: 'POST',
-      body: { projectId },
-    }),
   loadSkills: (sessionId, mcpDisabled = []) =>
     requestJson(
       `/api/skills?sessionId=${encodeURIComponent(
@@ -634,14 +587,12 @@ const api = {
   onChatToolResult: (callback) => subscribeEvent('tool.result', callback),
   onToolApproval: (callback) => subscribeEvent('tool.approval', callback),
   onToolQuestion: (callback) => subscribeEvent('tool.question', callback),
-  onBackgroundUpdate: (callback) =>
-    subscribeEvent('background.update', callback),
-  onBackgroundComplete: (callback) =>
-    subscribeEvent('background.complete', callback),
   onSubagentStarted: (callback) =>
     subscribeEvent('subagent.started', callback),
   onSubagentComplete: (callback) =>
     subscribeEvent('subagent.complete', callback),
+  onBackgroundComplete: (callback) =>
+    subscribeEvent('background.complete', callback),
   onGoalCheck: (callback) => subscribeEvent('goal.check', callback),
   onGoalUpdated: (callback) => subscribeEvent('goal.updated', callback),
   onWorknodesChanged: (callback) =>
@@ -699,8 +650,8 @@ function ensureProjects() {
       session.projectId = state.projects[0]?.id || null;
     }
   }
-  if (!state.switcherProjectId || !ids.has(state.switcherProjectId)) {
-    state.switcherProjectId =
+  if (!state.activeProjectId || !ids.has(state.activeProjectId)) {
+    state.activeProjectId =
       currentSession()?.projectId || state.projects[0]?.id || null;
   }
 }
@@ -925,7 +876,7 @@ async function createManagerFromComposer() {
   };
   state.sessions.push(session);
   state.current = state.sessions.length - 1;
-  state.switcherProjectId = projectId;
+  state.activeProjectId = projectId;
   await saveChatsNow();
   closeManagerComposer();
   window.createCanvasManagerNode?.(id);
@@ -934,12 +885,6 @@ async function createManagerFromComposer() {
   } else {
     openSessionWindow(id, { compose: true });
   }
-}
-
-function sessionsInProject(projectId = state.switcherProjectId) {
-  return state.sessions.filter(
-    (session) => session.projectId === projectId && !session.archivedAt
-  );
 }
 
 function makeId() {
@@ -3124,242 +3069,6 @@ function mcpSummaryText(session) {
   return `${mcpEnabledCount(session)}/${total}`;
 }
 
-function backgroundStatusLabel(status) {
-  if (status === 'running') return '运行中';
-  if (status === 'done') return '完成';
-  if (status === 'error') return '失败';
-  if (status === 'timeout') return '超时';
-  if (status === 'cancelled') return '已停止';
-  return status || '未知';
-}
-
-function backgroundElapsed(job) {
-  const start = Number(job?.startedAt) || 0;
-  const end =
-    Number(job?.endedAt) ||
-    (job?.status === 'running' ? Date.now() : start);
-  return formatDuration(Math.max(0, end - start));
-}
-
-function renderBackgroundBadge() {
-  if (!dom.backgroundBadge) return;
-  const session = currentSession();
-  if (!session || state.background.sessionId !== session.id) {
-    dom.backgroundBadge.classList.add('hidden');
-    return;
-  }
-  const jobs = state.background.jobs;
-  const running = jobs.filter((job) => job.status === 'running').length;
-  dom.backgroundBadge.classList.toggle('hidden', jobs.length === 0);
-  dom.backgroundBadge.classList.toggle('running', running > 0);
-  if (dom.backgroundBadgeCount) {
-    dom.backgroundBadgeCount.textContent = String(running);
-  }
-  dom.backgroundBadge.setAttribute(
-    'aria-label',
-    `后台任务：${running} 个运行中，共 ${jobs.length} 个`
-  );
-  dom.backgroundBadge.setAttribute(
-    'aria-expanded',
-    dom.backgroundOverlay &&
-      !dom.backgroundOverlay.classList.contains('hidden')
-      ? 'true'
-      : 'false'
-  );
-}
-
-function backgroundOutputPreview(job) {
-  const output = String(job?.outputPreview || '').trimEnd();
-  const stderr = String(job?.stderrPreview || '').trimEnd();
-  if (output && stderr) {
-    return `--- stdout ---\n${output}\n\n--- stderr ---\n${stderr}`;
-  }
-  if (output) return output;
-  if (stderr) return stderr;
-  return '';
-}
-
-function renderBackgroundJob(job) {
-  const card = el('div', 'background-card');
-  const head = el('div', 'background-card-head');
-  head.append(
-    el('div', 'background-note', job.note || '未命名后台任务')
-  );
-  head.append(
-    el(
-      'span',
-      `background-status ${job.status || 'running'}`,
-      backgroundStatusLabel(job.status)
-    )
-  );
-  card.append(head);
-  card.append(el('div', 'background-command', job.command || ''));
-  const meta = [
-    backgroundElapsed(job),
-    job.exitCode !== null && job.exitCode !== undefined
-      ? `exit ${job.exitCode}`
-      : '',
-    job.cwd || '',
-  ]
-    .filter(Boolean)
-    .join(' · ');
-  if (meta) card.append(el('div', 'background-meta', meta));
-  if (job.status === 'running') {
-    const actions = el('div', 'background-actions');
-    const stop = el('button', 'pill compact', '停止');
-    stop.type = 'button';
-    stop.addEventListener('click', () => void stopBackgroundJob(job));
-    actions.append(stop);
-    card.append(actions);
-  }
-  const preview = backgroundOutputPreview(job);
-  if (preview) {
-    const details = el('details', 'background-output');
-    details.append(el('summary', '', '输出'));
-    details.append(el('pre', '', preview));
-    card.append(details);
-  }
-  return card;
-}
-
-function renderBackgroundPanel() {
-  if (
-    !dom.backgroundOverlay ||
-    dom.backgroundOverlay.classList.contains('hidden')
-  ) {
-    return;
-  }
-  const jobs = state.background.jobs;
-  const running = jobs.filter((job) => job.status === 'running').length;
-  if (dom.backgroundSummary) {
-    dom.backgroundSummary.textContent = jobs.length
-      ? `${running} 个运行中 · 共 ${jobs.length} 个`
-      : '还没有后台任务';
-  }
-  if (!dom.backgroundList) return;
-  dom.backgroundList.replaceChildren();
-  if (jobs.length === 0) {
-    dom.backgroundList.append(
-      el('div', 'background-empty', '还没有后台任务')
-    );
-    return;
-  }
-  for (const job of jobs) {
-    dom.backgroundList.append(renderBackgroundJob(job));
-  }
-}
-
-function openBackgroundPanel() {
-  if (!dom.backgroundOverlay) return;
-  dom.backgroundOverlay.classList.remove('hidden');
-  dom.backgroundOverlay.setAttribute('aria-hidden', 'false');
-  dom.backgroundBadge?.setAttribute('aria-expanded', 'true');
-  renderBackgroundPanel();
-  void loadBackgroundJobs(currentSession()?.id, true);
-}
-
-function closeBackgroundPanel() {
-  if (!dom.backgroundOverlay) return;
-  dom.backgroundOverlay.classList.add('hidden');
-  dom.backgroundOverlay.setAttribute('aria-hidden', 'true');
-  dom.backgroundBadge?.setAttribute('aria-expanded', 'false');
-}
-
-function scheduleBackgroundPoll() {
-  clearTimeout(state.backgroundPollTimer);
-  state.backgroundPollTimer = null;
-  if (!state.background.jobs.some((job) => job.status === 'running')) return;
-  state.backgroundPollTimer = setTimeout(() => {
-    void loadBackgroundJobs(currentSession()?.id, true);
-  }, 3000);
-}
-
-async function loadBackgroundJobs(sessionId = currentSession()?.id, force = false) {
-  const id = String(sessionId || '');
-  if (!id) {
-    state.background = {
-      sessionId: null,
-      jobs: [],
-      loading: false,
-      fetchedAt: 0,
-    };
-    renderBackgroundBadge();
-    return;
-  }
-  if (
-    !force &&
-    state.background.sessionId === id &&
-    Date.now() - state.background.fetchedAt < 4000
-  ) {
-    return;
-  }
-  state.background.loading = true;
-  try {
-    const data = await api.loadBackground(id);
-    if (currentSession()?.id !== id) return;
-    state.background = {
-      sessionId: id,
-      jobs: Array.isArray(data?.jobs) ? data.jobs : [],
-      loading: false,
-      fetchedAt: Date.now(),
-    };
-    renderBackgroundBadge();
-    renderBackgroundPanel();
-    scheduleBackgroundPoll();
-  } catch (error) {
-    console.error('load background jobs failed', error);
-    state.background.loading = false;
-  }
-}
-
-function mergeBackgroundJob(job) {
-  if (!job?.id) return;
-  const sessionId = String(job.sessionId || '');
-  if (!sessionId || sessionId !== currentSession()?.id) return;
-  if (state.background.sessionId !== sessionId) {
-    state.background = {
-      sessionId,
-      jobs: [],
-      loading: false,
-      fetchedAt: Date.now(),
-    };
-  }
-  const index = state.background.jobs.findIndex((item) => item.id === job.id);
-  if (index >= 0) {
-    state.background.jobs[index] = {
-      ...state.background.jobs[index],
-      ...job,
-    };
-  } else {
-    state.background.jobs.push(job);
-  }
-  renderBackgroundBadge();
-  renderBackgroundPanel();
-  scheduleBackgroundPoll();
-}
-
-async function stopBackgroundJob(job) {
-  const session = currentSession();
-  if (!session || !job?.id) return;
-  try {
-    const data = await api.stopBackground(session.id, job.id);
-    if (data?.job) mergeBackgroundJob(data.job);
-    else void loadBackgroundJobs(session.id, true);
-  } catch (error) {
-    console.error('stop background job failed', error);
-  }
-}
-
-function handleBackgroundUpdate(payload) {
-  if (!payload?.id) return;
-  mergeBackgroundJob(payload);
-}
-
-function handleBackgroundComplete(payload) {
-  if (!payload?.id) return;
-  mergeBackgroundJob(payload);
-}
-
 async function resumeBackgroundQueue(session) {
   if (!session || session.frozen || session.subagent) return;
   if (isCompacting(session)) return;
@@ -3424,7 +3133,6 @@ function handleSubagentStarted(payload) {
   state.sessions.splice(insertAt, 0, session);
   if (insertAt <= state.current) state.current += 1;
   saveChatsSoon();
-  if (state.switcherOpen) renderSwitcher();
   window.refreshCanvas?.();
 }
 
@@ -4078,97 +3786,6 @@ function renderMessages({ animate = true } = {}) {
   });
 }
 
-function renderSwitcher() {
-  ensureProjects();
-  const project =
-    state.projects.find((item) => item.id === state.switcherProjectId) ||
-    state.projects[0] ||
-    null;
-  state.switcherProjectId = project?.id || null;
-  const sessions = project ? sessionsInProject(project.id) : [];
-
-  const selectProject = (projectId) => {
-    if (state.switcherProjectId === projectId) return;
-    state.switcherProjectId = projectId;
-    const next = sessionsInProject(projectId);
-    const current = currentSession();
-    state.switcherIndex = Math.max(0, next.indexOf(current));
-    state.pendingDelete = -1;
-    clearTimeout(state.deleteTimer);
-    renderSwitcher();
-  };
-
-  dom.projectList.replaceChildren();
-  state.projects.forEach((item) => {
-    const row = el('button', 'project-row');
-    row.type = 'button';
-    row.dataset.projectId = item.id;
-    if (item.id === project.id) row.classList.add('selected');
-    row.append(el('span', 'project-name', item.name));
-    row.addEventListener('click', () => selectProject(item.id));
-    row.addEventListener('mouseenter', () => selectProject(item.id));
-    dom.projectList.append(row);
-  });
-  const addProject = el('button', 'project-add', '+');
-  addProject.type = 'button';
-  addProject.setAttribute('aria-label', 'New project');
-  addProject.addEventListener('click', newProject);
-  dom.projectList.append(addProject);
-
-  dom.switcherList.replaceChildren();
-  if (!project) {
-    state.switcherIndex = 0;
-    dom.switcherList.append(
-      el('div', 'switcher-empty', '先创建一个项目')
-    );
-    return;
-  }
-  if (sessions.length === 0) {
-    state.switcherIndex = 0;
-    dom.switcherList.append(
-      el('div', 'switcher-empty', '还没有对话')
-    );
-    return;
-  }
-
-  state.switcherIndex = Math.max(
-    0,
-    Math.min(state.switcherIndex, sessions.length - 1)
-  );
-
-  sessions.forEach((session, localIndex) => {
-    const globalIndex = state.sessions.indexOf(session);
-    const card = el('div', 'switch-card');
-    if (globalIndex === state.current) card.classList.add('current');
-    if (localIndex === state.switcherIndex) card.classList.add('selected');
-
-    const top = el('div', 'switch-top');
-    top.append(el('span', 'switch-title', session.title || `Chat ${localIndex + 1}`));
-    if (session.frozen) {
-      top.append(
-        el('span', 'switch-frozen', session.subagent ? '子代理' : '冻结')
-      );
-    }
-
-    card.dataset.index = String(localIndex);
-    card.dataset.sessionId = session.id;
-    card.addEventListener('click', () => selectSession(globalIndex));
-    card.addEventListener('mouseenter', () => highlightSwitcher(localIndex));
-
-    card.append(top);
-    dom.switcherList.append(card);
-  });
-
-  if (state.switcherOpen) {
-    const selected = dom.switcherList.querySelector('.switch-card.selected');
-    if (selected) selected.scrollIntoView({ block: 'nearest' });
-  }
-}
-
-function cancelTabHold() {
-  state.tabHeld = false;
-}
-
 function turnAtViewportTop(turns) {
   const containerTop = dom.messages.getBoundingClientRect().top + 48;
   let index = 0;
@@ -4222,7 +3839,6 @@ function openComposer() {
   }
   if (!dom.settingsOverlay.classList.contains('hidden')) return;
   if (!dom.rawOverlay.classList.contains('hidden')) return;
-  if (state.switcherOpen) return;
   if (dom.mcpConfig && !dom.mcpConfig.classList.contains('hidden')) return;
 
   state.composerOpen = true;
@@ -4255,53 +3871,11 @@ function closeComposer() {
   dom.input.blur();
 }
 
-function openSwitcher() {
-  if (!dom.settingsOverlay.classList.contains('hidden')) return;
-  closeComposer();
-  closeRingMenu();
-  state.ringSuppress = false;
-  ensureProjects();
-  const session = currentSession();
-  state.switcherOpen = true;
-  state.switcherProjectId =
-    session?.projectId || state.projects[0]?.id || null;
-  state.switcherIndex = Math.max(
-    0,
-    sessionsInProject(state.switcherProjectId).findIndex(
-      (item) => item === session
-    )
-  );
-  state.pendingDelete = -1;
-  renderSwitcher();
-  dom.switcher.inert = false;
-  dom.switcher.setAttribute('aria-hidden', 'false');
-  dom.switcher.classList.add('open');
-}
-
-function closeSwitcher() {
-  if (!state.switcherOpen) return;
-  state.switcherOpen = false;
-  state.pendingDelete = -1;
-  clearTimeout(state.deleteTimer);
-  cancelTabHold();
-  dom.switcher.classList.remove('open');
-  dom.switcher.inert = true;
-  dom.switcher.setAttribute('aria-hidden', 'true');
-}
-
-function openRename(kind, id) {
-  let current = '';
-  if (kind === 'project') {
-    const project = state.projects.find((item) => item.id === id);
-    if (!project) return;
-    current = project.name;
-  } else {
-    const session = state.sessions.find((item) => item.id === id);
-    if (!session || session.nodeRole === 'manager') return;
-    current = session.title;
-  }
-  renameTarget = { kind, id };
-  dom.renameInput.value = current;
+function openRename(sessionId) {
+  const session = state.sessions.find((item) => item.id === sessionId);
+  if (!session || session.nodeRole === 'manager') return;
+  renameTarget = { id: session.id };
+  dom.renameInput.value = session.title;
   dom.renameOverlay.classList.remove('hidden');
   dom.renameOverlay.setAttribute('aria-hidden', 'false');
   requestAnimationFrame(() => {
@@ -4326,17 +3900,10 @@ function saveRename() {
     dom.renameInput.focus();
     return;
   }
-  const { kind, id } = renameTarget;
-  if (kind === 'project') {
-    const project = state.projects.find((item) => item.id === id);
-    if (project) project.name = value;
-  } else {
-    const session = state.sessions.find((item) => item.id === id);
-    if (session) session.title = value;
-  }
+  const session = state.sessions.find((item) => item.id === renameTarget.id);
+  if (session) session.title = value;
   saveChatsSoon();
   closeRename();
-  if (state.switcherOpen) renderSwitcher();
   window.refreshCanvas?.();
 }
 
@@ -4379,21 +3946,14 @@ function renderProjectDialogDirs() {
     dirs.length === 0;
 }
 
-function openProjectDialog(mode = 'new', projectId = null) {
+function openProjectDialog() {
   if (!dom.projectOverlay) return;
-  const editing = mode === 'edit';
-  const project = editing
-    ? state.projects.find((item) => item.id === projectId)
-    : null;
-  if (editing && !project) return;
   projectDialog = {
-    mode: editing ? 'edit' : 'new',
-    projectId: editing ? project.id : null,
-    name: editing ? project.name : `Project ${state.projects.length + 1}`,
-    directories: editing ? [...projectDirectories(project)] : [],
+    name: `Project ${state.projects.length + 1}`,
+    directories: [],
   };
   dom.projectName.value = projectDialog.name;
-  dom.projectSave.textContent = editing ? 'Save' : 'Create';
+  dom.projectSave.textContent = 'Create';
   showProjectError('');
   renderProjectDialogDirs();
   dom.projectOverlay.classList.remove('hidden');
@@ -4442,28 +4002,15 @@ function saveProjectDialog() {
     showProjectError('至少选择一个目录');
     return;
   }
-  if (projectDialog.mode === 'edit') {
-    const project = state.projects.find(
-      (item) => item.id === projectDialog.projectId
-    );
-    if (!project) {
-      closeProjectDialog();
-      return;
-    }
-    project.name = name;
-    project.directories = [...projectDialog.directories];
-  } else {
-    const project = {
-      id: makeId(),
-      name,
-      directories: [...projectDialog.directories],
-    };
-    state.projects.push(project);
-    state.switcherProjectId = project.id;
-  }
+  const project = {
+    id: makeId(),
+    name,
+    directories: [...projectDialog.directories],
+  };
+  state.projects.push(project);
+  state.activeProjectId = project.id;
   closeProjectDialog();
   saveChatsSoon();
-  if (state.switcherOpen) renderSwitcher();
   renderAll();
 }
 
@@ -5005,100 +4552,6 @@ function runConfirm() {
   if (typeof action === 'function') action();
 }
 
-function confirmDeleteProject(projectId) {
-  const project = state.projects.find((item) => item.id === projectId);
-  if (!project) return;
-  const count = state.sessions.filter(
-    (session) => session.projectId === projectId
-  ).length;
-  openConfirm({
-    title: 'DELETE PROJECT',
-    text: `删除「${project.name}」${
-      count ? `和 ${count} 个对话` : ''
-    }？不可恢复。`,
-    action: () => deleteProject(projectId),
-  });
-}
-
-function deleteProject(projectId) {
-  const project = state.projects.find((item) => item.id === projectId);
-  if (!project) return;
-  state.pendingDelete = -1;
-  clearTimeout(state.deleteTimer);
-  const removedSessions = state.sessions.filter(
-    (session) => session.projectId === projectId
-  );
-  const currentId = currentSession()?.id;
-  state.projects = state.projects.filter((item) => item.id !== projectId);
-  state.sessions = state.sessions.filter(
-    (session) => session.projectId !== projectId
-  );
-  api
-    .stopProjectBackground(projectId)
-    .catch((error) => console.error('stop project background failed', error));
-  for (const session of removedSessions) {
-    api
-      .deleteSession(session.id)
-      .catch((error) => console.error('delete session failed', error));
-  }
-  ensureProjects();
-  const remaining = state.sessions.findIndex(
-    (session) => session.id === currentId
-  );
-  state.current = remaining >= 0 ? remaining : 0;
-  state.switcherProjectId = state.projects[0]?.id || null;
-  state.switcherIndex = 0;
-  state.pendingDelete = -1;
-  applyFoldState(currentSession());
-  resetComposerSkills();
-  saveChatsNow();
-  renderAll();
-}
-
-function highlightSwitcher(index) {
-  if (!state.switcherOpen) return;
-  const sessions = sessionsInProject(state.switcherProjectId);
-  if (index < 0 || index >= sessions.length) return;
-  state.switcherIndex = index;
-  const cards = [...dom.switcherList.querySelectorAll('.switch-card')];
-  cards.forEach((card, cardIndex) => {
-    card.classList.toggle('selected', cardIndex === index);
-  });
-  const selected = cards[index];
-  if (selected) selected.scrollIntoView({ block: 'nearest' });
-}
-
-function moveSwitcher(delta) {
-  const sessions = sessionsInProject(state.switcherProjectId);
-  if (sessions.length === 0) return;
-  highlightSwitcher(
-    (state.switcherIndex + delta + sessions.length) % sessions.length
-  );
-}
-
-function commitSwitcherSelection() {
-  const sessions = sessionsInProject(state.switcherProjectId);
-  const session = sessions[state.switcherIndex];
-  if (!session) {
-    closeSwitcher();
-    return;
-  }
-  if (state.homeWindow && api.isElectron && api.openChatWindow) {
-    closeSwitcher();
-    if (typeof window.openInlineChat === 'function') {
-      window.openInlineChat(session.id);
-    } else {
-      openSessionWindow(session.id);
-    }
-    return;
-  }
-  if (session === currentSession()) {
-    closeSwitcher();
-    return;
-  }
-  selectSession(state.sessions.indexOf(session));
-}
-
 function selectSession(index) {
   if (index < 0 || index >= state.sessions.length) return;
   const target = state.sessions[index];
@@ -5112,7 +4565,6 @@ function selectSession(index) {
     return;
   }
   if (state.homeWindow && api.isElectron && api.openChatWindow) {
-    closeSwitcher();
     if (typeof window.openInlineChat === 'function') {
       window.openInlineChat(state.sessions[index].id);
     } else {
@@ -5126,13 +4578,10 @@ function selectSession(index) {
   state.viewMode = 'questions';
   applyFoldState(state.sessions[index]);
   resetComposerSkills();
-  state.switcherProjectId = state.sessions[index].projectId;
+  state.activeProjectId = state.sessions[index].projectId;
   state.forceScroll = true;
   state.followBottom = true;
-  state.pendingDelete = -1;
-  clearTimeout(state.deleteTimer);
   saveChatsSoon();
-  closeSwitcher();
   renderAll();
   const session = currentSession();
   if (session) {
@@ -5145,28 +4594,16 @@ function selectSession(index) {
   persistFoldState();
 }
 
-function createChatFromSwitcher() {
-  const projectId = state.switcherProjectId;
-  closeSwitcher();
-  if (!projectId) {
-    newProject();
-    return;
-  }
-  newSession(projectId);
-}
-
 function newProject() {
   ensureProjects();
-  openProjectDialog('new');
+  openProjectDialog();
 }
 
 function renderAll() {
   if (state.homeWindow) {
-    if (state.switcherOpen) renderSwitcher();
     window.refreshCanvas?.();
     return;
   }
-  if (state.switcherOpen) renderSwitcher();
   renderMessages();
   if (state.composerOpen) {
     renderComposerImages();
@@ -5209,7 +4646,6 @@ function syncDraftTitle() {
   if (session.title === title) return;
   session.title = title;
   saveChatsSoon();
-  if (state.switcherOpen) renderSwitcher();
 }
 
 function newSession(projectId) {
@@ -5252,7 +4688,7 @@ function newSession(projectId) {
   resetComposerSkills();
   state.forceScroll = true;
   state.followBottom = true;
-  state.switcherProjectId = targetProjectId;
+  state.activeProjectId = targetProjectId;
   dom.input.value = '';
   if (state.homeWindow) {
     saveChatsNow()
@@ -5414,7 +4850,6 @@ function deleteSession(index) {
     state.current = Math.min(state.current, state.sessions.length - 1);
   }
 
-  state.pendingDelete = -1;
   state.forceScroll = true;
   state.followBottom = true;
   applyFoldState(currentSession());
@@ -7846,7 +7281,6 @@ function finishStream() {
   updateControls();
   if (state.composerOpen) renderComposerContext();
   saveChatsSoon();
-  if (state.switcherOpen) renderSwitcher();
 
   if (stick) {
     requestAnimationFrame(() => {
@@ -8022,18 +7456,6 @@ function onWindowDragEnd() {
   }
 }
 
-const RING_MID = 150;
-const RING_SIZE = 300;
-const RING_OUTER = 118;
-const RING_INNER = 64;
-const RING_LABEL_RADIUS = 91;
-const RING_DEAD_ZONE = 34;
-const RING_GAP = 3;
-const RING_SELECT_RADIUS = RING_OUTER + 60;
-const RING_USAGE_RADIUS = 225;
-const RING_VISUAL_HALF_W = 170;
-const RING_VISUAL_HALF_H = 330;
-
 function openConfigPage(kind) {
   const key = String(kind || '').trim();
   if (api.isElectron && api.openConfigWindow) {
@@ -8058,7 +7480,7 @@ function openArchiveWindowForSession(sessionId) {
 
 window.openArchiveWindowForSession = openArchiveWindowForSession;
 
-const RING_ITEMS = [
+const ACTION_MENU_ITEMS = [
   {
     label: 'Agent',
     icon: '<path d="M12 3a3 3 0 0 1 3 3v1h1a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3v-6a3 3 0 0 1 3-3h1V6a3 3 0 0 1 3-3Z"/><path d="M9 12h.01M15 12h.01M9 16h6"/>',
@@ -8079,9 +7501,14 @@ const RING_ITEMS = [
     icon: '<path d="M9 3v5M15 3v5M7 8h10v3a5 5 0 0 1-10 0V8ZM12 16v5"/>',
     action: () => openConfigPage('mcp'),
   },
+  {
+    label: '设置',
+    icon: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+    action: () => openSettings(),
+  },
 ];
 
-const RING_ICONS = {
+const ACTION_ICONS = {
   rename:
     '<path d="M4 20h4L19 9l-4-4L4 16v4ZM14 6l4 4"/>',
   trash:
@@ -8098,40 +7525,34 @@ const RING_ICONS = {
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
 };
 
-let ringCenterPoint = { x: 0, y: 0 };
-let ringOpenPoint = { x: 0, y: 0 };
-let ringSegments = [];
-let ringLabels = [];
-let ringUsagePanel = null;
-let ringUsageRows = [];
-let ringItems = RING_ITEMS;
-let ringCatcher = null;
+let usagePanel = null;
+let usageRows = [];
 let actionMenuUsageCard = null;
 let actionMenuItems = [];
 let actionMenuPress = null;
 let lastActionMenuAt = 0;
 
 function buildActionMenuUsageCard() {
-  const panel = el('div', 'ring-usage-panel usage-card');
+  const panel = el('div', 'usage-panel usage-card');
   const usageItems = [
     { key: 'rolling', label: '5 小时' },
     { key: 'weekly', label: '本周' },
     { key: 'monthly', label: '本月' },
   ];
-  ringUsageRows = [];
+  usageRows = [];
   for (const item of usageItems) {
-    const row = el('div', 'ring-usage-row');
-    const head = el('div', 'ring-usage-head');
-    head.append(el('span', 'ring-usage-label', item.label));
-    const percent = el('span', 'ring-usage-percent', '—');
+    const row = el('div', 'usage-row');
+    const head = el('div', 'usage-head');
+    head.append(el('span', 'usage-label', item.label));
+    const percent = el('span', 'usage-percent', '—');
     head.append(percent);
-    const bar = el('div', 'ring-usage-bar');
-    const fill = el('div', 'ring-usage-bar-fill');
+    const bar = el('div', 'usage-bar');
+    const fill = el('div', 'usage-bar-fill');
     bar.append(fill);
-    const reset = el('div', 'ring-usage-reset', '加载中…');
+    const reset = el('div', 'usage-reset', '加载中…');
     row.append(head, bar, reset);
     panel.append(row);
-    ringUsageRows.push({
+    usageRows.push({
       key: item.key,
       row,
       percent,
@@ -8139,16 +7560,16 @@ function buildActionMenuUsageCard() {
       reset,
     });
   }
-  ringUsagePanel = panel;
+  usagePanel = panel;
   return panel;
 }
 
 function closeActionMenu() {
   actionMenuItems = [];
   actionMenuUsageCard = null;
-  ringUsagePanel = null;
-  ringUsageRows = [];
-  state.ringOpen = false;
+  usagePanel = null;
+  usageRows = [];
+  state.actionMenuOpen = false;
   if (!dom.actionMenu) return;
   dom.actionMenu.classList.add('hidden');
   dom.actionMenu.setAttribute('aria-hidden', 'true');
@@ -8255,7 +7676,7 @@ function runActionMenuItem(item) {
 }
 
 function updateActionMenuHover(x, y) {
-  if (!dom.actionMenu || !state.ringOpen) return;
+  if (!dom.actionMenu || !state.actionMenuOpen) return;
   const hovered = document.elementFromPoint(x, y);
   const button =
     hovered instanceof Element
@@ -8307,7 +7728,7 @@ function openActionMenu({ x, y, items, usage = false }) {
   menu.setAttribute('aria-hidden', 'false');
   menu.style.left = '0px';
   menu.style.top = '0px';
-  state.ringOpen = true;
+  state.actionMenuOpen = true;
   positionActionMenu(menu, x, y);
   if (usage) {
     renderUsageCards();
@@ -8319,7 +7740,7 @@ function onActionMenuMove(event) {
   if (!actionMenuPress) return;
   actionMenuPress.x = event.clientX;
   actionMenuPress.y = event.clientY;
-  if (state.ringOpen) updateActionMenuHover(event.clientX, event.clientY);
+  if (state.actionMenuOpen) updateActionMenuHover(event.clientX, event.clientY);
 }
 
 function startActionMenuPress(event) {
@@ -8361,36 +7782,18 @@ function startActionMenuPress(event) {
     return;
   }
   const canvasOpen = Boolean(window.canvasOverlayOpen?.());
-  const switcherOpen =
-    state.switcherOpen || dom.switcher.classList.contains('open');
-  const frameTarget = canvasOpen ? target?.closest('.canvas-frame') : null;
   const nodeTarget = canvasOpen
     ? target?.closest('.canvas-group, .canvas-child, .canvas-manager, .canvas-manager-panel, .canvas-system-node')
     : null;
-  const workspaceTarget = canvasOpen
-    ? target?.closest('.canvas-workspace')
-    : null;
   let menuKind = 'main';
   let canvasSessionId = null;
-  let canvasWorkspaceId = null;
-  let canvasFrameId = null;
-  if (frameTarget?.dataset.frameId) {
-    menuKind = 'canvas-frame';
-    canvasFrameId = frameTarget.dataset.frameId;
-  } else if (nodeTarget?.dataset.sessionId) {
+  if (nodeTarget?.dataset.sessionId) {
     menuKind = 'canvas-node';
     canvasSessionId = nodeTarget.dataset.sessionId;
-  } else if (workspaceTarget?.dataset.projectId) {
-    menuKind = 'canvas-workspace';
-    canvasWorkspaceId = workspaceTarget.dataset.projectId;
-  } else if (canvasOpen && target?.closest('.canvas-workspaces-page')) {
-    menuKind = 'window';
-  } else if (!canvasOpen && switcherOpen) {
-    menuKind = 'switcher';
   }
   event.preventDefault();
   if (actionMenuPress) cancelActionMenuPress();
-  if (state.ringOpen) {
+  if (state.actionMenuOpen) {
     closeActionMenu();
     lastActionMenuAt = Date.now();
     return;
@@ -8401,8 +7804,6 @@ function startActionMenuPress(event) {
     y: event.clientY,
     menuKind,
     canvasSessionId,
-    canvasWorkspaceId,
-    canvasFrameId,
   };
   actionMenuPress = press;
   openActionMenuForPress(press);
@@ -8410,24 +7811,8 @@ function startActionMenuPress(event) {
 
 function openActionMenuForPress(press) {
   if (!press) return;
-  if (press.menuKind === 'canvas-frame' && press.canvasFrameId) {
-    window.openCanvasFrameMenu?.(press.canvasFrameId, press.x, press.y);
-    return;
-  }
   if (press.menuKind === 'canvas-node' && press.canvasSessionId) {
     window.openCanvasNodeMenu?.(press.canvasSessionId, press.x, press.y);
-    return;
-  }
-  if (press.menuKind === 'canvas-workspace' && press.canvasWorkspaceId) {
-    window.openCanvasWorkspaceMenu?.(
-      press.canvasWorkspaceId,
-      press.x,
-      press.y
-    );
-    return;
-  }
-  if (press.menuKind === 'window' || press.menuKind === 'switcher') {
-    openSwitcherActionMenu(press.target, press.x, press.y);
     return;
   }
   openMainActionMenu(press.x, press.y);
@@ -8439,7 +7824,7 @@ function endActionMenuPress(event) {
   if (!press) return;
   actionMenuPress = null;
   if (press.systemNode) return;
-  if (!state.ringOpen) return;
+  if (!state.actionMenuOpen) return;
   const hovered = document.elementFromPoint(event.clientX, event.clientY);
   const active =
     hovered instanceof Element
@@ -8458,102 +7843,13 @@ function endActionMenuPress(event) {
 }
 
 function openMainActionMenu(x, y) {
-  const items = [...RING_ITEMS];
+  const items = [...ACTION_MENU_ITEMS];
   openActionMenu({
     x,
     y,
     usage: true,
     items,
   });
-}
-
-function openSwitcherActionMenu(target, x, y) {
-  const projectRow = target?.closest('.project-row, .project-row-wrap');
-  if (projectRow?.dataset.projectId) {
-    const projectId = projectRow.dataset.projectId;
-    const project = state.projects.find((item) => item.id === projectId);
-    if (!project) return;
-    openActionMenu({
-      x,
-      y,
-      items: [
-        {
-          label: '改名',
-          icon: RING_ICONS.rename,
-          action: () => openRename('project', projectId),
-        },
-        {
-          label: '配置目录',
-          icon: RING_ICONS.folder,
-          action: () => openProjectDialog('edit', projectId),
-        },
-        {
-          label: '删除',
-          icon: RING_ICONS.trash,
-          action: () => deleteProject(projectId),
-          confirm: true,
-          confirmText: `删除「${project.name}」和所有对话？不可恢复。`,
-        },
-      ],
-    });
-    return;
-  }
-
-  const card = target?.closest('.switch-card');
-  if (card?.dataset.sessionId) {
-    const sessionId = card.dataset.sessionId;
-    const session = state.sessions.find((item) => item.id === sessionId);
-    if (!session) return;
-    const items = [];
-    if (session.nodeRole !== 'manager') {
-      items.push({
-        label: '改名',
-        icon: RING_ICONS.rename,
-        action: () => openRename('session', sessionId),
-      });
-    }
-    items.push({
-      label: '删除',
-      icon: RING_ICONS.trash,
-      action: () => deleteSessionById(sessionId),
-      confirm: true,
-      confirmText: `删除「${session.title}」？不可恢复。`,
-    });
-    openActionMenu({ x, y, items });
-    return;
-  }
-
-  const items = [
-    {
-      label: '设置',
-      icon: RING_ICONS.settings,
-      action: () => {
-        closeSwitcher();
-        openSettings();
-      },
-    },
-  ];
-  if (api.isElectron) {
-    items.push(
-      {
-        label: '最小化',
-        icon: RING_ICONS.minimize,
-        action: () => api.minimize(),
-      },
-      {
-        label: '放大',
-        icon: RING_ICONS.maximize,
-        action: () => api.maximize(),
-      },
-      {
-        label: '关闭',
-        icon: RING_ICONS.close,
-        action: () => api.close(),
-        danger: true,
-      }
-    );
-  }
-  openActionMenu({ x, y, items });
 }
 
 function handleContextMenu(event) {
@@ -8574,7 +7870,7 @@ function handleRightClickBack() {
     api.close();
     return;
   }
-  if (state.ringOpen) {
+  if (state.actionMenuOpen) {
     closeActionMenu();
     return;
   }
@@ -8619,19 +7915,8 @@ function handleRightClickBack() {
     closeSettings();
     return;
   }
-  if (
-    dom.backgroundOverlay &&
-    !dom.backgroundOverlay.classList.contains('hidden')
-  ) {
-    closeBackgroundPanel();
-    return;
-  }
   if (dom.mcpConfig && !dom.mcpConfig.classList.contains('hidden')) {
     closeMcpConfig();
-    return;
-  }
-  if (state.switcherOpen) {
-    closeSwitcher();
     return;
   }
   if (state.catalogOpen) {
@@ -8658,29 +7943,6 @@ function handleRightClickBack() {
     window.closeAgile?.();
     return;
   }
-}
-
-function ringPolar(radius, angleDeg) {
-  const rad = (angleDeg * Math.PI) / 180;
-  return {
-    x: RING_MID + radius * Math.cos(rad),
-    y: RING_MID + radius * Math.sin(rad),
-  };
-}
-
-function ringSectorPath(inner, outer, startAngle, endAngle) {
-  const a = ringPolar(outer, startAngle);
-  const b = ringPolar(outer, endAngle);
-  const c = ringPolar(inner, endAngle);
-  const d = ringPolar(inner, startAngle);
-  const large = endAngle - startAngle > 180 ? 1 : 0;
-  return [
-    `M ${a.x} ${a.y}`,
-    `A ${outer} ${outer} 0 ${large} 1 ${b.x} ${b.y}`,
-    `L ${c.x} ${c.y}`,
-    `A ${inner} ${inner} 0 ${large} 0 ${d.x} ${d.y}`,
-    'Z',
-  ].join(' ');
 }
 
 function formatUsageReset(value) {
@@ -8710,14 +7972,14 @@ function usageErrorText(error) {
 }
 
 function renderUsageCards() {
-  if (!ringUsageRows.length) return;
+  if (!usageRows.length) return;
   const data = state.usage.data;
   const loading = state.usage.loading;
   const error = state.usage.error;
-  if (ringUsagePanel) {
-    ringUsagePanel.classList.toggle('loading', loading && !data);
+  if (usagePanel) {
+    usagePanel.classList.toggle('loading', loading && !data);
   }
-  for (const entry of ringUsageRows) {
+  for (const entry of usageRows) {
     const meter = data ? data[entry.key] : null;
     entry.row.classList.toggle('limited', Boolean(meter?.limited));
     if (meter) {
@@ -8769,434 +8031,6 @@ async function loadUsage(force = false) {
     state.usage.loading = false;
     renderUsageCards();
   }
-}
-
-function buildRingMenu(items = RING_ITEMS, options = {}) {
-  const svgNS = 'http://www.w3.org/2000/svg';
-  dom.ringSvg.replaceChildren();
-  for (const label of ringLabels) label.remove();
-  ringSegments = [];
-  ringLabels = [];
-  dom.ringMenu.querySelectorAll('.ring-usage-layer').forEach((node) => node.remove());
-  ringUsagePanel = null;
-  ringUsageRows = [];
-
-  const step = 360 / items.length;
-  items.forEach((item, index) => {
-    const midAngle = -90 + index * step;
-    const start = midAngle - step / 2 + RING_GAP / 2;
-    const end = midAngle + step / 2 - RING_GAP / 2;
-
-    const path = document.createElementNS(svgNS, 'path');
-    path.setAttribute('class', 'ring-seg');
-    path.setAttribute('d', ringSectorPath(RING_INNER, RING_OUTER, start, end));
-    dom.ringSvg.append(path);
-    ringSegments.push(path);
-
-    const label = el('div', 'ring-label');
-    label.innerHTML = `<svg class="ring-icon" viewBox="0 0 24 24" aria-hidden="true">${item.icon}</svg><span>${item.label}</span>`;
-    const point = ringPolar(RING_LABEL_RADIUS, midAngle);
-    label.style.left = `${point.x}px`;
-    label.style.top = `${point.y}px`;
-    if (item.confirm || item.danger) {
-      path.classList.add('danger');
-      label.classList.add('danger');
-    }
-    dom.ringMenu.append(label);
-    ringLabels.push(label);
-  });
-
-  if (options.usage === false) return;
-
-  const usageLayer = el('div', 'ring-usage-layer');
-  const panel = el('div', 'ring-usage-panel');
-  const panelPoint = ringPolar(RING_USAGE_RADIUS, -90);
-  panel.style.left = `${panelPoint.x}px`;
-  panel.style.top = `${panelPoint.y}px`;
-  const usageItems = [
-    { key: 'rolling', label: '5 小时' },
-    { key: 'weekly', label: '本周' },
-    { key: 'monthly', label: '本月' },
-  ];
-  ringUsageRows = [];
-  for (const item of usageItems) {
-    const row = el('div', 'ring-usage-row');
-    const head = el('div', 'ring-usage-head');
-    head.append(el('span', 'ring-usage-label', item.label));
-    const percent = el('span', 'ring-usage-percent', '—');
-    head.append(percent);
-    const bar = el('div', 'ring-usage-bar');
-    const fill = el('div', 'ring-usage-bar-fill');
-    bar.append(fill);
-    const reset = el('div', 'ring-usage-reset', '加载中…');
-    row.append(head, bar, reset);
-    panel.append(row);
-    ringUsageRows.push({
-      key: item.key,
-      row,
-      percent,
-      fill,
-      reset,
-    });
-  }
-  usageLayer.append(panel);
-  dom.ringMenu.append(usageLayer);
-  ringUsagePanel = panel;
-  renderUsageCards();
-}
-
-function updateRingSelection(index) {
-  state.ringIndex = index;
-  ringSegments.forEach((segment, i) =>
-    segment.classList.toggle('selected', i === index)
-  );
-  ringLabels.forEach((label, i) =>
-    label.classList.toggle('selected', i === index)
-  );
-}
-
-function setRingItemLabel(index, text, danger) {
-  const label = ringLabels[index];
-  const segment = ringSegments[index];
-  if (!label) return;
-  const textNode = label.querySelector('span');
-  if (textNode) textNode.textContent = text;
-  label.classList.toggle('danger', Boolean(danger));
-  if (segment) segment.classList.toggle('danger', Boolean(danger));
-}
-
-function activateRingItem(index) {
-  const item = index >= 0 ? ringItems[index] : null;
-  if (!item) {
-    closeRingMenu();
-    return;
-  }
-  if (state.ringConfirmIndex >= 0 && state.ringConfirmIndex !== index) {
-    const previous = ringItems[state.ringConfirmIndex];
-    if (previous) {
-      setRingItemLabel(state.ringConfirmIndex, previous.label, false);
-    }
-    state.ringConfirmIndex = -1;
-  }
-  if (item.confirm && state.ringConfirmIndex !== index) {
-    state.ringConfirmIndex = index;
-    setRingItemLabel(index, '确认删除', true);
-    return;
-  }
-  closeRingMenu();
-  if (typeof item.action === 'function') item.action();
-}
-
-function ringIndexForPoint(x, y) {
-  const dx = x - ringCenterPoint.x;
-  const dy = y - ringCenterPoint.y;
-  const distance = Math.hypot(dx, dy);
-  if (distance < RING_DEAD_ZONE || distance > RING_SELECT_RADIUS) return -1;
-
-  const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
-  const step = 360 / ringItems.length;
-  let best = -1;
-  let bestDiff = Infinity;
-  for (let i = 0; i < ringItems.length; i += 1) {
-    const midAngle = -90 + i * step;
-    const diff = Math.abs((((angle - midAngle) % 360) + 540) % 360 - 180);
-    if (diff < bestDiff) {
-      bestDiff = diff;
-      best = i;
-    }
-  }
-  return best;
-}
-
-function openRingMenu(x, y, items = RING_ITEMS, options = {}) {
-  if (state.ringOpen) closeRingMenu();
-
-  ringItems = items;
-  buildRingMenu(items, options);
-
-  const halfW = options.usage === false ? 170 : RING_VISUAL_HALF_W;
-  const halfH = options.usage === false ? 170 : RING_VISUAL_HALF_H;
-  const margin = 6;
-  const cx = Math.min(
-    window.innerWidth - halfW - margin,
-    Math.max(halfW + margin, x)
-  );
-  const cy = Math.min(
-    window.innerHeight - halfH - margin,
-    Math.max(halfH + margin, y)
-  );
-
-  ringCenterPoint = { x: cx, y: cy };
-  ringOpenPoint = { x, y };
-  dom.ringMenu.style.left = `${cx}px`;
-  dom.ringMenu.style.top = `${cy}px`;
-  state.ringOpen = true;
-  state.ringMoved = false;
-  state.ringConfirmIndex = -1;
-  state.ringSuppress = true;
-  updateRingSelection(-1);
-  ensureRingCatcher();
-  document.body.classList.add('ring-open');
-  dom.ringMenu.setAttribute('aria-hidden', 'false');
-  dom.ringMenu.classList.add('open');
-  if (options.usage !== false) void loadUsage();
-}
-
-function ensureRingCatcher() {
-  if (ringCatcher) return;
-  ringCatcher = el('div', 'ring-catcher');
-  ringCatcher.addEventListener('mousedown', (event) => {
-    if (event.button === 2) return;
-    event.stopPropagation();
-  });
-  ringCatcher.addEventListener('mouseup', (event) => {
-    if (event.button === 2) return;
-    event.stopPropagation();
-  });
-  ringCatcher.addEventListener('click', (event) => {
-    if (event.button !== 0 || !state.ringOpen) return;
-    event.preventDefault();
-    event.stopPropagation();
-    const index = ringIndexForPoint(event.clientX, event.clientY);
-    if (index < 0) {
-      closeRingMenu();
-      return;
-    }
-    activateRingItem(index);
-  });
-  document.body.append(ringCatcher);
-}
-
-function removeRingCatcher() {
-  if (!ringCatcher) return;
-  ringCatcher.remove();
-  ringCatcher = null;
-}
-
-function closeRingMenu() {
-  closeActionMenu();
-}
-
-function updateRingFromPointer(event) {
-  if (!state.ringOpen) return;
-  if (
-    !state.ringMoved &&
-    Math.hypot(
-      event.clientX - ringOpenPoint.x,
-      event.clientY - ringOpenPoint.y
-    ) > 6
-  ) {
-    state.ringMoved = true;
-  }
-  updateRingSelection(ringIndexForPoint(event.clientX, event.clientY));
-}
-
-function openSwitcherRingMenu(event) {
-  const target = event.target instanceof Element ? event.target : null;
-  const projectRow = target?.closest('.project-row, .project-row-wrap');
-  if (projectRow?.dataset.projectId) {
-    const projectId = projectRow.dataset.projectId;
-    if (!state.projects.some((project) => project.id === projectId)) return;
-    openRingMenu(
-      event.clientX,
-      event.clientY,
-      [
-        {
-          label: '改名',
-          icon: RING_ICONS.rename,
-          action: () => openRename('project', projectId),
-        },
-        {
-          label: '配置目录',
-          icon: RING_ICONS.folder,
-          action: () => openProjectDialog('edit', projectId),
-        },
-        {
-          label: '删除',
-          icon: RING_ICONS.trash,
-          action: () => deleteProject(projectId),
-          confirm: true,
-        },
-      ],
-      { usage: false }
-    );
-    return;
-  }
-
-  const card = target?.closest('.switch-card');
-  if (card?.dataset.sessionId) {
-    const sessionId = card.dataset.sessionId;
-    if (!state.sessions.some((session) => session.id === sessionId)) return;
-    openRingMenu(
-      event.clientX,
-      event.clientY,
-      [
-        {
-          label: '改名',
-          icon: RING_ICONS.rename,
-          action: () => openRename('session', sessionId),
-        },
-        {
-          label: '删除',
-          icon: RING_ICONS.trash,
-          action: () => deleteSessionById(sessionId),
-          confirm: true,
-        },
-      ],
-      { usage: false }
-    );
-    return;
-  }
-
-  const items = [
-    {
-      label: '设置',
-      icon: RING_ICONS.settings,
-      action: () => {
-        closeSwitcher();
-        openSettings();
-      },
-    },
-  ];
-  if (api.isElectron) {
-    items.push(
-      {
-        label: '最小化',
-        icon: RING_ICONS.minimize,
-        action: () => api.minimize(),
-      },
-      {
-        label: '放大',
-        icon: RING_ICONS.maximize,
-        action: () => api.maximize(),
-      },
-      {
-        label: '关闭',
-        icon: RING_ICONS.close,
-        action: () => api.close(),
-        danger: true,
-      }
-    );
-  }
-  openRingMenu(event.clientX, event.clientY, items, { usage: false });
-}
-
-function onRightMouseDown(event) {
-  if (event.button !== 2) return;
-  if (window.canvasOverlayOpen?.()) return;
-  closeAgentMenu();
-  if (dom.approvalOverlay && !dom.approvalOverlay.classList.contains('hidden')) {
-    state.ringSuppress = true;
-    return;
-  }
-  if (dom.goalOverlay && !dom.goalOverlay.classList.contains('hidden')) {
-    closeGoalDialog();
-    state.ringSuppress = true;
-    return;
-  }
-  if (
-    dom.backgroundOverlay &&
-    !dom.backgroundOverlay.classList.contains('hidden')
-  ) {
-    closeBackgroundPanel();
-    state.ringSuppress = true;
-    return;
-  }
-
-  const switcherOpen =
-    state.switcherOpen || dom.switcher.classList.contains('open');
-
-  if (dom.mcpConfig && !dom.mcpConfig.classList.contains('hidden')) {
-    closeRingMenu();
-    closeMcpConfig();
-    state.ringSuppress = true;
-    return;
-  }
-  if (dom.webContent && !dom.webContent.classList.contains('hidden')) {
-    closeRingMenu();
-    closeWebContent();
-    state.ringSuppress = true;
-    return;
-  }
-  if (state.ringOpen) {
-    closeRingMenu();
-    if (!switcherOpen) {
-      state.ringSuppress = true;
-      return;
-    }
-  }
-  if (!dom.renameOverlay.classList.contains('hidden')) {
-    closeRename();
-    state.ringSuppress = true;
-    return;
-  }
-  if (!dom.confirmOverlay.classList.contains('hidden')) {
-    closeConfirm();
-    state.ringSuppress = true;
-    return;
-  }
-  if (dom.projectOverlay && !dom.projectOverlay.classList.contains('hidden')) {
-    closeProjectDialog();
-    state.ringSuppress = true;
-    return;
-  }
-  if (dom.goalOverlay && !dom.goalOverlay.classList.contains('hidden')) {
-    closeGoalDialog();
-    state.ringSuppress = true;
-    return;
-  }
-  if (dom.skillArgsOverlay && !dom.skillArgsOverlay.classList.contains('hidden')) {
-    closeSkillArgs();
-    state.ringSuppress = true;
-    return;
-  }
-  if (window.mcpOverlayOpen?.()) {
-    window.closeMcp?.();
-    state.ringSuppress = true;
-    return;
-  }
-  if (state.catalogOpen) {
-    closeCatalog();
-    state.ringSuppress = true;
-    return;
-  }
-  if (!dom.rawOverlay.classList.contains('hidden')) {
-    closeRawRequest();
-    state.ringSuppress = true;
-    return;
-  }
-  if (!dom.settingsOverlay.classList.contains('hidden')) {
-    closeSettings();
-    state.ringSuppress = true;
-    return;
-  }
-  if (window.agileOverlayOpen?.()) {
-    window.closeAgile?.();
-    state.ringSuppress = true;
-    return;
-  }
-  if (switcherOpen) {
-    openSwitcherRingMenu(event);
-    state.ringSuppress = true;
-    return;
-  }
-  if (state.composerOpen) {
-    closeComposer();
-    state.ringSuppress = true;
-    return;
-  }
-
-  openRingMenu(event.clientX, event.clientY);
-}
-
-function onRightMouseUp(event) {
-  if (event.button !== 2 || !state.ringOpen) return;
-  const index = ringIndexForPoint(event.clientX, event.clientY);
-  if (index < 0) {
-    closeRingMenu();
-    return;
-  }
-  activateRingItem(index);
 }
 
 const CATALOG_EMPTY = {
@@ -9950,7 +8784,7 @@ function renderAgentEditor(agentId) {
 
 async function openCatalog(kind) {
   closeAgentMenu();
-  closeRingMenu();
+  closeActionMenu();
   const page =
     kind === 'skills' || kind === 'mcp' || kind === 'agents' ? kind : 'tools';
   const label =
@@ -10078,14 +8912,11 @@ function bindEvents() {
       }
       if (
         dialogConfirmButton() ||
-        state.switcherOpen ||
         state.catalogOpen ||
-        state.ringOpen ||
+        state.actionMenuOpen ||
         state.composerOpen ||
         !dom.rawOverlay.classList.contains('hidden') ||
         !dom.questionDock.classList.contains('hidden') ||
-        (dom.backgroundOverlay &&
-          !dom.backgroundOverlay.classList.contains('hidden')) ||
         (dom.mcpConfig && !dom.mcpConfig.classList.contains('hidden'))
       ) {
         return;
@@ -10123,7 +8954,7 @@ function bindEvents() {
   document.addEventListener(
     'mousedown',
     (event) => {
-      if (!state.ringOpen) return;
+      if (!state.actionMenuOpen) return;
       if (actionMenuPress) return;
       if (
         event.target instanceof Element &&
@@ -10141,7 +8972,7 @@ function bindEvents() {
   document.addEventListener(
     'scroll',
     (event) => {
-      if (!state.ringOpen && !actionMenuPress) return;
+      if (!state.actionMenuOpen && !actionMenuPress) return;
       if (
         event.target instanceof Element &&
         event.target.closest('#action-menu')
@@ -10153,11 +8984,8 @@ function bindEvents() {
     true
   );
 
-  $('close-settings')?.addEventListener('click', closeSettings);
   $('done-settings').addEventListener('click', closeSettings);
-  $('close-raw')?.addEventListener('click', closeRawRequest);
   dom.catalogClose?.addEventListener('click', closeCatalog);
-  dom.webContentClose?.addEventListener('click', closeWebContent);
 
   dom.renameCancel.addEventListener('click', closeRename);
   dom.renameSave.addEventListener('click', saveRename);
@@ -10325,7 +9153,6 @@ function bindEvents() {
 
   dom.approvalDeny?.addEventListener('click', () => resolveToolApproval(false));
   dom.approvalAllow?.addEventListener('click', () => resolveToolApproval(true));
-  dom.questionClose?.addEventListener('click', () => void dismissQuestion());
   dom.questionBack?.addEventListener('click', () => {
     const active = state.activeQuestion;
     if (!active || active.index === 0) return;
@@ -10358,18 +9185,6 @@ function bindEvents() {
       passive: true,
     });
   }
-  dom.backgroundBadge?.addEventListener('click', () => {
-    if (dom.backgroundOverlay.classList.contains('hidden')) {
-      openBackgroundPanel();
-    } else {
-      closeBackgroundPanel();
-    }
-  });
-  dom.backgroundClose?.addEventListener('click', closeBackgroundPanel);
-  dom.backgroundOverlay?.addEventListener('click', (event) => {
-    if (event.target === dom.backgroundOverlay) closeBackgroundPanel();
-  });
-
   dom.rawOverlay.addEventListener('click', (event) => {
     if (event.target === dom.rawOverlay) closeRawRequest();
   });
@@ -10658,10 +9473,6 @@ function bindEvents() {
     true
   );
 
-  $('win-min')?.addEventListener('click', () => api.minimize());
-  $('win-max')?.addEventListener('click', () => api.maximize());
-  $('win-close')?.addEventListener('click', () => api.close());
-
   $('titlebar-min')?.addEventListener('click', () => api.minimize());
   $('titlebar-max')?.addEventListener('click', () => api.maximize());
   $('titlebar-close')?.addEventListener('click', () => api.close());
@@ -10859,16 +9670,6 @@ function bindEvents() {
     if (visibleDialog(document.getElementById('mcp-form-overlay'))) {
       return;
     }
-    if (
-      dom.backgroundOverlay &&
-      !dom.backgroundOverlay.classList.contains('hidden')
-    ) {
-      if (event.key === 'Escape' && !event.isComposing) {
-        event.preventDefault();
-        closeBackgroundPanel();
-      }
-      return;
-    }
     if (dom.mcpConfig && !dom.mcpConfig.classList.contains('hidden')) {
       if (event.key === 'Escape' && !event.isComposing) {
         event.preventDefault();
@@ -10891,15 +9692,15 @@ function bindEvents() {
       return;
     }
 
-    if (state.ringOpen) {
+    if (state.actionMenuOpen) {
       if (event.key === 'Escape') {
         event.preventDefault();
-        closeRingMenu();
+        closeActionMenu();
         return;
       }
       if (event.key !== 'Tab') return;
       if (event.repeat) return;
-      closeRingMenu();
+      closeActionMenu();
     }
 
     if (state.catalogOpen) {
@@ -10991,55 +9792,6 @@ function bindEvents() {
       return;
     }
 
-    if (state.switcherOpen) {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        closeSwitcher();
-        return;
-      }
-
-      if (event.key === 'ArrowDown') {
-        event.preventDefault();
-        moveSwitcher(1);
-        return;
-      }
-
-      if (event.key === 'ArrowUp') {
-        event.preventDefault();
-        moveSwitcher(-1);
-        return;
-      }
-
-      if (event.code === 'Space' || event.key === ' ') {
-        const target = event.target;
-        if (
-          target instanceof Element &&
-          target.closest('button, input, textarea')
-        ) {
-          return;
-        }
-        event.preventDefault();
-        if (!event.repeat) createChatFromSwitcher();
-        return;
-      }
-
-      if (event.key === 'Enter') {
-        const target = event.target;
-        if (
-          target instanceof Element &&
-          target.closest('button, input, textarea')
-        ) {
-          return;
-        }
-        event.preventDefault();
-        const session = sessionsInProject(state.switcherProjectId)[
-          state.switcherIndex
-        ];
-        if (session) selectSession(state.sessions.indexOf(session));
-      }
-      return;
-    }
-
     if (
       event.ctrlKey &&
       !event.altKey &&
@@ -11101,26 +9853,8 @@ function bindEvents() {
       if (dialogOpen) return;
       event.preventDefault();
       cancelActionMenuPress();
-      window.canvasTabReleased?.();
       return;
     }
-    if (event.key === 'Tab') {
-      if (!state.tabHeld) return;
-      cancelTabHold();
-      if (!dom.settingsOverlay.classList.contains('hidden')) return;
-      event.preventDefault();
-      if (state.ringOpen) {
-        closeSwitcher();
-        return;
-      }
-      if (state.switcherOpen) commitSwitcherSelection();
-    }
-  });
-
-  window.addEventListener('blur', () => {
-    cancelTabHold();
-    if (state.switcherOpen) closeSwitcher();
-    if (window.canvasOverlayOpen?.()) window.cancelCanvasPage?.();
   });
 
   document.addEventListener(
@@ -11140,16 +9874,11 @@ function bindEvents() {
         Boolean(
           dom.goalOverlay && !dom.goalOverlay.classList.contains('hidden')
         ) ||
-        Boolean(
-          dom.backgroundOverlay &&
-            !dom.backgroundOverlay.classList.contains('hidden')
-        ) ||
         Boolean(window.agileOverlayOpen?.()) ||
         Boolean(window.canvasOverlayOpen?.()) ||
-        state.switcherOpen ||
         state.composerOpen ||
         state.catalogOpen ||
-        state.ringOpen ||
+        state.actionMenuOpen ||
         Boolean(dom.webContent && !dom.webContent.classList.contains('hidden'));
 
       if (event.shiftKey && !event.ctrlKey) {
@@ -11484,8 +10213,6 @@ function bindEvents() {
     enqueueQuestion({ id, questions, mode, timeoutSeconds });
   });
 
-  api.onBackgroundUpdate((payload) => handleBackgroundUpdate(payload));
-  api.onBackgroundComplete((payload) => handleBackgroundComplete(payload));
   api.onSubagentStarted((payload) => handleSubagentStarted(payload));
   api.onSubagentComplete((payload) => handleSubagentComplete(payload));
 
@@ -11616,7 +10343,7 @@ async function boot() {
   if (state.chatWindow) applyFoldState(currentSession());
 
   bindEvents();
-  if (!state.archiveWindow) connectBackgroundEvents();
+  connectBackgroundEvents();
   applySettings();
   void loadLlmConfig();
   if (!systemNodeId) await loadAgents();

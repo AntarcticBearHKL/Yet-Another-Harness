@@ -21,7 +21,6 @@ const agileDom = {
   taskDelete: document.getElementById('agile-task-delete'),
   taskCancel: document.getElementById('agile-task-cancel'),
   taskSave: document.getElementById('agile-task-save'),
-  taskClose: document.getElementById('agile-task-close'),
 };
 
 const agileState = {
@@ -627,7 +626,6 @@ function bindAgileEvents() {
   agileDom.board?.addEventListener('dragstart', (event) => {
     event.preventDefault();
   });
-  agileDom.taskClose?.addEventListener('click', closeAgileTask);
   agileDom.taskCancel?.addEventListener('click', closeAgileTask);
   agileDom.taskDelete?.addEventListener('click', deleteAgileTask);
   agileDom.noteSubmit?.addEventListener('click', () => void addAgileNote());

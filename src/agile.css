@@ -47,11 +47,6 @@
   box-shadow: none;
 }
 
-body:has(#agile:not(.hidden)) #window-controls,
-body:has(#agile:not(.hidden)) #background-badge {
-  display: none;
-}
-
 body:has(#agile:not(.hidden)) #confirm-overlay {
   z-index: 80;
 }

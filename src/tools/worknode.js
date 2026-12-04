@@ -242,7 +242,6 @@ function placeWorkNode(manager, workNode, { reposition = false } = {}) {
     parentSessionId: null,
   };
   state.nodes[workNode.id] = node;
-  state.frames = [];
   providers.canvasStore.save(state);
   return node;
 }

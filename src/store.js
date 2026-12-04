@@ -917,7 +917,8 @@ function hashSession(session) {
     .digest('hex');
 }
 
-function readChats() {
+function readChats(options = {}) {
+  const sessionId = String(options.sessionId || '').trim();
   const database = openDb();
   const projectRows = database
     .prepare('SELECT id, name, directories FROM projects ORDER BY sort_order ASC')
@@ -933,11 +934,19 @@ function readChats() {
   });
   const projectIds = new Set(projects.map((project) => project.id));
 
-  const sessionRows = database
-    .prepare(
-      'SELECT id, title, system, agents_md, agent_id, project_id, frozen, subagent, parent_session_id, node_role, manager_id, node_config, archived_at, archived_status, mcp_disabled, fold_state, pending_queue, goal, compaction FROM sessions ORDER BY sort_order ASC'
-    )
-    .all();
+  const sessionColumns =
+    'id, title, system, agents_md, agent_id, project_id, frozen, subagent, parent_session_id, node_role, manager_id, node_config, archived_at, archived_status, mcp_disabled, fold_state, pending_queue, goal, compaction';
+  const sessionRows = sessionId
+    ? database
+        .prepare(
+          `SELECT ${sessionColumns} FROM sessions WHERE id = ? ORDER BY sort_order ASC`
+        )
+        .all(sessionId)
+    : database
+        .prepare(
+          `SELECT ${sessionColumns} FROM sessions ORDER BY sort_order ASC`
+        )
+        .all();
   if (sessionRows.length === 0) {
     return {
       projects,
@@ -947,23 +956,43 @@ function readChats() {
     };
   }
 
-  const messageRows = database
-    .prepare(
-      'SELECT session_id, seq, role, text, request, usage, images FROM messages ORDER BY session_id, seq'
-    )
-    .all();
-  const stepRows = database
-    .prepare(
-      `SELECT session_id, message_seq, seq, kind, round, text, name, arguments, output, ok, label, metrics
-       FROM steps ORDER BY session_id, message_seq, seq`
-    )
-    .all();
-  const requestRows = database
-    .prepare(
-      `SELECT session_id, message_seq, round, body
-       FROM requests ORDER BY session_id, message_seq, round`
-    )
-    .all();
+  const messageRows = sessionId
+    ? database
+        .prepare(
+          'SELECT session_id, seq, role, text, request, usage, images FROM messages WHERE session_id = ? ORDER BY seq'
+        )
+        .all(sessionId)
+    : database
+        .prepare(
+          'SELECT session_id, seq, role, text, request, usage, images FROM messages ORDER BY session_id, seq'
+        )
+        .all();
+  const stepRows = sessionId
+    ? database
+        .prepare(
+          `SELECT session_id, message_seq, seq, kind, round, text, name, arguments, output, ok, label, metrics
+           FROM steps WHERE session_id = ? ORDER BY message_seq, seq`
+        )
+        .all(sessionId)
+    : database
+        .prepare(
+          `SELECT session_id, message_seq, seq, kind, round, text, name, arguments, output, ok, label, metrics
+           FROM steps ORDER BY session_id, message_seq, seq`
+        )
+        .all();
+  const requestRows = sessionId
+    ? database
+        .prepare(
+          `SELECT session_id, message_seq, round, body
+           FROM requests WHERE session_id = ? ORDER BY message_seq, round`
+        )
+        .all(sessionId)
+    : database
+        .prepare(
+          `SELECT session_id, message_seq, round, body
+           FROM requests ORDER BY session_id, message_seq, round`
+        )
+        .all();
 
   const bySession = new Map(
     sessionRows.map((row) => {
@@ -1433,9 +1462,16 @@ function importLegacyChats() {
   }
 }
 
+let legacyChecked = false;
+function ensureLegacyChats() {
+  if (legacyChecked) return;
+  legacyChecked = true;
+  if (sessionCount() === 0) importLegacyChats();
+}
+
 function loadChats() {
   openDb();
-  if (sessionCount() === 0) importLegacyChats();
+  ensureLegacyChats();
   return readChats();
 }
 
@@ -2251,12 +2287,12 @@ function createSession(session) {
 }
 
 function getSession(sessionId) {
-  const chats = loadChats();
-  return (
-    chats.sessions.find(
-      (session) => session.id === String(sessionId || '')
-    ) || null
-  );
+  const id = String(sessionId || '').trim();
+  if (!id) return null;
+  openDb();
+  ensureLegacyChats();
+  const chats = readChats({ sessionId: id });
+  return chats.sessions[0] || null;
 }
 
 function nextSessionTitle(base) {

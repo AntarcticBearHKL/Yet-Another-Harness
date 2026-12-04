@@ -21,7 +21,6 @@ function fn(name, description, properties = {}, required = []) {
 const str = (description) => ({ type: 'string', description });
 const num = (description) => ({ type: 'number', description });
 const bool = (description) => ({ type: 'boolean', description });
-const obj = (description) => ({ type: 'object', description });
 const arr = (description, items) => ({
   type: 'array',
   description,

@@ -238,14 +238,6 @@ function applyHashlineEdits(content, edits) {
 }
 
 module.exports = {
-  NIBBLE_STR,
-  HASHLINE_REF_PATTERN,
-  computeLineHash,
-  computeLegacyLineHash,
-  formatHashLine,
   formatHashLines,
-  normalizeLineRef,
-  parseLineRef,
-  validateLineRef,
   applyHashlineEdits,
 };

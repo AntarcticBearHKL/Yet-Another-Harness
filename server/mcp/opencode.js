@@ -353,10 +353,4 @@ module.exports = {
   parseJsonc,
   stripJsonComments,
   stripTrailingCommas,
-  _test: {
-    extractServerEntries,
-    parseJsonc,
-    stripJsonComments,
-    stripTrailingCommas,
-  },
 };
