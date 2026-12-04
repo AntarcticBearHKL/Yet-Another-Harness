@@ -164,6 +164,7 @@ function parseNestedToolString(text) {
 
 function unwrapToolArguments(value) {
   let current = value;
+  const siblings = [];
   for (let depth = 0; depth < 16; depth += 1) {
     if (typeof current === 'string') {
       const parsed = parseNestedToolString(current);
@@ -179,10 +180,24 @@ function unwrapToolArguments(value) {
       break;
     }
     const keys = Object.keys(current);
-    if (keys.length !== 1) break;
-    const key = keys[0];
-    if (key !== 'arguments' && key !== 'args') break;
+    const key = keys.includes('arguments')
+      ? 'arguments'
+      : keys.length === 1 && keys[0] === 'args'
+        ? 'args'
+        : null;
+    if (!key) break;
+    if (keys.length > 1 && typeof current[key] !== 'string') break;
+    if (keys.length > 1) {
+      const rest = { ...current };
+      delete rest[key];
+      siblings.push(rest);
+    }
     current = current[key];
+  }
+  if (current && typeof current === 'object' && !Array.isArray(current)) {
+    for (const extra of siblings.reverse()) {
+      current = { ...current, ...extra };
+    }
   }
   return current;
 }

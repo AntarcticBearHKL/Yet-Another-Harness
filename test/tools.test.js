@@ -278,6 +278,19 @@ test('double-encoded tool arguments are unwrapped', async () => {
   const badEscapeOut = await tools.execute('shell', badEscape);
   assert.match(badEscapeOut, /C:\\\.txt/);
 
+  const withSibling = JSON.stringify({
+    arguments: quoted,
+    timeout: 60000,
+  });
+  assert.deepEqual(tools._test.parseToolArguments(withSibling).value, {
+    command: 'echo yah-quoted',
+    timeout: 60000,
+  });
+  assert.equal(
+    tools.normalizeArguments(withSibling),
+    '{"command":"echo yah-quoted","timeout":60000}'
+  );
+
   const broken = tools._test.parseToolArguments(
     JSON.stringify({ arguments: 'not-json' })
   );
