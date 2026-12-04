@@ -998,6 +998,11 @@ async function runAgent({
     measuredTokens = usage.hit + usage.miss + usage.output;
     sentLength = sentCount;
 
+    result.toolCalls = result.toolCalls.map((call) => ({
+      ...call,
+      arguments: tools.normalizeArguments(call.arguments),
+    }));
+
     if (result.toolCalls.length === 0) {
       return finalText;
     }

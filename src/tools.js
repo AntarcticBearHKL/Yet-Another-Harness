@@ -48,7 +48,17 @@ function definitions(options = {}) {
 
 function unwrapToolArguments(value) {
   let current = value;
-  for (let depth = 0; depth < 5; depth += 1) {
+  for (let depth = 0; depth < 8; depth += 1) {
+    if (typeof current === 'string') {
+      const trimmed = current.trim();
+      if (!trimmed) break;
+      try {
+        current = JSON.parse(trimmed);
+      } catch {
+        break;
+      }
+      continue;
+    }
     if (
       !current ||
       typeof current !== 'object' ||
@@ -59,21 +69,8 @@ function unwrapToolArguments(value) {
     const keys = Object.keys(current);
     if (keys.length !== 1) break;
     const key = keys[0];
-    if (key !== 'arguments' && key !== 'args' && key !== 'input') break;
-    const nested = current[key];
-    if (typeof nested === 'string') {
-      try {
-        current = JSON.parse(nested);
-      } catch {
-        break;
-      }
-      continue;
-    }
-    if (nested && typeof nested === 'object' && !Array.isArray(nested)) {
-      current = nested;
-      continue;
-    }
-    break;
+    if (key !== 'arguments' && key !== 'args') break;
+    current = current[key];
   }
   return current;
 }
@@ -85,11 +82,30 @@ function parseToolArguments(raw) {
   } catch (error) {
     return { error: `invalid JSON arguments: ${error.message}` };
   }
+  const wrapped =
+    value &&
+    typeof value === 'object' &&
+    !Array.isArray(value) &&
+    Object.keys(value).length === 1 &&
+    (Object.prototype.hasOwnProperty.call(value, 'arguments') ||
+      Object.prototype.hasOwnProperty.call(value, 'args'));
   value = unwrapToolArguments(value);
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    if (wrapped) {
+      return {
+        error:
+          'nested tool arguments; send one flat JSON object with the tool fields, without an "arguments" wrapper',
+      };
+    }
     value = {};
   }
   return { value };
+}
+
+function normalizeArguments(raw) {
+  const parsed = parseToolArguments(raw);
+  if (parsed.error) return String(raw || '{}');
+  return JSON.stringify(parsed.value);
 }
 
 async function execute(name, args, context = null) {
@@ -479,6 +495,7 @@ module.exports = {
   configure,
   definitions,
   execute,
+  normalizeArguments,
   statusLabel,
   webSearch,
   // 供 node --test 使用
@@ -490,5 +507,6 @@ module.exports = {
     truncate,
     parseToolArguments,
     unwrapToolArguments,
+    normalizeArguments,
   },
 };

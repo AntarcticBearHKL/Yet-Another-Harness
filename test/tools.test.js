@@ -247,6 +247,29 @@ test('double-encoded tool arguments are unwrapped', async () => {
   });
   const deepOut = await tools.execute('shell', deep);
   assert.match(deepOut, /yah-deep/);
+
+  const triple = JSON.stringify({
+    arguments: JSON.stringify(
+      JSON.stringify({ command: 'echo yah-triple' })
+    ),
+  });
+  assert.deepEqual(tools._test.parseToolArguments(triple).value, {
+    command: 'echo yah-triple',
+  });
+  const tripleOut = await tools.execute('shell', triple);
+  assert.match(tripleOut, /yah-triple/);
+
+  const broken = tools._test.parseToolArguments(
+    JSON.stringify({ arguments: 'not-json' })
+  );
+  assert.match(broken.error, /nested tool arguments/);
+
+  assert.equal(
+    tools.normalizeArguments(
+      JSON.stringify({ arguments: JSON.stringify({ command: 'echo yah' }) })
+    ),
+    '{"command":"echo yah"}'
+  );
 });
 
 test('status label is short and readable', () => {
