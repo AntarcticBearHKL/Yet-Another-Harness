@@ -241,7 +241,6 @@ llm-gateway/
                               Cohere, Azure, Bedrock
   src/server.js               HTTP server
   src/client.js               YAH client helper
-  test/                       catalog, protocol and HTTP tests
 ```
 
 ## Refresh the provider catalog
@@ -250,11 +249,4 @@ The catalog is generated from models.dev. Refresh it when OpenChamber/OpenCode a
 
 ```bash
 node llm-gateway/scripts/refresh-providers.js
-```
-
-## Tests
-
-```bash
-cd llm-gateway
-npm test
 ```

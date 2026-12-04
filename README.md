@@ -135,13 +135,6 @@ start-server.cmd
 - 停止后端：`stop-server.cmd`。
 - 便携数据：在 `start-server.cmd` 里取消 `set YAH_DATA_DIR=%~dp0data` 的注释，数据会放在项目目录的 `data/`。
 
-测试：
-
-```bash
-npm test
-LIVE_SEARCH=1 npm test   # 额外跑一条真实 DuckDuckGo 搜索
-```
-
 要求 Node.js 22+（Electron 45 自带 Chromium，不需要单独装浏览器）。`start-server.cmd` 使用 Electron 自带的 Node，不需要另外安装 Node。
 
 ## 架构
@@ -335,9 +328,6 @@ YAH 自己添加的服务器保存在 `%APPDATA%\yah\mcp.json`，也可以直接
   （protocol / stderr / stdout / info）和概览（serverInfo、capabilities、instructions、配置）。
 - MCP 日志和连接状态通过 `/api/mcp/events` SSE 实时推送；所有接口和聊天接口一样受远程
   Basic Auth 保护。
-
-测试用 `test-fixtures/mcp-server.js`（STDIO）和 `test-fixtures/mcp-http-server.js`
-（Streamable HTTP），`npm test` 会覆盖握手、工具调用、资源读取、提示词获取和工具名映射。
 
 ## 和 Rust 版的差异
 

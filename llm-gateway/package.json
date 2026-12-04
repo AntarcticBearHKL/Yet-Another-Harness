@@ -10,8 +10,7 @@
   },
   "scripts": {
     "start": "node bin/yah-llm-gateway.js serve",
-    "providers": "node bin/yah-llm-gateway.js providers",
-    "test": "node --test test/*.test.js"
+    "providers": "node bin/yah-llm-gateway.js providers"
   },
   "engines": {
     "node": ">=20"

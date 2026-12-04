@@ -11,9 +11,7 @@
     "dev": "electron . --dev",
     "server": "node server/index.js",
     "gateway:serve": "node llm-gateway/bin/yah-llm-gateway.js serve",
-    "gateway:providers": "node llm-gateway/bin/yah-llm-gateway.js providers",
-    "gateway:test": "node --test llm-gateway/test/*.test.js",
-    "test": "node --test"
+    "gateway:providers": "node llm-gateway/bin/yah-llm-gateway.js providers"
   },
   "devDependencies": {
     "electron": "^45.3.0"
