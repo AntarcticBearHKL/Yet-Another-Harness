@@ -345,6 +345,23 @@ function openContentWindow(payload) {
   return win.id;
 }
 
+function isWorkspaceWindow(win) {
+  if (!win || win.isDestroyed()) return false;
+  try {
+    const current = new URL(win.webContents.getURL());
+    if (current.origin !== new URL(LOCAL_URL).origin) return false;
+    const params = current.searchParams;
+    return (
+      !params.get('chat') &&
+      !params.get('systemNode') &&
+      !params.get('archive') &&
+      !params.get('panel')
+    );
+  } catch {
+    return false;
+  }
+}
+
 function openChatWindow(sessionId, options = {}) {
   const id = String(sessionId || '').trim();
   if (!id) return null;
@@ -875,9 +892,17 @@ if (gotLock) {
     ipcMain.handle('archive:open', (_event, sessionId) =>
       openArchiveWindow(sessionId)
     );
-    ipcMain.handle('chat:open', (_event, sessionId, options) =>
-      openChatWindow(sessionId, options)
-    );
+    ipcMain.handle('chat:open', (event, sessionId, options) => {
+      const sender = BrowserWindow.fromWebContents(event.sender);
+      if (isWorkspaceWindow(sender)) {
+        sender.webContents.send('home:open-inline-chat', {
+          sessionId,
+          options: options || {},
+        });
+        return null;
+      }
+      return openChatWindow(sessionId, options);
+    });
     ipcMain.on('content:update', (_event, payload) => {
       const key = String(payload?.key || '');
       if (!key) return;

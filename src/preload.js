@@ -24,6 +24,8 @@ contextBridge.exposeInMainWorld('yah', {
   onContentUpdate: (callback) => subscribe('content:update', callback),
   onViewerAsk: (callback) => subscribe('viewer:ask', callback),
   onChatCompose: (callback) => subscribe('chat:compose', callback),
+  onOpenInlineChat: (callback) =>
+    subscribe('home:open-inline-chat', callback),
 
   minimize: () => ipcRenderer.send('window:minimize'),
   maximize: () => ipcRenderer.send('window:maximize'),

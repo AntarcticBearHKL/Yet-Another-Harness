@@ -465,12 +465,29 @@ const api = {
   dragMove: (point) => shell?.dragMove?.(point),
   dragEnd: () => shell?.dragEnd?.(),
   isMaximized: () => shell?.isMaximized?.() ?? Promise.resolve(false),
-  openAgileWindow: (managerId) => shell?.openAgileWindow?.(managerId),
-  openSystemNodeWindow: (nodeId) => shell?.openSystemNodeWindow?.(nodeId),
+  openAgileWindow: (managerId) => {
+    if (state.homeWindow && typeof window.openInlineAgile === 'function') {
+      window.openInlineAgile(managerId);
+      return Promise.resolve(null);
+    }
+    return shell?.openAgileWindow?.(managerId);
+  },
+  openSystemNodeWindow: (nodeId) => {
+    if (state.homeWindow && typeof window.openInlineNode === 'function') {
+      window.openInlineNode(nodeId);
+      return Promise.resolve(null);
+    }
+    return shell?.openSystemNodeWindow?.(nodeId);
+  },
   openConfigWindow: (kind) => shell?.openConfigWindow?.(kind),
   openArchiveWindow: (sessionId) => shell?.openArchiveWindow?.(sessionId),
-  openChatWindow: (sessionId, options) =>
-    shell?.openChatWindow?.(sessionId, options),
+  openChatWindow: (sessionId, options) => {
+    if (state.homeWindow && typeof window.openInlineChat === 'function') {
+      window.openInlineChat(sessionId, options || {});
+      return Promise.resolve(null);
+    }
+    return shell?.openChatWindow?.(sessionId, options);
+  },
   getPathForFile: (file) =>
     shell?.getPathForFile?.(file) || String(file?.path || ''),
   pickDirectories: () => shell?.pickDirectories?.() ?? Promise.resolve([]),
@@ -606,6 +623,8 @@ const api = {
     shell?.onContentUpdate?.(callback) ?? (() => {}),
   onViewerAsk: (callback) => shell?.onViewerAsk?.(callback) ?? (() => {}),
   onChatCompose: (callback) => shell?.onChatCompose?.(callback) ?? (() => {}),
+  onOpenInlineChat: (callback) =>
+    shell?.onOpenInlineChat?.(callback) ?? (() => {}),
 
   onChatDelta: (callback) => subscribeEvent('assistant.delta', callback),
   onChatRequest: (callback) => subscribeEvent('request.body', callback),
@@ -11359,6 +11378,11 @@ function bindEvents() {
   api.onViewerAsk(handleViewerAsk);
   api.onChatCompose(() => {
     if (state.chatWindow) openComposer();
+  });
+  api.onOpenInlineChat?.(({ sessionId, options } = {}) => {
+    if (sessionId && typeof window.openInlineChat === 'function') {
+      window.openInlineChat(sessionId, options || {});
+    }
   });
 
   api.onChatToolResult(({ requestId, name, output, ok, round, startedAt, durationMs }) => {
