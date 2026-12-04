@@ -1915,41 +1915,465 @@ body.maximized .system-node-page {
 }
 
 .system-node-page .system-node-modal.orchestrator-log-page {
-  padding: 18px 22px 22px;
+  padding: 0;
   overflow: hidden;
 }
 
-.system-node-orchestrator-log {
+.scheduler-page {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 5px;
+  gap: 15px;
   min-height: 0;
+  padding: 22px 24px 28px;
   overflow-y: auto;
-  padding-right: 6px;
-  color: var(--text-soft);
-  font-family: var(--mono);
-  font-size: 11.5px;
-  line-height: 1.55;
   scrollbar-width: thin;
 }
 
-.orchestrator-log-row {
+.scheduler-dashboard {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+  min-height: 0;
+}
+
+.scheduler-loading,
+.scheduler-error {
+  padding: 22px 0;
+  color: var(--faint);
+  font-size: 11px;
+}
+
+.scheduler-head {
   display: flex;
   align-items: flex-start;
+  gap: 12px;
+}
+
+.scheduler-head-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.scheduler-kicker {
+  color: var(--faint);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+}
+
+.scheduler-title-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 4px;
+}
+
+.scheduler-title {
+  margin: 0;
+  color: var(--text);
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.scheduler-status {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(74, 54, 40, 0.07);
+  color: var(--dim);
+  font-size: 9.5px;
+  font-weight: 700;
+}
+
+.scheduler-status.running {
+  background: rgba(214, 154, 74, 0.14);
+  color: #8a5b22;
+}
+
+.scheduler-status.waiting {
+  background: rgba(185, 111, 61, 0.12);
+  color: var(--accent-deep);
+}
+
+.scheduler-status.error {
+  background: rgba(212, 107, 95, 0.14);
+  color: #9d3f35;
+}
+
+.scheduler-subline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+  color: var(--faint);
+  font-size: 10.5px;
+  line-height: 1.4;
+}
+
+.scheduler-sep {
+  opacity: 0.55;
+}
+
+.scheduler-health.warn {
+  color: #a05a3a;
+}
+
+.scheduler-action {
+  height: 28px;
+  flex: none;
+  padding: 0 11px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(255, 252, 247, 0.55);
+  color: var(--dim);
+  font: inherit;
+  font-size: 9.5px;
+  cursor: pointer;
+}
+
+.scheduler-action:hover {
+  border-color: rgba(185, 111, 61, 0.32);
+  color: var(--text);
+}
+
+.scheduler-action:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.scheduler-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.scheduler-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: rgba(255, 252, 247, 0.5);
+}
+
+.scheduler-stat-label {
+  color: var(--faint);
+  font-size: 9.5px;
+}
+
+.scheduler-stat-value {
+  color: var(--text);
+  font-size: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.scheduler-stat.progress .scheduler-stat-value {
+  color: #9a6429;
+}
+
+.scheduler-stat.warn .scheduler-stat-value {
+  color: #a05a3a;
+}
+
+.scheduler-stat.success .scheduler-stat-value {
+  color: #4f7a48;
+}
+
+.scheduler-mission,
+.scheduler-section,
+.scheduler-activity {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(255, 252, 247, 0.45);
+}
+
+.scheduler-section.is-empty {
+  display: none;
+}
+
+.scheduler-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
   gap: 10px;
 }
 
-.orchestrator-log-time {
-  flex: none;
-  color: var(--faint);
-  font-variant-numeric: tabular-nums;
+.scheduler-section-title {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 650;
 }
 
-.orchestrator-log-message {
+.scheduler-section-note {
+  color: var(--faint);
+  font-size: 10px;
+}
+
+.scheduler-mission-goal {
+  margin-top: 9px;
+  color: var(--text-soft);
+  font-size: 13px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.scheduler-mission-goal.empty {
+  color: var(--faint);
+}
+
+.scheduler-progress {
+  height: 6px;
+  margin-top: 10px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(74, 54, 40, 0.08);
+}
+
+.scheduler-progress-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #b96f3d, #6f9b68);
+  transition: width 240ms ease;
+}
+
+.scheduler-mission-meta {
+  margin-top: 5px;
+  color: var(--faint);
+  font-size: 9px;
+}
+
+.scheduler-pipeline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.scheduler-stage {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex: 1 1 64px;
+  min-width: 64px;
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: rgba(255, 252, 247, 0.5);
+}
+
+.scheduler-stage-count {
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.scheduler-stage-label {
+  color: var(--faint);
+  font-size: 9.5px;
+  white-space: nowrap;
+}
+
+.scheduler-stage.design .scheduler-stage-count {
+  color: #8a6f9e;
+}
+
+.scheduler-stage.backlog .scheduler-stage-count {
+  color: #5b8def;
+}
+
+.scheduler-stage.progress .scheduler-stage-count,
+.scheduler-stage.testing .scheduler-stage-count {
+  color: #b87b2d;
+}
+
+.scheduler-stage.blocked .scheduler-stage-count {
+  color: #b04a3c;
+}
+
+.scheduler-stage.verified .scheduler-stage-count {
+  color: #4f7a48;
+}
+
+.scheduler-stage.merged .scheduler-stage-count {
+  color: #4f8f7a;
+}
+
+.scheduler-empty-row {
+  padding-top: 8px;
+  color: var(--faint);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.scheduler-attention-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 8px 0;
+  border-top: 1px solid rgba(74, 54, 40, 0.07);
+}
+
+.scheduler-attention-row:first-of-type,
+.scheduler-task-row:first-of-type,
+.scheduler-event:first-of-type {
+  margin-top: 6px;
+}
+
+.scheduler-tone-dot {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  margin-top: 4px;
+  border-radius: 50%;
+  background: #b7a999;
+}
+
+.scheduler-tone-dot.error {
+  background: #d46b5f;
+}
+
+.scheduler-tone-dot.waiting {
+  background: #b96f3d;
+}
+
+.scheduler-tone-dot.testing {
+  background: #d69a4a;
+}
+
+.scheduler-tone-dot.success {
+  background: #6f9b68;
+}
+
+.scheduler-attention-body,
+.scheduler-task-body {
   min-width: 0;
-  white-space: pre-wrap;
-  word-break: break-word;
+  flex: 1;
+}
+
+.scheduler-attention-title,
+.scheduler-task-title {
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.scheduler-attention-detail,
+.scheduler-task-meta {
+  margin-top: 2px;
+  color: var(--faint);
+  font-size: 10.5px;
+  line-height: 1.45;
+}
+
+.scheduler-task-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 8px 0;
+  border-top: 1px solid rgba(74, 54, 40, 0.07);
+}
+
+.scheduler-task-stage {
+  flex: none;
+  min-width: 42px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(74, 54, 40, 0.06);
+  color: var(--dim);
+  font-size: 8px;
+  font-weight: 700;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.scheduler-task-stage.design {
+  background: rgba(138, 111, 158, 0.12);
+  color: #715684;
+}
+
+.scheduler-task-stage.progress,
+.scheduler-task-stage.testing {
+  background: rgba(214, 154, 74, 0.14);
+  color: #8a5b22;
+}
+
+.scheduler-task-stage.verified {
+  background: rgba(111, 155, 104, 0.13);
+  color: #4f7548;
+}
+
+.scheduler-event {
+  display: grid;
+  grid-template-columns: 36px 7px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px;
+  padding: 6px 0;
+  border-top: 1px solid rgba(74, 54, 40, 0.07);
+}
+
+.scheduler-event-time {
+  color: var(--faint);
+  font-size: 8.5px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+}
+
+.scheduler-event-dot {
+  width: 6px;
+  height: 6px;
+  margin-top: 4px;
+  border-radius: 50%;
+  background: #b7a999;
+}
+
+.scheduler-event-dot.dispatch {
+  background: #5b8def;
+}
+
+.scheduler-event-dot.unblock,
+.scheduler-event-dot.delivery {
+  background: #6f9b68;
+}
+
+.scheduler-event-dot.blocked,
+.scheduler-event-dot.error {
+  background: #d46b5f;
+}
+
+.scheduler-event-dot.report {
+  background: #b96f3d;
+}
+
+.scheduler-event-dot.control,
+.scheduler-event-dot.questionnaire {
+  background: #8a6f9e;
+}
+
+.scheduler-event-dot.startup {
+  background: #b96f3d;
+}
+
+.scheduler-event-message {
+  color: var(--text-soft);
+  font-size: 11.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.scheduler-event-meta {
+  color: var(--faint);
+  font-size: 9px;
+  white-space: nowrap;
 }
 
 .system-node-page.questionnaire-page {

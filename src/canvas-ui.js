@@ -1020,36 +1020,431 @@ function canvasReportMarkdown(markdown) {
     .replace(/^\s*状态：[^\n]*阻塞。[ \t]*\r?\n?/m, '');
 }
 
-function orchestratorLogEntries(node) {
-  const steps = Array.isArray(node?.payload?.steps)
-    ? node.payload.steps
-    : [];
-  return steps.slice(-400);
+const SCHEDULER_STAGES = [
+  ['design', '需求'],
+  ['backlog', 'Backlog'],
+  ['progress', '进行中'],
+  ['blocked', '阻塞'],
+  ['testing', '测试'],
+  ['verified', '待合并'],
+  ['merged', '已合并'],
+];
+
+const SCHEDULER_EVENT_LABELS = {
+  dispatch: '派活',
+  unblock: '恢复',
+  blocked: '阻塞',
+  error: '错误',
+  report: '报告',
+  control: '控制',
+  questionnaire: '问卷',
+  delivery: '投递',
+  scan: '扫描',
+  result: '结果',
+};
+
+function schedulerTimeAgo(at) {
+  const value = Number(at) || 0;
+  if (!value) return '';
+  const seconds = Math.max(0, Math.round((Date.now() - value) / 1000));
+  if (seconds < 5) return '刚刚';
+  if (seconds < 60) return `${seconds} 秒前`;
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `${minutes} 分钟前`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours} 小时前`;
+  return `${Math.round(hours / 24)} 天前`;
 }
 
-function buildOrchestratorLogRows(node) {
-  return orchestratorLogEntries(node).map((step) => {
-    const row = el('div', 'orchestrator-log-row');
-    if (step.at) {
+function schedulerClock(at) {
+  if (!at) return '';
+  return new Date(at).toLocaleTimeString([], {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+function schedulerTaskStage(task) {
+  if (task?.kind === 'design') return 'design';
+  if (task?.column === 'finished') return 'testing';
+  return ['backlog', 'progress', 'blocked', 'verified', 'merged'].includes(
+    task?.column
+  )
+    ? task.column
+    : 'backlog';
+}
+
+function schedulerCounts(tasks) {
+  const counts = {
+    design: 0,
+    backlog: 0,
+    progress: 0,
+    blocked: 0,
+    testing: 0,
+    verified: 0,
+    merged: 0,
+  };
+  for (const task of tasks) {
+    counts[schedulerTaskStage(task)] += 1;
+  }
+  return counts;
+}
+
+function schedulerRoleLabel(task, roleMap) {
+  if (task?.kind === 'design') return roleMap?.lead || '架构师';
+  const role = String(task?.role || '').trim();
+  if (!role) return '工程师';
+  return roleMap?.[role] || role;
+}
+
+function schedulerAttention(task, roleMap) {
+  if (!task) return null;
+  if (task.column === 'blocked' || task.designState === 'blocked') {
+    return {
+      tone: 'error',
+      title: task.title || '未命名任务',
+      detail: String(task.blockedReason || '').trim() || '任务被阻塞',
+    };
+  }
+  if (task.kind === 'design' && task.column === 'design') {
+    if (task.designState === 'done' || task.designState === 'working') {
+      return null;
+    }
+    return {
+      tone: 'waiting',
+      title: task.title || '需求清单',
+      detail: '等待架构师接手',
+    };
+  }
+  if (task.column === 'finished') {
+    return {
+      tone: 'testing',
+      title: task.title || '未命名任务',
+      detail: task.testNodeId ? '测试员正在验证' : '等待测试员验证',
+    };
+  }
+  if (task.column === 'verified') {
+    return {
+      tone: 'success',
+      title: task.title || '未命名任务',
+      detail: '等待架构师合并',
+    };
+  }
+  return null;
+}
+
+function schedulerActiveDetail(task, roleMap) {
+  const role = schedulerRoleLabel(task, roleMap);
+  if (task.column === 'finished') {
+    return `${role}已完成 · ${task.testNodeId ? '测试员验证中' : '等待测试'}`;
+  }
+  if (task.column === 'verified') return `${role}已完成 · 等待合并`;
+  if (task.kind === 'design') return role;
+  return role;
+}
+
+function schedulerEventKind(step) {
+  const kind = String(step?.kind || '').trim();
+  if (kind) return kind;
+  const message = String(step?.message || '');
+  if (message.includes('Mission')) return 'dispatch';
+  if (message.includes('启动')) return 'startup';
+  if (message.includes('阻塞')) return 'blocked';
+  if (message.includes('报告')) return 'report';
+  return 'info';
+}
+
+function schedulerEventLabel(kind) {
+  if (kind === 'startup') return '启动';
+  return SCHEDULER_EVENT_LABELS[kind] || '事件';
+}
+
+function buildSchedulerContent(node, agile, page) {
+  const payload = node.payload || {};
+  const roleMap = payload.roleMap || {};
+  const boardId =
+    agile?.activeBoardId || (Array.isArray(payload.boardIds) ? payload.boardIds[0] : '');
+  const board =
+    agile?.board ||
+    (Array.isArray(agile?.iterations)
+      ? agile.iterations.find((item) => item.id === boardId)
+      : null) ||
+    null;
+  const tasks = Array.isArray(agile?.tasks) ? agile.tasks : [];
+  const counts = schedulerCounts(tasks);
+  const goal = String(
+    board?.goal || payload.goals?.[boardId] || ''
+  ).trim();
+  const status = canvasSystemNodeStatus(node);
+  const lastScanAt = Number(payload.lastScanAt) || 0;
+  const hasMission = Boolean(
+    goal || (Array.isArray(payload.boardIds) && payload.boardIds.length > 0)
+  );
+  const engineerCount = Math.max(1, Number(payload.engineerCount) || 3);
+  const workerCount = Math.max(1, Number(payload.workerCount) || engineerCount - 1);
+  const attention = tasks
+    .map((task) => schedulerAttention(task, roleMap))
+    .filter(Boolean);
+  const activeTasks = tasks.filter((task) => {
+    if (task.kind === 'design') return task.designState === 'working';
+    return ['progress', 'finished', 'verified'].includes(task.column);
+  });
+  const events = (Array.isArray(payload.steps) ? payload.steps : [])
+    .filter(
+      (step) =>
+        step?.message &&
+        step.kind !== 'scan' &&
+        !String(step.message).startsWith('扫描 ')
+    )
+    .slice()
+    .sort((left, right) => (right.at || 0) - (left.at || 0))
+    .slice(0, 18);
+  const workTasks = tasks.filter((task) => task.kind !== 'design');
+  const done = counts.merged;
+  const total = tasks.length;
+  const totalWork = workTasks.length;
+  const progress =
+    totalWork > 0 ? Math.round((done / totalWork) * 100) : 0;
+  const stale =
+    status.tone === 'running' &&
+    lastScanAt > 0 &&
+    Date.now() - lastScanAt > 45_000;
+
+  const root = el('div', 'scheduler-dashboard');
+
+  const head = el('header', 'scheduler-head');
+  const headMain = el('div', 'scheduler-head-main');
+  headMain.append(el('div', 'scheduler-kicker', 'SCHEDULER'));
+  const titleRow = el('div', 'scheduler-title-row');
+  titleRow.append(el('h1', 'scheduler-title', '调度器'));
+  titleRow.append(
+    el('span', `scheduler-status ${status.tone}`, status.label)
+  );
+  headMain.append(titleRow);
+  const subline = el('div', 'scheduler-subline');
+  subline.append(
+    el(
+      'span',
+      '',
+      `1 架构师 · ${workerCount} 工程师 · WIP ${workerCount}`
+    ),
+    el('span', 'scheduler-sep', '·'),
+    el(
+      'span',
+      stale ? 'scheduler-health warn' : 'scheduler-health',
+      lastScanAt
+        ? `上次扫描 ${schedulerTimeAgo(lastScanAt)}`
+        : hasMission
+          ? '等待第一次扫描'
+          : '等待需求'
+    )
+  );
+  headMain.append(subline);
+  head.append(headMain);
+  if (node.status === 'running' || node.status === 'paused') {
+    const action = el(
+      'button',
+      'scheduler-action',
+      node.status === 'paused' ? '恢复调度' : '暂停调度'
+    );
+    action.type = 'button';
+    action.addEventListener('click', async () => {
+      action.disabled = true;
+      action.textContent = '处理中…';
+      const ok = await systemNodeAction(
+        node.id,
+        node.status === 'paused' ? 'resume' : 'pause'
+      );
+      if (ok && page?.isConnected) {
+        await refreshSchedulerPage(page);
+        return;
+      }
+      action.disabled = false;
+      action.textContent = node.status === 'paused' ? '恢复调度' : '暂停调度';
+    });
+    head.append(action);
+  }
+  root.append(head);
+
+  const summary = el('div', 'scheduler-summary');
+  for (const [label, value, tone] of [
+    ['任务', total, ''],
+    ['进行中', counts.progress, 'progress'],
+    ['需处理', attention.length, attention.length > 0 ? 'warn' : ''],
+    ['已合并', `${done}/${totalWork}`, done > 0 ? 'success' : ''],
+  ]) {
+    const stat = el('div', `scheduler-stat ${tone}`.trim());
+    stat.append(el('span', 'scheduler-stat-label', label));
+    stat.append(el('span', 'scheduler-stat-value', String(value)));
+    summary.append(stat);
+  }
+  root.append(summary);
+
+  const mission = el('section', 'scheduler-mission');
+  const missionHead = el('div', 'scheduler-section-head');
+  missionHead.append(el('span', 'scheduler-section-title', '当前 Mission'));
+  missionHead.append(
+    el(
+      'span',
+      'scheduler-section-note',
+      hasMission ? board?.label || '当前迭代' : '等待需求'
+    )
+  );
+  mission.append(missionHead);
+  mission.append(
+    el(
+      'div',
+      goal ? 'scheduler-mission-goal' : 'scheduler-mission-goal empty',
+      goal || '调度器已就绪，等待产品经理写入需求。'
+    )
+  );
+  const bar = el('div', 'scheduler-progress');
+  const fill = el('span', 'scheduler-progress-fill');
+  fill.style.width = `${progress}%`;
+  bar.append(fill);
+  mission.append(bar);
+  mission.append(
+    el('div', 'scheduler-mission-meta', `合并进度 ${progress}%`)
+  );
+  root.append(mission);
+
+  const pipeline = el('section', 'scheduler-pipeline');
+  for (const [key, label] of SCHEDULER_STAGES) {
+    const stage = el('div', `scheduler-stage ${key}`);
+    stage.append(el('span', 'scheduler-stage-count', String(counts[key])));
+    stage.append(el('span', 'scheduler-stage-label', label));
+    pipeline.append(stage);
+  }
+  root.append(pipeline);
+
+  const attentionSection = el('section', 'scheduler-section');
+  attentionSection.classList.toggle('is-empty', attention.length === 0);
+  const attentionHead = el('div', 'scheduler-section-head');
+  attentionHead.append(el('span', 'scheduler-section-title', '需要关注'));
+  attentionHead.append(
+    el('span', 'scheduler-section-note', String(attention.length))
+  );
+  attentionSection.append(attentionHead);
+  if (attention.length === 0) {
+    attentionSection.append(
+      el('div', 'scheduler-empty-row', '当前没有阻塞或待处理的任务')
+    );
+  } else {
+    for (const item of attention.slice(0, 6)) {
+      const row = el('div', `scheduler-attention-row ${item.tone}`);
+      row.append(el('span', `scheduler-tone-dot ${item.tone}`));
+      const body = el('div', 'scheduler-attention-body');
+      body.append(el('div', 'scheduler-attention-title', item.title));
+      body.append(el('div', 'scheduler-attention-detail', item.detail));
+      row.append(body);
+      attentionSection.append(row);
+    }
+  }
+  root.append(attentionSection);
+
+  const activeSection = el('section', 'scheduler-section');
+  activeSection.classList.toggle('is-empty', activeTasks.length === 0);
+  const activeHead = el('div', 'scheduler-section-head');
+  activeHead.append(el('span', 'scheduler-section-title', '执行中的任务'));
+  activeHead.append(
+    el('span', 'scheduler-section-note', String(activeTasks.length))
+  );
+  activeSection.append(activeHead);
+  if (activeTasks.length === 0) {
+    activeSection.append(
+      el('div', 'scheduler-empty-row', '当前没有执行中的任务')
+    );
+  } else {
+    for (const task of activeTasks.slice(0, 8)) {
+      const stage = schedulerTaskStage(task);
+      const row = el('div', 'scheduler-task-row');
+      const stageNode = el(
+        'span',
+        `scheduler-task-stage ${stage}`,
+        SCHEDULER_STAGES.find(([key]) => key === stage)?.[1] || stage
+      );
+      const body = el('div', 'scheduler-task-body');
+      body.append(el('div', 'scheduler-task-title', task.title || '未命名任务'));
+      body.append(
+        el('div', 'scheduler-task-meta', schedulerActiveDetail(task, roleMap))
+      );
+      row.append(stageNode, body);
+      activeSection.append(row);
+    }
+  }
+  root.append(activeSection);
+
+  const activitySection = el('section', 'scheduler-activity');
+  const activityHead = el('div', 'scheduler-section-head');
+  activityHead.append(el('span', 'scheduler-section-title', '调度记录'));
+  activityHead.append(
+    el('span', 'scheduler-section-note', String(events.length))
+  );
+  activitySection.append(activityHead);
+  if (events.length === 0) {
+    activitySection.append(
+      el('div', 'scheduler-empty-row', '暂无可展示的调度事件')
+    );
+  } else {
+    for (const step of events) {
+      const kind = schedulerEventKind(step);
+      const row = el('div', 'scheduler-event');
       row.append(
+        el('span', 'scheduler-event-time', schedulerClock(step.at)),
+        el('span', `scheduler-event-dot ${kind}`),
         el(
           'span',
-          'orchestrator-log-time',
-          new Date(step.at).toLocaleString([], {
-            month: '2-digit',
-            day: '2-digit',
-            hour: '2-digit',
-            minute: '2-digit',
-            second: '2-digit',
-          })
-        )
+          'scheduler-event-message',
+          String(step.message || '')
+        ),
+        el('span', 'scheduler-event-meta', schedulerEventLabel(kind))
       );
+      activitySection.append(row);
     }
-    row.append(
-      el('span', 'orchestrator-log-message', String(step.message || ''))
+  }
+  root.append(activitySection);
+  return root;
+}
+
+function buildSchedulerPage(node) {
+  const page = el('div', 'scheduler-page');
+  page.dataset.nodeId = node.id;
+  page.append(el('div', 'scheduler-loading', '正在读取调度状态…'));
+  void refreshSchedulerPage(page);
+  return page;
+}
+
+async function refreshSchedulerPage(page) {
+  if (!page) return;
+  const nodeId = page.dataset.nodeId;
+  const request = (Number(page.dataset.request) || 0) + 1;
+  page.dataset.request = String(request);
+  const scrollTop = page.scrollTop;
+  try {
+    const data = await requestJson(
+      `/api/system-nodes/${encodeURIComponent(nodeId)}`
     );
-    return row;
-  });
+    const node = data?.node;
+    if (!node || node.type !== 'orchestrator') return;
+    let agile = null;
+    if (node.managerId) {
+      try {
+        agile = await requestJson(
+          `/api/agile?managerId=${encodeURIComponent(node.managerId)}`
+        );
+      } catch {
+        agile = null;
+      }
+    }
+    if (!page.isConnected || page.dataset.request !== String(request)) return;
+    page.replaceChildren(buildSchedulerContent(node, agile, page));
+    page.scrollTop = scrollTop;
+  } catch (error) {
+    console.error('refresh scheduler failed', error);
+    if (page.childElementCount === 0) {
+      page.append(el('div', 'scheduler-error', '调度状态读取失败'));
+    }
+  }
 }
 
 function buildQuestionnaireCard(node) {
@@ -1230,14 +1625,9 @@ function buildSystemNodeCard(node, options = {}) {
     return buildQuestionnaireCard(node);
   }
   if (node.type === 'orchestrator') {
-    const logPage = el(
-      'div',
-      'system-node-modal orchestrator-log-page'
-    );
-    const log = el('div', 'system-node-orchestrator-log');
-    log.append(...buildOrchestratorLogRows(node));
-    logPage.append(log);
-    return logPage;
+    const page = el('div', 'system-node-modal orchestrator-log-page');
+    page.append(buildSchedulerPage(node));
+    return page;
   }
   if (node.type === 'report') {
     const reportCard = el(
@@ -1405,25 +1795,10 @@ function closeSystemNodeWindow() {
 
 async function refreshOrchestratorLogPage(nodeId) {
   const page = document.querySelector(
-    '.system-node-page.orchestrator-log-page'
+    '.system-node-page.orchestrator-log-page .scheduler-page'
   );
   if (!page || page.dataset.nodeId !== nodeId) return;
-  const log = page.querySelector('.system-node-orchestrator-log');
-  if (!log) return;
-  const nearBottom =
-    log.scrollHeight - log.scrollTop - log.clientHeight < 48;
-  const previous = log.scrollTop;
-  try {
-    const data = await requestJson(
-      `/api/system-nodes/${encodeURIComponent(nodeId)}`
-    );
-    const node = data?.node;
-    if (!node || node.type !== 'orchestrator') return;
-    log.replaceChildren(...buildOrchestratorLogRows(node));
-    log.scrollTop = nearBottom ? log.scrollHeight : previous;
-  } catch {
-    /* keep the last log on a failed refresh */
-  }
+  await refreshSchedulerPage(page);
 }
 
 function openSystemNodeWindow(nodeId) {
@@ -1468,10 +1843,6 @@ async function openSystemNodePage(nodeId) {
     })
   );
   document.body.append(page);
-  if (node.type === 'orchestrator') {
-    const log = page.querySelector('.system-node-orchestrator-log');
-    if (log) log.scrollTop = log.scrollHeight;
-  }
 }
 
 function buildCanvasSystemNode(node) {
