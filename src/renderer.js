@@ -12,7 +12,9 @@ const NO_KEY_HINT = 'No API key. Open Settings to add one.';
 // DeepSeek V4.1 Flash (OpenCode Go) context window.
 const CONTEXT_WINDOW_TOKENS = 1_000_000;
 
-const shell = window.yah || null;
+const embedded = new URLSearchParams(location.search).get('embed') === '1';
+const shell = embedded ? null : window.yah || null;
+if (embedded) document.body.classList.add('embed-chat');
 const $ = (id) => document.getElementById(id);
 
 const dom = {
@@ -908,7 +910,11 @@ async function createManagerFromComposer() {
   await saveChatsNow();
   closeManagerComposer();
   window.createCanvasManagerNode?.(id);
-  openSessionWindow(id, { compose: true });
+  if (state.homeWindow && typeof window.openInlineChat === 'function') {
+    window.openInlineChat(id, { compose: true });
+  } else {
+    openSessionWindow(id, { compose: true });
+  }
 }
 
 function sessionsInProject(projectId = state.switcherProjectId) {
@@ -5060,7 +5066,11 @@ function commitSwitcherSelection() {
   }
   if (state.homeWindow && api.isElectron && api.openChatWindow) {
     closeSwitcher();
-    openSessionWindow(session.id);
+    if (typeof window.openInlineChat === 'function') {
+      window.openInlineChat(session.id);
+    } else {
+      openSessionWindow(session.id);
+    }
     return;
   }
   if (session === currentSession()) {
@@ -5084,7 +5094,11 @@ function selectSession(index) {
   }
   if (state.homeWindow && api.isElectron && api.openChatWindow) {
     closeSwitcher();
-    openSessionWindow(state.sessions[index].id);
+    if (typeof window.openInlineChat === 'function') {
+      window.openInlineChat(state.sessions[index].id);
+    } else {
+      openSessionWindow(state.sessions[index].id);
+    }
     return;
   }
   if (state.activeQuestion || state.questionQueue.length) cancelQuestionDock();
@@ -5223,7 +5237,13 @@ function newSession(projectId) {
   dom.input.value = '';
   if (state.homeWindow) {
     saveChatsNow()
-      .then(() => openSessionWindow(session.id, { compose: true }))
+      .then(() => {
+        if (typeof window.openInlineChat === 'function') {
+          window.openInlineChat(session.id, { compose: true });
+        } else {
+          openSessionWindow(session.id, { compose: true });
+        }
+      })
       .catch((error) => console.error('open new chat failed', error));
     void api
       .loadProjectAgentsMd(targetProjectId)

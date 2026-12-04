@@ -25,8 +25,8 @@ const CANVAS_MANAGER_GROUP_PADDING = 1;
 const CANVAS_MANAGER_COLUMN_GAP = 32;
 const CANVAS_MANAGER_COLUMNS = 3;
 const CANVAS_MANAGER_COLUMN_LABELS = {
-  left: '管理',
-  middle: '工作',
+  left: '团队',
+  middle: '对话',
   right: '交互',
 };
 const CANVAS_GROUP_DRAG_GAP = 16;
@@ -85,6 +85,11 @@ const canvasState = {
   request: 0,
   reloadRequest: 0,
   suppressClick: false,
+  inlineChatSessionId: null,
+  inlineHost: null,
+  inlineFrame: null,
+  inlineTitle: null,
+  inlineEmpty: null,
 };
 
 function canvasNumber(value, fallback) {
@@ -737,7 +742,8 @@ function canvasManagerTeam(manager, sessions = state.sessions) {
 function openManagerAgile(managerId) {
   const id = String(managerId || '').trim();
   if (!id) return;
-  if (window.yah?.openAgileWindow) {
+  const embedded = new URLSearchParams(location.search).get('embed') === '1';
+  if (!embedded && window.yah?.openAgileWindow) {
     void window.yah.openAgileWindow(id);
     return;
   }
@@ -1416,6 +1422,10 @@ async function refreshOrchestratorLogPage(nodeId) {
 function openSystemNodeWindow(nodeId) {
   const id = String(nodeId || '').trim();
   if (!id) return;
+  if (canvasWorkspaceMode()) {
+    openInlineNode(id);
+    return;
+  }
   if (api.isElectron) {
     if (api.openSystemNodeWindow) {
       void api.openSystemNodeWindow(id);
@@ -1612,19 +1622,30 @@ function managerGroupColumns(manager, team, systemNodes) {
     const index = Number(session.nodeConfig?.engineerIndex) || 0;
     return index > 0 ? index : 999;
   };
+  const teamSorted = team
+    .slice()
+    .sort(
+      (left, right) =>
+        engineerRank(left) - engineerRank(right) ||
+        (left.createdAt || 0) - (right.createdAt || 0)
+    );
+  const leftSystemNodes = systemNodes
+    .filter((node) => leftTypes.has(node.type))
+    .sort(byOrder);
+  const rightSystemNodes = systemNodes
+    .filter((node) => rightTypes.has(node.type))
+    .sort(byOrder);
+  if (canvasWorkspaceMode()) {
+    return {
+      left: [manager, ...teamSorted, ...leftSystemNodes],
+      middle: [],
+      right: rightSystemNodes,
+    };
+  }
   return {
-    left: [
-      manager,
-      ...systemNodes.filter((node) => leftTypes.has(node.type)).sort(byOrder),
-    ],
-    middle: team
-      .slice()
-      .sort(
-        (left, right) =>
-          engineerRank(left) - engineerRank(right) ||
-          (left.createdAt || 0) - (right.createdAt || 0)
-      ),
-    right: systemNodes.filter((node) => rightTypes.has(node.type)).sort(byOrder),
+    left: [manager, ...leftSystemNodes],
+    middle: teamSorted,
+    right: rightSystemNodes,
   };
 }
 
@@ -2057,25 +2078,19 @@ function renderCanvasNodes(index) {
     const systemNodes = canvasSystemNodesFor(manager.id);
     ensureSystemNodeLayout(manager, systemNodes, teamRoots);
     const entries = managerGroupColumns(manager, teamRoots, systemNodes);
+    const workspace = canvasWorkspaceMode();
     const leftRows = [];
     const middleRows = [];
     const rightRows = [];
-    for (const entry of entries.left) {
-      if (entry.id === manager.id) {
-        leftRows.push(buildCanvasManagerPanel(manager, team, node));
-        continue;
-      }
-      canvasState.visibleIds.add(entry.id);
-      leftRows.push(buildCanvasSystemNode(entry));
-    }
     const leadEngineer =
-      entries.middle.find(
-        (session) => Number(session.nodeConfig?.engineerIndex) === 1
+      [...entries.left, ...entries.middle].find(
+        (session) =>
+          session.nodeRole &&
+          Number(session.nodeConfig?.engineerIndex) === 1
       ) || null;
-    if (!leadEngineer) middleRows.push(buildCanvasEngineerPlaceholder());
-    for (const session of entries.middle) {
+    const buildTeamRow = (session) => {
       const teamNode = canvasState.nodes[session.id];
-      if (!teamNode) continue;
+      if (!teamNode) return null;
       canvasState.visibleIds.add(session.id);
       const children = childrenByRoot.get(session.id) || [];
       const displaySession =
@@ -2085,7 +2100,27 @@ function renderCanvasNodes(index) {
               title: canvasLeadEngineerTitle(session.title),
             }
           : session;
-      middleRows.push(buildCanvasGroup(displaySession, children, teamNode));
+      return buildCanvasGroup(displaySession, children, teamNode);
+    };
+    for (const entry of entries.left) {
+      if (entry.id === manager.id) {
+        leftRows.push(buildCanvasManagerPanel(manager, team, node));
+        continue;
+      }
+      if (!entry.type) {
+        const row = buildTeamRow(entry);
+        if (row) leftRows.push(row);
+        continue;
+      }
+      canvasState.visibleIds.add(entry.id);
+      leftRows.push(buildCanvasSystemNode(entry));
+    }
+    if (!workspace) {
+      if (!leadEngineer) middleRows.push(buildCanvasEngineerPlaceholder());
+      for (const session of entries.middle) {
+        const row = buildTeamRow(session);
+        if (row) middleRows.push(row);
+      }
     }
     for (const systemNode of entries.right) {
       canvasState.visibleIds.add(systemNode.id);
@@ -2221,6 +2256,13 @@ function renderCanvas() {
       'hidden',
       canvasWorkspaceMode() ? hasManager : index.roots.length > 0
     );
+  }
+  if (canvasWorkspaceMode()) {
+    syncInlineChat();
+    placeInlineChatHost();
+    requestAnimationFrame(placeInlineChatHost);
+  } else {
+    canvasState.inlineHost?.classList.add('hidden');
   }
 }
 
@@ -2804,12 +2846,167 @@ function onCanvasPointerUp() {
 
 /* ------------------------------- 会话与开关 ------------------------------- */
 
+function ensureInlineChatHost() {
+  if (canvasState.inlineHost) return canvasState.inlineHost;
+  const host = el('div', 'canvas-inline-chat hidden');
+  const head = el('header', 'canvas-inline-chat-head');
+  const title = el('div', 'canvas-inline-chat-title', '对话');
+  const close = el('button', 'canvas-inline-chat-close', '×');
+  close.type = 'button';
+  close.setAttribute('aria-label', '关闭对话');
+  close.addEventListener('click', (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    closeInlineChat();
+  });
+  head.append(title, close);
+  const body = el('div', 'canvas-inline-chat-body');
+  const empty = el(
+    'div',
+    'canvas-inline-chat-empty',
+    '选择左侧的角色，对话会显示在这里'
+  );
+  const frame = document.createElement('iframe');
+  frame.className = 'canvas-inline-chat-frame';
+  frame.title = '对话';
+  frame.hidden = true;
+  body.append(empty, frame);
+  host.append(head, body);
+  canvasDom.stage?.append(host);
+  canvasState.inlineHost = host;
+  canvasState.inlineFrame = frame;
+  canvasState.inlineTitle = title;
+  canvasState.inlineEmpty = empty;
+  return host;
+}
+
+function inlineChatUrl(sessionId, compose = false) {
+  const params = new URLSearchParams({
+    chat: '1',
+    sessionId,
+    embed: '1',
+  });
+  if (compose) params.set('compose', '1');
+  return `/?${params.toString()}`;
+}
+
+function showInlineFrame(src, title) {
+  const host = ensureInlineChatHost();
+  host.classList.remove('hidden');
+  host.classList.add('has-chat');
+  canvasState.inlineTitle.textContent = title || '对话';
+  canvasState.inlineFrame.title = title || '对话';
+  if (canvasState.inlineFrame.dataset.src !== src) {
+    canvasState.inlineFrame.dataset.src = src;
+    canvasState.inlineFrame.src = src;
+  }
+  canvasState.inlineFrame.hidden = false;
+  canvasState.inlineEmpty.classList.add('hidden');
+  placeInlineChatHost();
+}
+
+function openInlineChat(sessionId, options = {}) {
+  const id = String(sessionId || '').trim();
+  const session = state.sessions.find((item) => item.id === id);
+  if (!session) return false;
+  canvasState.inlineChatSessionId = id;
+  canvasState.selectedId = id;
+  canvasState.selectedChildId = options.childId || null;
+  canvasState.selectedIds = new Set([id]);
+  canvasApplySelection();
+  showInlineFrame(
+    inlineChatUrl(id, options.compose === true),
+    session.title || '对话'
+  );
+  return true;
+}
+
+function openInlineNode(nodeId) {
+  const id = String(nodeId || '').trim();
+  if (!id) return false;
+  const node = canvasState.systemNodes.find((item) => item.id === id);
+  canvasState.inlineChatSessionId = null;
+  canvasState.selectedIds = new Set();
+  canvasState.selectedId = null;
+  canvasState.selectedChildId = null;
+  canvasApplySelection();
+  showInlineFrame(
+    `/?systemNode=${encodeURIComponent(id)}&embed=1`,
+    node?.title || '面板'
+  );
+  return true;
+}
+
+function closeInlineChat() {
+  canvasState.inlineChatSessionId = null;
+  const host = canvasState.inlineHost;
+  if (!host) return;
+  host.classList.remove('has-chat');
+  host.classList.remove('hidden');
+  if (canvasState.inlineFrame) {
+    canvasState.inlineFrame.hidden = true;
+    canvasState.inlineFrame.removeAttribute('src');
+    canvasState.inlineFrame.dataset.src = '';
+  }
+  canvasState.inlineEmpty?.classList.remove('hidden');
+  if (canvasState.inlineTitle) canvasState.inlineTitle.textContent = '对话';
+  canvasState.selectedIds = new Set();
+  canvasState.selectedId = null;
+  canvasState.selectedChildId = null;
+  canvasApplySelection();
+  placeInlineChatHost();
+}
+
+function syncInlineChat() {
+  if (!canvasState.inlineHost) return;
+  const id = canvasState.inlineChatSessionId;
+  if (!id) return;
+  const session = state.sessions.find(
+    (item) => item.id === id && !item.archivedAt
+  );
+  if (!session) {
+    closeInlineChat();
+    return;
+  }
+  canvasState.inlineTitle.textContent = session.title || '对话';
+}
+
+function placeInlineChatHost() {
+  if (!canvasWorkspaceMode() || !canvasOverlayOpen()) {
+    canvasState.inlineHost?.classList.add('hidden');
+    return;
+  }
+  const host = ensureInlineChatHost();
+  const list = canvasDom.nodes?.querySelector(
+    '.canvas-manager-column[data-column="middle"] .canvas-manager-column-list'
+  );
+  if (!list || !canvasDom.stage) {
+    host.classList.add('hidden');
+    return;
+  }
+  const stageRect = canvasDom.stage.getBoundingClientRect();
+  const rect = list.getBoundingClientRect();
+  if (rect.width < 80 || rect.height < 80) {
+    host.classList.add('hidden');
+    return;
+  }
+  host.style.left = `${Math.round(rect.left - stageRect.left)}px`;
+  host.style.top = `${Math.round(rect.top - stageRect.top)}px`;
+  host.style.width = `${Math.round(rect.width)}px`;
+  host.style.height = `${Math.round(rect.height)}px`;
+  host.classList.remove('hidden');
+}
+
 function openCanvasSession(sessionId) {
   const index = state.sessions.findIndex(
     (session) => session.id === sessionId
   );
   if (index < 0) return;
   const session = state.sessions[index];
+  if (canvasWorkspaceMode()) {
+    openInlineChat(session.id);
+    return;
+  }
   if (api.isElectron && api.openChatWindow) {
     Promise.resolve(api.openChatWindow(session.id)).catch((error) =>
       console.error('open chat window failed', error)
@@ -2896,6 +3093,13 @@ function createCanvasConversationAt(projectId, clientX, clientY) {
     }
   }
   scheduleCanvasSave();
+  if (canvasWorkspaceMode()) {
+    const ready = window.flushChats ? window.flushChats() : Promise.resolve();
+    Promise.resolve(ready)
+      .then(() => openInlineChat(session.id, { compose: true }))
+      .catch((error) => console.error('open new chat failed', error));
+    return;
+  }
   if (api.isElectron && api.openChatWindow) {
     const ready = window.flushChats ? window.flushChats() : Promise.resolve();
     Promise.resolve(ready)
@@ -3429,6 +3633,10 @@ async function loadCanvas() {
 /* --------------------------------- 事件 --------------------------------- */
 
 function bindCanvasEvents() {
+  window.addEventListener('resize', () => {
+    if (canvasWorkspaceMode()) requestAnimationFrame(placeInlineChatHost);
+  });
+
   canvasDom.addWorkspace?.addEventListener('click', () => {
     openProjectDialog('new');
   });
@@ -3531,6 +3739,9 @@ window.canvasTabReleased = canvasTabReleased;
 window.cancelCanvasPage = cancelCanvasPage;
 window.refreshCanvas = refreshCanvas;
 window.reloadCanvas = reloadCanvas;
+window.openInlineChat = openInlineChat;
+window.openInlineNode = openInlineNode;
+window.closeInlineChat = closeInlineChat;
 window.createCanvasManagerNode = createCanvasManagerNode;
 window.openCanvasNodeMenu = openCanvasNodeMenu;
 window.openSystemNodePage = openSystemNodePage;
