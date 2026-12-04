@@ -1,5 +1,5 @@
 :root {
-  --titlebar-height: 34px;
+  --titlebar-height: 44px;
 }
 
 body.web,
@@ -45,7 +45,7 @@ body.window-dragging .app-titlebar {
   min-width: 0;
   flex: 1;
   color: var(--faint);
-  font-size: 10px;
+  font-size: 10.5px;
   font-weight: 700;
   letter-spacing: 0.16em;
   line-height: 1;
@@ -64,8 +64,8 @@ body.window-dragging .app-titlebar {
 .app-titlebar-button {
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 24px;
+  width: 32px;
+  height: 28px;
   padding: 0;
   border: 0;
   border-radius: 6px;
