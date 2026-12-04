@@ -3442,32 +3442,4 @@ api.onSystemNodesChanged?.(() => {
   scheduleSystemNodesRefresh();
 });
 
-api.onSubagentStarted((payload) => {
-  if (!payload?.sessionId) return;
-  const session = state.sessions.find(
-    (item) => item.id === payload.sessionId
-  );
-  if (session && payload.parentSessionId) {
-    session.parentSessionId = payload.parentSessionId;
-  }
-  if (canvasOverlayOpen() && !canvasInteractionActive()) {
-    renderCanvas();
-    scheduleCanvasSave();
-  }
-});
-
-api.onSubagentComplete((payload) => {
-  const session = payload?.sessionId
-    ? state.sessions.find((item) => item.id === payload.sessionId)
-    : null;
-  if (session) {
-    session.archivedAt = payload?.endedAt || Date.now();
-    session.archivedStatus = payload?.status || 'done';
-  }
-  if (canvasOverlayOpen() && !canvasInteractionActive()) {
-    renderCanvas();
-    scheduleCanvasSave();
-  }
-});
-
 

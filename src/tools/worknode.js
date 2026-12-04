@@ -30,7 +30,6 @@ const MANAGER_GROUP_HEIGHT = 420;
 const WORKNODE_GAP_X = 36;
 const WORKNODE_GAP_Y = 34;
 const WORKNODE_COLUMNS = 2;
-const WORKNODE_TOOL_PREFIX = 'worknode_';
 
 function configure(next = {}) {
   providers = { ...providers, ...next };
@@ -109,14 +108,6 @@ function mcpDisabledFor(selected) {
     .filter((id) => !wanted.has(id));
 }
 
-function isManagerAgent(agent) {
-  return (
-    Array.isArray(agent?.tools) &&
-    (agent.tools.includes('worknode_create') ||
-      agent.tools.includes('worknode_close'))
-  );
-}
-
 function resolveAgent(agentId) {
   const id = normalizeId(agentId);
   if (!id) return null;
@@ -127,8 +118,7 @@ function resolveAgent(agentId) {
 function normalizeToolsForAgent(agent, requested) {
   const allNames = toolDefinitions()
     .map((tool) => tool.name)
-    .filter(Boolean)
-    .filter((name) => !name.startsWith(WORKNODE_TOOL_PREFIX));
+    .filter(Boolean);
   const agentAllowed = Array.isArray(agent.tools)
     ? agent.tools.map(String)
     : null;
@@ -314,9 +304,6 @@ async function createManagedWorkNode(manager, options = {}) {
   }
   if (agent.kind !== 'agent' && agent.kind !== 'subagent') {
     throw new Error('work nodes require a worker profile');
-  }
-  if (isManagerAgent(agent)) {
-    throw new Error('manager Agents cannot run as work nodes');
   }
   const engineerIndex = Math.max(0, Number(options.engineerIndex) || 0);
   const isLead = options.engineer === true && engineerIndex === 1;

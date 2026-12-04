@@ -291,10 +291,7 @@ class McpConfigStore {
 }
 
 module.exports = {
-  CONFIG_FILE,
   McpConfigStore,
   normalizeServer,
   parseConfigText,
-  stringMap,
-  uniqueName,
 };

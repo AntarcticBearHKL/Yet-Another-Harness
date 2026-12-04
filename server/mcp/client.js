@@ -503,7 +503,4 @@ class McpClient extends EventEmitter {
 
 module.exports = {
   McpClient,
-  JsonRpcPeer,
-  DEFAULT_PROTOCOL_VERSION,
-  MAX_LOGS,
 };

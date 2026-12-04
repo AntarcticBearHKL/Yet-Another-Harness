@@ -587,10 +587,6 @@ const api = {
   onChatToolResult: (callback) => subscribeEvent('tool.result', callback),
   onToolApproval: (callback) => subscribeEvent('tool.approval', callback),
   onToolQuestion: (callback) => subscribeEvent('tool.question', callback),
-  onSubagentStarted: (callback) =>
-    subscribeEvent('subagent.started', callback),
-  onSubagentComplete: (callback) =>
-    subscribeEvent('subagent.complete', callback),
   onBackgroundComplete: (callback) =>
     subscribeEvent('background.complete', callback),
   onGoalCheck: (callback) => subscribeEvent('goal.check', callback),
@@ -3101,73 +3097,6 @@ async function resumeBackgroundQueue(session) {
   ) {
     processNextQueuedPrompt(session);
   }
-}
-
-function handleSubagentStarted(payload) {
-  if (!payload?.sessionId) return;
-  if (state.sessions.some((session) => session.id === payload.sessionId)) {
-    return;
-  }
-  const parent = state.sessions.find(
-    (session) => session.id === payload.parentSessionId
-  );
-  const session = {
-    id: payload.sessionId,
-    title: payload.title || 'Subagent',
-    system: parent?.system || DEFAULT_SYSTEM_PROMPT,
-    agentsMd: parent?.agentsMd || null,
-    agentId: parent?.agentId || DEFAULT_AGENT_ID,
-    projectId: parent?.projectId || null,
-    frozen: true,
-    subagent: true,
-    parentSessionId: payload.parentSessionId || null,
-    mcpDisabled: parent?.mcpDisabled || [],
-    foldState: null,
-    pendingQueue: [],
-    msgs: [],
-    subagentRunId: payload.runId || null,
-  };
-  const parentIndex = parent ? state.sessions.indexOf(parent) : -1;
-  const insertAt =
-    parentIndex >= 0 ? parentIndex + 1 : state.sessions.length;
-  state.sessions.splice(insertAt, 0, session);
-  if (insertAt <= state.current) state.current += 1;
-  saveChatsSoon();
-  window.refreshCanvas?.();
-}
-
-function handleSubagentComplete(payload) {
-  if (!payload?.sessionId) return;
-  const parent = state.sessions.find(
-    (session) => session.id === payload.parentSessionId
-  );
-  if (!parent || parent.frozen || parent.subagent) return;
-  const item = payload.queueItem;
-  if (!item?.text) return;
-  const queue = Array.isArray(parent.pendingQueue)
-    ? parent.pendingQueue
-    : (parent.pendingQueue = []);
-  if (
-    queue.some(
-      (entry) => entry?.subagentSessionId === payload.sessionId
-    )
-  ) {
-    return;
-  }
-  queue.push({
-    text: item.text,
-    skills: [],
-    agentId: item.agentId || parent.agentId || DEFAULT_AGENT_ID,
-    subagent: true,
-    subagentSessionId: payload.sessionId,
-    note: item.note || payload.title || '',
-  });
-  saveChatsSoon();
-  if (state.composerOpen) renderComposerContext();
-  if (!state.homeWindow && parent === currentSession()) {
-    void resumeBackgroundQueue(parent);
-  }
-  window.refreshCanvas?.();
 }
 
 function buildMcpSummary(session, onClick) {
@@ -10211,8 +10140,6 @@ function bindEvents() {
     enqueueQuestion({ id, questions, mode, timeoutSeconds });
   });
 
-  api.onSubagentStarted((payload) => handleSubagentStarted(payload));
-  api.onSubagentComplete((payload) => handleSubagentComplete(payload));
 
   api.onChatDone(({ requestId, text, usage }) => {
     if (requestId !== state.requestId) {

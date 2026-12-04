@@ -347,10 +347,4 @@ function collectOpenCodeServers() {
 
 module.exports = {
   collectOpenCodeServers,
-  detectWorkspace,
-  extractServerEntries,
-  layeredSources,
-  parseJsonc,
-  stripJsonComments,
-  stripTrailingCommas,
 };

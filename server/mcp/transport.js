@@ -577,10 +577,4 @@ function createTransport(server) {
 
 module.exports = {
   createTransport,
-  StdioTransport,
-  HttpTransport,
-  SseTransport,
-  resolveCommand,
-  spawnCommand,
-  parseSseBlock,
 };

@@ -145,13 +145,7 @@ function formatPromptResult(response) {
 }
 
 module.exports = {
-  MAX_TEXT,
-  truncateText,
-  contentBlockToText,
-  contentBlocksToText,
-  payloadToText,
   formatToolResult,
   formatResourceResult,
   formatPromptResult,
-  promptMessageText,
 };

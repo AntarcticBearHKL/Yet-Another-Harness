@@ -247,7 +247,6 @@
     true
   );
 
-  api.onSubagentComplete(scheduleReload);
   api.onBackgroundComplete(scheduleReload);
   window.addEventListener('focus', scheduleReload);
 
