@@ -35,12 +35,14 @@ function readAgentsMd(directories) {
   return '';
 }
 
-function ensureAgentsMd(session, chats) {
+function ensureAgentsMd(session, projectOrChats) {
   if (!session) return '';
   if (typeof session.agentsMd === 'string') return session.agentsMd;
-  const project = (Array.isArray(chats?.projects) ? chats.projects : []).find(
-    (item) => item.id === session.projectId
-  );
+  const project = Array.isArray(projectOrChats?.directories)
+    ? projectOrChats
+    : (Array.isArray(projectOrChats?.projects) ? projectOrChats.projects : []).find(
+        (item) => item.id === session.projectId
+      );
   const text = readAgentsMd(project?.directories || []);
   store.updateSessionAgentsMd(session.id, text);
   session.agentsMd = text;

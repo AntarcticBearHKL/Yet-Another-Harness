@@ -212,7 +212,7 @@ function placeWorkNode(manager, workNode, { reposition = false } = {}) {
     width: MANAGER_WIDTH,
     height: MANAGER_HEIGHT,
   };
-  const siblings = store.listWorkNodes(manager.id);
+  const siblings = store.listWorkNodesMeta(manager.id);
   const index = Math.max(0, siblings.length - 1);
   const column = index % WORKNODE_COLUMNS;
   const row = Math.floor(index / WORKNODE_COLUMNS);
@@ -453,28 +453,6 @@ function ensureSessionWorktree(manager, session) {
   });
 }
 
-async function worknodeCreate(args = {}, context = null) {
-  const manager = managerFor(context || args.context);
-  if (!manager) return error('only a manager node can create work nodes');
-  try {
-    const created = await createManagedWorkNode(manager, {
-      title: args.title,
-      task: args.task,
-      agentId: args.agentId,
-      tools: args.tools,
-      skills: args.skills,
-      mcp: args.mcp,
-      start: args.start,
-      taskId: args.taskId,
-      reportId: args.reportId,
-    });
-    const { workNode, ...payload } = created;
-    return JSON.stringify(payload, null, 2);
-  } catch (createError) {
-    return error(createError.message);
-  }
-}
-
 function worknodeClose(args = {}, context = null) {
   const manager = managerFor(context || args.context);
   if (!manager) return error('only a manager node can close work nodes');
@@ -534,6 +512,5 @@ module.exports = {
   createGroupEngineer,
   createManagedWorkNode,
   ensureSessionWorktree,
-  worknodeCreate,
   worknodeClose,
 };

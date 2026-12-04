@@ -214,19 +214,9 @@ function errorEvent(error) {
   };
 }
 
-function textParts(content) {
-  if (typeof content === 'string') return content;
-  if (!Array.isArray(content)) return '';
-  return content
-    .filter((part) => part && part.type === 'text')
-    .map((part) => String(part.text || ''))
-    .join('');
-}
-
 module.exports = {
   emptyUsage,
   normalizeUsage,
   createStream,
   errorEvent,
-  textParts,
 };

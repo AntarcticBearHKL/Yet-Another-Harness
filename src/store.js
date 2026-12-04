@@ -917,21 +917,35 @@ function hashSession(session) {
     .digest('hex');
 }
 
+function parseMcpDisabled(raw) {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.map(String).filter(Boolean)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function projectRecordFromRow(row) {
+  let directories = [];
+  try {
+    directories = normalizeDirectories(JSON.parse(row.directories || '[]'));
+  } catch {
+    directories = [];
+  }
+  return { id: row.id, name: row.name, directories };
+}
+
 function readChats(options = {}) {
   const sessionId = String(options.sessionId || '').trim();
   const database = openDb();
   const projectRows = database
     .prepare('SELECT id, name, directories FROM projects ORDER BY sort_order ASC')
     .all();
-  const projects = projectRows.map((row) => {
-    let directories = [];
-    try {
-      directories = normalizeDirectories(JSON.parse(row.directories || '[]'));
-    } catch {
-      directories = [];
-    }
-    return { id: row.id, name: row.name, directories };
-  });
+  const projects = projectRows.map(projectRecordFromRow);
   const projectIds = new Set(projects.map((project) => project.id));
 
   const sessionColumns =
@@ -996,17 +1010,7 @@ function readChats(options = {}) {
 
   const bySession = new Map(
     sessionRows.map((row) => {
-      let mcpDisabled = [];
-      if (row.mcp_disabled) {
-        try {
-          const parsed = JSON.parse(row.mcp_disabled);
-          if (Array.isArray(parsed)) {
-            mcpDisabled = parsed.map(String).filter(Boolean);
-          }
-        } catch {
-          /* ignore malformed mcp_disabled */
-        }
-      }
+      const mcpDisabled = parseMcpDisabled(row.mcp_disabled);
       let foldState = null;
       if (row.fold_state) {
         try {
@@ -1894,17 +1898,6 @@ function archiveSession(sessionId, status = 'closed') {
   return Number(result.changes) > 0 ? getSession(id) : null;
 }
 
-function archiveSubagent(sessionId, status = 'done') {
-  const id = String(sessionId || '');
-  if (!id) return false;
-  const now = Date.now();
-  const result = openDb()
-    .prepare(
-      "UPDATE sessions SET archived_at = COALESCE(archived_at, ?), archived_status = ?, updated_at = ? WHERE id = ? AND subagent = 1"
-    )
-    .run(now, String(status || 'done'), now, id);
-  return Number(result.changes) > 0;
-}
 
 function archiveUnfinishedSubagents() {
   const now = Date.now();
@@ -1920,52 +1913,6 @@ function archiveUnfinishedSubagents() {
     )
     .run(now, now);
   return Number(result.changes) || 0;
-}
-
-function archiveBackgroundJob(sessionId, job) {
-  const id = String(job?.id || '');
-  const owner = String(job?.sessionId || sessionId || '');
-  if (!id || !owner) return null;
-  const now = Date.now();
-  try {
-    openDb()
-      .prepare(
-        `INSERT INTO archive_jobs
-           (id, session_id, note, command, cwd, status, exit_code, started_at, ended_at, output, stderr, truncated, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT(id) DO UPDATE SET
-           session_id = excluded.session_id,
-           note = excluded.note,
-           command = excluded.command,
-           cwd = excluded.cwd,
-           status = excluded.status,
-           exit_code = excluded.exit_code,
-           started_at = excluded.started_at,
-           ended_at = excluded.ended_at,
-           output = excluded.output,
-           stderr = excluded.stderr,
-           truncated = excluded.truncated`
-      )
-      .run(
-        id,
-        owner,
-        String(job?.note || ''),
-        String(job?.command || ''),
-        String(job?.cwd || ''),
-        String(job?.status || 'done'),
-        Number.isInteger(job?.exitCode) ? job.exitCode : null,
-        Number(job?.startedAt) || now,
-        Number(job?.endedAt) || now,
-        String(job?.output || ''),
-        String(job?.stderr || ''),
-        job?.truncated ? 1 : 0,
-        now
-      );
-    return id;
-  } catch (error) {
-    console.error('archive background job failed', error);
-    return null;
-  }
 }
 
 function listArchivedJobs(sessionIds) {
@@ -2295,6 +2242,15 @@ function getSession(sessionId) {
   return chats.sessions[0] || null;
 }
 
+function getProject(projectId) {
+  const id = String(projectId || '').trim();
+  if (!id) return null;
+  const row = openDb()
+    .prepare('SELECT id, name, directories FROM projects WHERE id = ?')
+    .get(id);
+  return row ? projectRecordFromRow(row) : null;
+}
+
 function nextSessionTitle(base) {
   const chats = loadChats();
   let max = 0;
@@ -2362,20 +2318,6 @@ function forkSession(sourceId, options = {}) {
   return getSession(id);
 }
 
-function setSessionFrozen(sessionId, frozen) {
-  openDb()
-    .prepare('UPDATE sessions SET frozen = ?, updated_at = ? WHERE id = ?')
-    .run(frozen ? 1 : 0, Date.now(), sessionId);
-  return Boolean(frozen);
-}
-
-function setCurrentSession(sessionId) {
-  openDb()
-    .prepare('UPDATE app_state SET current_session_id = ? WHERE id = 1')
-    .run(sessionId || null);
-  return sessionId || null;
-}
-
 function updateSessionNode(sessionId, patch = {}) {
   const current = getSession(sessionId);
   if (!current) {
@@ -2428,7 +2370,7 @@ function updateSessionNode(sessionId, patch = {}) {
 }
 
 const SESSION_META_COLUMNS =
-  'id, title, agent_id, project_id, node_role, manager_id, node_config, archived_at';
+  'id, title, agent_id, project_id, node_role, manager_id, node_config, archived_at, mcp_disabled';
 
 function sessionMetaFromRow(row) {
   let nodeConfig = null;
@@ -2458,6 +2400,7 @@ function sessionMetaFromRow(row) {
       row.archived_at === null || row.archived_at === undefined
         ? null
         : Number(row.archived_at),
+    mcpDisabled: parseMcpDisabled(row.mcp_disabled),
     msgs: [],
   };
 }
@@ -2493,25 +2436,6 @@ function listWorkNodesMeta(managerId) {
     )
     .all(id)
     .map(sessionMetaFromRow);
-}
-
-function listWorkNodes(managerId) {
-  const id = String(managerId || '').trim();
-  if (!id) return [];
-  return loadChats().sessions.filter(
-    (session) => session.managerId === id && session.nodeRole !== 'manager'
-  );
-}
-
-function detachWorkNodes(managerId) {
-  const id = String(managerId || '').trim();
-  if (!id) return 0;
-  const result = openDb()
-    .prepare(
-      'UPDATE sessions SET manager_id = NULL, updated_at = ? WHERE manager_id = ?'
-    )
-    .run(Date.now(), id);
-  return Number(result.changes) || 0;
 }
 
 function updateSessionPendingQueue(sessionId, queue) {
@@ -2892,9 +2816,7 @@ module.exports = {
   deleteSession,
   sessionSubtreeIds,
   archiveSession,
-  archiveSubagent,
   archiveUnfinishedSubagents,
-  archiveBackgroundJob,
   listArchivedJobs,
   getArchivedJob,
   deleteSessionsTree,
@@ -2906,16 +2828,13 @@ module.exports = {
   replaceSessionMessages,
   createSession,
   getSession,
+  getProject,
   updateSessionNode,
-  listWorkNodes,
   getSessionMeta,
   listManagerSessions,
   listWorkNodesMeta,
-  detachWorkNodes,
   nextSessionTitle,
   forkSession,
-  setSessionFrozen,
-  setCurrentSession,
   updateSessionPendingQueue,
   updateMessage,
   updateSessionGoal,

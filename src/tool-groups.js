@@ -77,11 +77,6 @@
     ['monitor_start', 'background'],
     ['monitor_stop', 'background'],
     ['monitor_list', 'background'],
-    ['subagent_start', 'subagent'],
-    ['subagent_close', 'subagent'],
-    ['mission_dispatch', 'agile'],
-    ['mission_status', 'agile'],
-    ['mission_report', 'agile'],
     ['design_write', 'agile'],
     ['architecture_write', 'agile'],
     ['backlog_list', 'agile'],
@@ -123,11 +118,6 @@
   ];
   for (const name of GIT_TOOL_NAMES) {
     TOOL_GROUP_BY_NAME.set(name, 'git');
-  }
-
-  const CANVAS_TOOL_NAMES = ['worknode_create', 'worknode_close'];
-  for (const name of CANVAS_TOOL_NAMES) {
-    TOOL_GROUP_BY_NAME.set(name, 'canvas');
   }
 
   function toolGroupFor(fn) {

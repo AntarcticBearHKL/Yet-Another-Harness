@@ -5,7 +5,6 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 const {
   computeLineHash,
-  formatHashLines,
   applyHashlineEdits,
 } = require('./hashline');
 const { guardPath } = require('./guard');

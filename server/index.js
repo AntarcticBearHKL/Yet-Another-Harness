@@ -20,8 +20,7 @@ const llm = require('./llm');
 const usage = require('./usage');
 const { McpManager } = require('./mcp/manager');
 const { createSkillService } = require('./skills');
-const { loadAgents, getAgent, getSubagent } = require('./agents');
-const { createSubagentService } = require('./subagents');
+const { loadAgents, getAgent } = require('./agents');
 const { createSystemNodeService } = require('./system-nodes');
 const { createGitWorktreeService } = require('./git-worktrees');
 const { ensureAgentsMd, readAgentsMd } = require('./context');
@@ -74,9 +73,7 @@ function managerAgileStore(managerId) {
   if (!legacyAgileClaimed) {
     legacyAgileClaimed = true;
     try {
-      const managers = store
-        .loadChats()
-        .sessions.filter((session) => session.nodeRole === 'manager');
+      const managers = store.listManagerSessions();
       if (
         managers.length === 1 &&
         managers[0].id === id &&
@@ -189,12 +186,7 @@ const skillService = createSkillService({
   dataDir: DATA_DIR,
   mcpManager,
 });
-const subagentService = createSubagentService({
-  resolveAgent: (agentId) => getSubagent(agentId),
-  prepareWorktree: gitWorktrees.prepareWorktree,
-  commitWorktree: gitWorktrees.commitWorktree,
-  branchSummary: gitWorktrees.branchSummary,
-});
+
 const systemNodeService = createSystemNodeService({
   store,
   runner,
@@ -218,7 +210,6 @@ runner.setQuestionnaireHandler((input) => systemNodeService.askQuestionnaire(inp
 tools.configure({
   skillService,
   mcpManager,
-  subagentService,
   systemNodeService,
   getAgileStore: (managerId) => resolveAgileStore(managerId),
   mergeTaskBranches: gitWorktrees.mergeBranches,
@@ -435,7 +426,7 @@ async function respondPairing(res) {
 function sessionMcpDisabled(sessionId) {
   const id = String(sessionId || '').trim();
   if (!id) return [];
-  const session = store.getSession(id);
+  const session = store.getSessionMeta(id);
   const disabled = Array.isArray(session?.mcpDisabled)
     ? session.mcpDisabled
     : [];
@@ -447,7 +438,7 @@ function sessionMcpDisabled(sessionId) {
 function sessionAllowedSkills(sessionId) {
   const id = String(sessionId || '').trim();
   if (!id) return null;
-  const session = store.getSession(id);
+  const session = store.getSessionMeta(id);
   if (!Array.isArray(session?.nodeConfig?.skills)) return null;
   return session.nodeConfig.skills.map(String);
 }
@@ -615,8 +606,7 @@ function handleApi(req, res, url) {
 
   if (req.method === 'GET' && pathname === '/api/agents-md') {
     const projectId = String(url.searchParams.get('projectId') || '');
-    const chats = store.loadChats();
-    const project = chats.projects.find((item) => item.id === projectId);
+    const project = store.getProject(projectId);
     sendJson(res, 200, {
       text: readAgentsMd(project?.directories || []),
     });
@@ -625,11 +615,8 @@ function handleApi(req, res, url) {
 
   if (req.method === 'GET' && pathname === '/api/system-info') {
     const sessionId = String(url.searchParams.get('sessionId') || '');
-    const chats = store.loadChats();
-    const session = chats.sessions.find((item) => item.id === sessionId);
-    const project = chats.projects.find(
-      (item) => item.id === session?.projectId
-    );
+    const session = sessionId ? store.getSession(sessionId) : null;
+    const project = store.getProject(session?.projectId);
     const directories = Array.isArray(project?.directories)
       ? project.directories
       : [];

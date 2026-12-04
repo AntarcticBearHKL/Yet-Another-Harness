@@ -278,11 +278,6 @@ function denyRunQuestions(runId) {
   }
 }
 
-function findSession(sessionId) {
-  const chats = store.loadChats();
-  return chats.sessions.find((session) => session.id === sessionId) || null;
-}
-
 function findStep(message, kind, round) {
   let step = message.steps.find(
     (entry) => entry.kind === kind && entry.round === round
@@ -364,7 +359,7 @@ async function evaluateGoal({
   agentSeq,
   signal,
 }) {
-  const session = findSession(sessionId);
+  const session = store.getSession(sessionId);
   const goal = session?.goal;
   if (!goal || goal.status !== 'active') return null;
 
@@ -425,7 +420,7 @@ async function evaluateGoal({
     }
   }
 
-  const latest = findSession(sessionId)?.goal;
+  const latest = store.getSession(sessionId)?.goal;
   if (!latest || latest.id !== goal.id || latest.status !== 'active') {
     return null;
   }
@@ -464,7 +459,7 @@ async function evaluateGoal({
 }
 
 function pauseGoal(sessionId, runId) {
-  const session = findSession(sessionId);
+  const session = store.getSession(sessionId);
   const goal = session?.goal;
   if (!goal || goal.status !== 'active') return;
   const next = {
@@ -478,7 +473,7 @@ function pauseGoal(sessionId, runId) {
 }
 
 function blockGoal(sessionId, runId, reason) {
-  const session = findSession(sessionId);
+  const session = store.getSession(sessionId);
   const goal = session?.goal;
   if (!goal || goal.status !== 'active') return;
   const next = {
@@ -512,7 +507,7 @@ async function compactSession(sessionId, options = {}) {
       code: 'busy',
     });
   }
-  const session = findSession(id);
+  const session = store.getSession(id);
   if (!session) {
     throw Object.assign(new Error('session not found'), { code: 'not_found' });
   }
@@ -606,7 +601,7 @@ function startRun({
     });
   }
 
-  const session = findSession(sessionId);
+  const session = store.getSession(sessionId);
   if (!session) {
     throw Object.assign(new Error('session not found'), { code: 'not_found' });
   }
@@ -676,8 +671,7 @@ function startRun({
       requests: [],
     },
   ];
-  const chats = store.loadChats();
-  const agentsMd = ensureAgentsMd(session, chats);
+  const agentsMd = ensureAgentsMd(session, store.getProject(session.projectId));
   const agentsMdBlock = agentsMd ? `# AGENTS.md\n${agentsMd}` : '';
   const skillBlock = String(skillsText || '').trim();
   const agentPrompt = String(resolvedAgentConfig?.prompt || '').trim();
@@ -995,7 +989,7 @@ function startRun({
       if (
         goalAction?.continue &&
         !state.controller.signal.aborted &&
-        !(findSession(sessionId)?.pendingQueue || []).length
+        !(store.getSession(sessionId)?.pendingQueue || []).length
       ) {
         startGoalContinuation(
           sessionId,

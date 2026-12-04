@@ -245,32 +245,6 @@ body:has(#agile:not(.hidden)) #confirm-overlay {
   font-variant-numeric: tabular-nums;
 }
 
-.agile-column-count.at {
-  color: var(--accent-deep);
-}
-
-.agile-column-count.over {
-  color: #b04a3c;
-}
-
-.agile-column-add {
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  flex: none;
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  background: transparent;
-  color: var(--faint);
-  font-size: 14px;
-}
-
-.agile-column-add:hover {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
 .agile-tasks {
   display: flex;
   flex-direction: column;

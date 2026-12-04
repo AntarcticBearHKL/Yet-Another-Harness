@@ -117,13 +117,6 @@ function formatHashLine(lineNumber, content) {
   return `${lineNumber}#${computeLineHash(lineNumber, content)}|${content}`;
 }
 
-function formatHashLines(content) {
-  if (!content) return '';
-  return String(content)
-    .split('\n')
-    .map((line, index) => formatHashLine(index + 1, line))
-    .join('\n');
-}
 
 function normalizeLineRef(ref) {
   const original = String(ref ?? '').trim();
@@ -238,6 +231,6 @@ function applyHashlineEdits(content, edits) {
 }
 
 module.exports = {
-  formatHashLines,
+  computeLineHash,
   applyHashlineEdits,
 };

@@ -211,39 +211,6 @@ const TOOL_I18N = {
   monitor_start: t('启动后台服务', '在项目后台启动持续运行的服务并返回 ID；必须填写备注。'),
   monitor_stop: t('停止后台服务', '按 ID 停止项目后台服务。'),
   monitor_list: t('后台服务列表', '列出当前项目的后台服务。'),
-  subagent_start: t('启动 Subagent', '在独立只读会话中启动 Subagent 并立即返回；Subagent 可选择角色配置并使用对应工具完整运行。', {
-    prompt: '任务提示词',
-    name: 'Subagent 会话名称',
-    fork: '把当前对话 fork 给 Subagent',
-    agent: 'Subagent 配置 ID 或名称（信息收集、程序员、测试员、文档写作、代码审查、Build）',
-    note: '结果显示的简短备注',
-  }),
-  subagent_close: t('关闭 Subagent', '停止正在运行的 Subagent 并关闭其会话。', {
-    sessionId: 'Subagent 会话 ID',
-  }),
-  worknode_create: t('创建对话', '在当前管理 node 下创建一个画布对话，按工作类型选择 Agent（通用、信息收集、程序员、测试员、文档写作、代码审查），并可收窄工具、技能或 MCP。'),
-  worknode_close: t('关闭对话', '关闭一个画布对话：停止运行、归档会话并从画布移除。'),
-  mission_dispatch: t('下达任务', '把任务直接写入 Agile：创建或复用迭代，写入带角色、依赖和验收标准的 Backlog 任务，并确保调度器和 Report Hub 系统 node。'),
-  mission_status: t('任务状态', '查看 mission 的各列任务数、任务角色与依赖、Report Hub 状态和调度器最近步骤。', {
-    boardId: 'mission / 迭代 ID（省略时查看全部）',
-  }),
-  mission_report: t('读取报告', '读取 mission 的 Report Hub：状态、计数、步骤日志和完整 Markdown 报告。', {
-    boardId: 'mission / 迭代 ID（省略时读取最新报告）',
-  }),
-  worknode_result: t('提交任务结果', '提交 work node 的结构化结果；Report Hub 用它更新 Agile 任务并生成报告。', {
-    taskId: 'Agile 任务 ID（默认当前任务）',
-    status: '结果状态：done、failed 或 blocked',
-    summary: '完成内容摘要',
-    how: '如何完成任务的步骤',
-    files: '新增或修改的文件',
-    commands: '执行过的命令',
-    tests: '测试及结果',
-    artifacts: '截图、报告或链接等产物',
-    branches: 'Subagent 使用的 Git 分支',
-    blockers: '仍然存在的阻塞',
-    followUps: '建议的后续工作',
-    durationMs: '耗时（毫秒）',
-  }),
 
   design_write: t('写入需求清单', '产品经理专用，也是唯一的派发入口：把用户要做的所有工作整合成完整的需求清单，写入「需求清单」列；调度器会在架构师空闲时交给架构师补充技术方案并拆成 Backlog。先用 question 向用户把需求确认、挖掘清楚。', {
     iterationId: '迭代 ID（省略时使用或创建当前迭代）',
@@ -335,41 +302,6 @@ const TOOL_I18N = {
     technicalDetails: '给工程师看的技术细节',
   }),
 
-  agile_list_boards: t('敏捷迭代列表', '列出所有迭代及任务数和日期。'),
-  agile_get_board: t('获取敏捷迭代', '获取迭代的列、任务和设置。'),
-  agile_create_board: t('创建敏捷迭代', '在唯一的主线中创建下一个空白迭代，自动编号。'),
-  agile_delete_board: t('删除敏捷迭代', '删除迭代及其任务。'),
-  agile_list_tasks: t('敏捷任务列表', '列出迭代中的任务，可按列、搜索、领取人、待消化备注或就绪状态过滤。', {
-    column: '列 ID 或名称：backlog、progress、blocked、testing、verified、merged',
-  }),
-  agile_get_task: t('获取敏捷任务', '获取任务描述、备注、领取状态、阻塞原因和列历史。'),
-  agile_create_task: t('创建敏捷任务', '在 Backlog 中创建任务；备注只能由人添加。'),
-  agile_create_tasks: t('批量创建敏捷任务', '一次创建多个 Backlog 任务。'),
-  agile_update_task: t('更新敏捷任务', '修改标题、描述、负责人、角色、验收标准、依赖或阻塞原因；不能修改备注。'),
-  agile_move_task: t('移动敏捷任务', '把任务移动到固定列之一；有未消化备注时不能进入进行中。', {
-    column: '目标列：backlog、progress、blocked、testing、verified、merged',
-  }),
-  agile_move_tasks: t('批量移动敏捷任务', '把多个任务移动到同一列，逐项检查备注和领取状态。', {
-    column: '目标列：backlog、progress、blocked、testing、verified、merged',
-  }),
-  agile_delete_task: t('删除敏捷任务', '删除任务；已完成任务不能删除。'),
-  agile_set_blocked_reason: t('设置阻塞原因', '记录任务阻塞原因，传空字符串可清除。'),
-  agile_claim_task: t('领取敏捷任务', '为 Agent 领取任务；有未消化备注或其他有效领取时会拒绝。'),
-  agile_release_task: t('释放敏捷任务', '释放已领取的任务。'),
-  agile_heartbeat_task: t('任务心跳', '保持已领取的进行中任务有效，不改变内容。'),
-  agile_claim_next: t('领取下一个任务', '领取下一个就绪的 Backlog 任务。'),
-  agile_digest_notes: t('消化任务备注', '把人的备注折叠进描述并标记为已消化；这是清除待消化状态的唯一方式。'),
-  agile_undigest_notes: t('取消消化备注', '移除消化标记并重新设为待消化。'),
-  agile_list_columns: t('敏捷列列表', '列出固定列及其顺序。'),
-  agile_get_board_snapshot: t('敏捷看板快照', '获取完整看板快照：迭代、列、任务、设置和序列号。'),
-  agile_list_events: t('敏捷事件列表', '按时间从旧到新列出最近的敏捷事件（审计记录）。'),
-  agile_wait_for_event: t('等待敏捷事件', '等待指定序列号之后的下一个敏捷事件，最多 30 秒。'),
-  agile_list_roadmap: t('敏捷路线图', '列出分组和迭代的日期、目标及未完成任务数。'),
-  agile_list_skills: t('敏捷技能列表', '列出敏捷协作技能和使用指南。'),
-  agile_get_skill: t('获取敏捷技能', '按 ID 或名称获取敏捷技能。'),
-  agile_create_skill: t('创建敏捷技能', '创建敏捷协作技能。'),
-  agile_update_skill: t('更新敏捷技能', '更新敏捷协作技能。'),
-  agile_delete_skill: t('删除敏捷技能', '删除敏捷协作技能。'),
 };
 
 const PARAM_I18N = {

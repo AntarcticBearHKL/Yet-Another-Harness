@@ -9,47 +9,6 @@ function configure(next = {}) {
   providers = { ...providers, ...next };
 }
 
-async function subagentStartTool(args = {}, context = null) {
-  const service = providers.subagentService;
-  if (!service) return 'tool error: subagent service is not configured';
-  const prompt = String(args.prompt || '').trim();
-  if (!prompt) return 'tool error: subagent_start requires "prompt"';
-  try {
-    const result = await service.start({
-      parentSessionId: context?.sessionId,
-      prompt,
-      name: args.name || args.description || '',
-      fork: args.fork === true,
-      agentId: args.agent || args.subagent_type || '',
-      note: args.note || '',
-    });
-    return [
-      `Started Subagent ${result.title}`,
-      `session: ${result.sessionId}`,
-      `run: ${result.runId}`,
-      'It runs in a read-only conversation. When it finishes, its result will be queued as a follow-up prompt in this conversation.',
-      'Use subagent_close to stop and close it.',
-    ].join('\n');
-  } catch (error) {
-    return `tool error: subagent_start failed: ${error.message}`;
-  }
-}
-
-function subagentCloseTool(args = {}) {
-  const service = providers.subagentService;
-  if (!service) return 'tool error: subagent service is not configured';
-  const sessionId = String(args.sessionId || args.id || '').trim();
-  if (!sessionId) return 'tool error: subagent_close requires "sessionId"';
-  try {
-    const result = service.close(sessionId);
-    return result.stopped
-      ? `Closed Subagent ${sessionId}.`
-      : `Closed Subagent ${sessionId}; it was not running.`;
-  } catch (error) {
-    return `tool error: subagent_close failed: ${error.message}`;
-  }
-}
-
 function normalizeQuestions(args) {
   const raw = Array.isArray(args?.questions) ? args.questions : [];
   const questions = [];
@@ -165,9 +124,6 @@ async function questionTool(args, context = null) {
 }
 
 module.exports = {
-  configure,
-  subagentStartTool,
-  subagentCloseTool,
   questionTool,
   normalizeQuestions,
   QUESTIONNAIRE_PAUSE,

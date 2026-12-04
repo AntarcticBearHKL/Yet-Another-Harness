@@ -3361,7 +3361,6 @@ window.reloadCanvas = reloadCanvas;
 window.openInlineChat = openInlineChat;
 window.openInlineNode = openInlineNode;
 window.openInlineAgile = openInlineAgile;
-window.closeInlineChat = closeInlineChat;
 window.createCanvasManagerNode = createCanvasManagerNode;
 window.openCanvasNodeMenu = openCanvasNodeMenu;
 window.openSystemNodePage = openSystemNodePage;

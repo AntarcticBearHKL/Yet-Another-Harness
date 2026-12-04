@@ -121,27 +121,6 @@ async function readSse(response, onEvent, { signal } = {}) {
   }
 }
 
-async function readNdjson(response, onEvent) {
-  if (!response.body) throw new Error('provider response has no body');
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = '';
-  for (;;) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    let newline = buffer.indexOf('\n');
-    while (newline >= 0) {
-      const line = buffer.slice(0, newline).trim();
-      buffer = buffer.slice(newline + 1);
-      if (line) await onEvent({ event: '', data: line });
-      newline = buffer.indexOf('\n');
-    }
-  }
-  buffer += decoder.decode();
-  if (buffer.trim()) await onEvent({ event: '', data: buffer.trim() });
-}
-
 function jsonData(parsed) {
   if (!parsed?.data) return null;
   const value = String(parsed.data).trim();
@@ -153,19 +132,10 @@ function jsonData(parsed) {
   }
 }
 
-function bearerHeaders(apiKey, extra = {}) {
-  return {
-    ...(apiKey ? { authorization: `Bearer ${apiKey}` } : {}),
-    ...extra,
-  };
-}
-
 module.exports = {
   postJson,
   getJson,
   readSse,
-  readNdjson,
   jsonData,
   parseSseBlock,
-  bearerHeaders,
 };

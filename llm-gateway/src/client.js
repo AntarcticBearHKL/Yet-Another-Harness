@@ -69,11 +69,6 @@ async function streamYahChat({
   return doneEvent;
 }
 
-async function chatYah(options = {}) {
-  return streamYahChat(options);
-}
-
 module.exports = {
   streamYahChat,
-  chatYah,
 };

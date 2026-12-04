@@ -134,15 +134,6 @@ function estimateMessagesTokens(messages) {
   return total;
 }
 
-function estimateBodyTokens(body) {
-  if (!body || typeof body !== 'object') return 0;
-  let total = estimateMessagesTokens(body.messages);
-  if (Array.isArray(body.tools)) {
-    total += estimateTextTokens(JSON.stringify(body.tools));
-  }
-  return total;
-}
-
 function contextWindow() {
   const value = Number(process.env.YAH_CONTEXT_WINDOW);
   return Number.isFinite(value) && value > 0 ? Math.floor(value) : DEFAULT_CONTEXT_WINDOW;
@@ -189,13 +180,6 @@ function messageToText(message) {
   }
   if (message.role === 'system') return '';
   return contentToText(message.content);
-}
-
-function flattenMessages(messages) {
-  return (Array.isArray(messages) ? messages : [])
-    .map(messageToText)
-    .filter(Boolean)
-    .join('\n\n');
 }
 
 function splitForCompaction(messages, keep = KEEP_TOKENS) {
@@ -294,13 +278,11 @@ module.exports = {
   buildSummaryPrompt,
   estimateTextTokens,
   estimateMessagesTokens,
-  estimateBodyTokens,
   contentToText,
   contentTokens,
   contextWindow,
   compactionCeiling,
   messageToText,
-  flattenMessages,
   splitForCompaction,
   hasSummaryHeadings,
   normalizeCompaction,

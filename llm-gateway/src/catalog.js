@@ -234,10 +234,6 @@ function listProviders() {
   });
 }
 
-function getProvider(id) {
-  return PROVIDER_BY_ID.get(String(id || '').trim()) || null;
-}
-
 module.exports = {
   catalogSource: catalogData.source,
   generatedAt: catalogData.generatedAt,
@@ -248,6 +244,5 @@ module.exports = {
   providerApiKey,
   resolveProtocol,
   listProviders,
-  getProvider,
   expandTemplate,
 };

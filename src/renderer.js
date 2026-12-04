@@ -8942,9 +8942,7 @@ function bindEvents() {
     document.body.classList.remove('canvas-space');
   });
   window.canvasSpaceHeld = () => canvasSpaceHeld;
-  window.openSessionWindow = openSessionWindow;
   window.openManagerComposer = openManagerComposer;
-  window.closeManagerComposer = closeManagerComposer;
   window.refreshChats = refreshChats;
   window.flushChats = saveChatsNow;
 
