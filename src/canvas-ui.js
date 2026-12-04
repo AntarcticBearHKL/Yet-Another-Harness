@@ -1713,7 +1713,7 @@ function managerGroupColumns(manager, team, systemNodes) {
     .sort(byOrder);
   if (canvasWorkspaceMode()) {
     return {
-      left: [manager, ...teamSorted, ...leftSystemNodes],
+      left: [...leftSystemNodes, manager, ...teamSorted],
       middle: [],
       right: rightSystemNodes,
     };
