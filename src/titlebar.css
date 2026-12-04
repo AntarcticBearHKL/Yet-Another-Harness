@@ -12,6 +12,15 @@ body.embed-chat .app-titlebar {
   display: none !important;
 }
 
+body.embed-chat.chat-window,
+body.embed-chat.chat-window #app {
+  background: transparent !important;
+}
+
+body.embed-chat.chat-window .edge-blur {
+  display: none !important;
+}
+
 .app-titlebar {
   position: relative;
   z-index: 110;
