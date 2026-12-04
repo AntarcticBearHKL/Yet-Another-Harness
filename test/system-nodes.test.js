@@ -26,6 +26,56 @@ test('report markdown omits the blocked summary line', () => {
   assert.match(markdown, /## 1\. Blocked task/);
 });
 
+test('startup closes tool approvals whose runs are gone', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yah-stale-approvals-'));
+  store.init({
+    getPath(name) {
+      return name === 'userData' ? dir : path.dirname(dir);
+    },
+  });
+  store.saveStructure({
+    projects: [{ id: 'p1', name: 'Project', directories: [dir] }],
+    sessions: [
+      {
+        id: 'm1',
+        title: '产品经理',
+        system: 'sys',
+        agentId: 'manager',
+        projectId: 'p1',
+        nodeRole: 'manager',
+        nodeConfig: { kind: 'manager' },
+        msgs: [],
+      },
+    ],
+    current: 0,
+    seq: 1,
+  });
+  store.createSystemNode({
+    id: 'sys-stale',
+    managerId: 'm1',
+    type: 'approval',
+    status: 'pending',
+    title: '审批 · read',
+    payload: { approvalId: 'approval-gone' },
+  });
+  store.createSystemNode({
+    id: 'sys-blocked',
+    managerId: 'm1',
+    type: 'approval',
+    status: 'pending',
+    title: '审批 · read',
+    payload: { approvalId: 'block-kept', blockedTask: true },
+  });
+  const service = createSystemNodeService({
+    store,
+    runner: { isApprovalPending: () => false },
+  });
+  assert.equal(service.closeStaleApprovals(), 1);
+  assert.equal(store.getSystemNode('sys-stale').status, 'closed');
+  assert.equal(store.getSystemNode('sys-blocked').status, 'pending');
+  service.stop();
+});
+
 test('manager publishes parallel backlog and workers block, resume and finish', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yah-system-nodes-'));
   store.init({

@@ -2755,9 +2755,31 @@ function createSystemNodeService({
     }
   }
 
+  function closeStaleApprovals() {
+    if (typeof runner?.isApprovalPending !== 'function') return 0;
+    let closed = 0;
+    for (const node of store.listSystemNodes()) {
+      if (node.type !== 'approval' || node.status !== 'pending') continue;
+      if (node.payload?.blockedTask === true) continue;
+      const approvalId = String(node.payload?.approvalId || '').trim();
+      if (approvalId && runner.isApprovalPending(approvalId)) continue;
+      updateNode(node.id, {
+        status: 'closed',
+        payload: {
+          ...(node.payload || {}),
+          decision: 'run ended before approval',
+          closedAt: Date.now(),
+        },
+      });
+      closed += 1;
+    }
+    return closed;
+  }
+
   function start() {
     if (started) return;
     started = true;
+    closeStaleApprovals();
     timer = setInterval(() => void tick(), 1500);
     timer.unref?.();
     void tick();
@@ -2981,6 +3003,7 @@ function createSystemNodeService({
     watchWorkNode,
     unwatchWorkNode,
     action,
+    closeStaleApprovals,
     tick,
     start,
     stop,
