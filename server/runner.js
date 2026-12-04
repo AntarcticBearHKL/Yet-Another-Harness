@@ -750,9 +750,7 @@ function startRun({
     .filter(Boolean)
     .join('\n\n');
 
-  const project = chats.projects.find(
-    (item) => item.id === session.projectId
-  );
+  const project = store.getProject(session.projectId);
   const projectDirs = Array.isArray(project?.directories)
     ? project.directories
     : [];
