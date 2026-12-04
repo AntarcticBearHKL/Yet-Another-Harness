@@ -75,11 +75,15 @@ const canvasState = {
   runsDirty: false,
   pendingWorknodes: false,
   pendingReload: false,
+  displaySignature: '',
+  systemNodesTimer: null,
+  worknodesTimer: null,
   saveInFlight: false,
   saveTimer: null,
   pageTimer: null,
   zoomTimer: null,
   request: 0,
+  reloadRequest: 0,
   suppressClick: false,
 };
 
@@ -3287,20 +3291,67 @@ function refreshCanvas() {
   scheduleCanvasRunsPoll();
 }
 
+function canvasSystemNodeDisplayKey(node) {
+  const payload = node?.payload || {};
+  const jobs = Array.isArray(payload.jobs)
+    ? payload.jobs
+        .map((job) => `${job.id}:${job.running ? 1 : 0}:${job.status || ''}`)
+        .join(',')
+    : '';
+  return [
+    node?.id,
+    node?.type,
+    node?.status,
+    node?.title,
+    payload.boardLabel || '',
+    payload.counts ? JSON.stringify(payload.counts) : '',
+    payload.running ?? '',
+    jobs,
+    payload.reportState || '',
+    payload.humanReport ? 'report' : '',
+    Array.isArray(payload.questions) ? payload.questions.length : 0,
+    Array.isArray(payload.answers) ? payload.answers.length : 0,
+  ].join('|');
+}
+
+function canvasDisplaySignature(systemNodes, nodes) {
+  const nodeSignature = Object.keys(nodes || {})
+    .sort()
+    .map((id) => {
+      const node = nodes[id] || {};
+      return `${id}:${node.x || 0},${node.y || 0},${node.width || 0},${
+        node.height || 0
+      }`;
+    })
+    .join('|');
+  const systemSignature = (systemNodes || [])
+    .map(canvasSystemNodeDisplayKey)
+    .join('|');
+  return `${nodeSignature}#${systemSignature}`;
+}
+
 async function reloadCanvas() {
   if (!canvasOverlayOpen()) return;
+  const request = ++canvasState.reloadRequest;
   try {
     const data = await requestJson('/api/canvas');
+    if (request !== canvasState.reloadRequest) return;
     clearTimeout(canvasState.saveTimer);
     canvasState.saveTimer = null;
-    canvasState.view = canvasNormalizeView(data?.view);
-    canvasState.nodes =
-      data?.nodes && typeof data.nodes === 'object' ? data.nodes : {};
-    canvasState.frames = [];
-    canvasState.systemNodes = Array.isArray(data?.systemNodes)
+    const systemNodes = Array.isArray(data?.systemNodes)
       ? data.systemNodes
       : [];
+    const nodes =
+      data?.nodes && typeof data.nodes === 'object' ? data.nodes : {};
+    const signature = canvasDisplaySignature(systemNodes, nodes);
+    const changed = signature !== canvasState.displaySignature;
+    canvasState.view = canvasNormalizeView(data?.view);
+    canvasState.nodes = nodes;
+    canvasState.frames = [];
+    canvasState.systemNodes = systemNodes;
     canvasState.loaded = true;
+    canvasState.displaySignature = signature;
+    if (!changed) return;
     renderCanvas();
     clearTimeout(canvasState.saveTimer);
     canvasState.saveTimer = null;
@@ -3515,6 +3566,36 @@ async function flushCanvasDeferredUpdates() {
   }
 }
 
+function scheduleSystemNodesRefresh() {
+  if (canvasState.systemNodesTimer) return;
+  canvasState.systemNodesTimer = setTimeout(() => {
+    canvasState.systemNodesTimer = null;
+    if (state.systemNodeWindow) {
+      const page = document.querySelector(
+        '.system-node-page.orchestrator-log-page'
+      );
+      if (page?.dataset.nodeId) {
+        void refreshOrchestratorLogPage(page.dataset.nodeId);
+      }
+      return;
+    }
+    if (!canvasOverlayOpen()) return;
+    if (canvasInteractionActive()) {
+      canvasState.pendingReload = true;
+      return;
+    }
+    void reloadCanvas();
+  }, 250);
+}
+
+function scheduleWorknodesSync() {
+  if (canvasState.worknodesTimer) return;
+  canvasState.worknodesTimer = setTimeout(() => {
+    canvasState.worknodesTimer = null;
+    void syncWorknodes();
+  }, 250);
+}
+
 async function syncWorknodes() {
   if (!canvasOverlayOpen()) return;
   if (canvasInteractionActive()) {
@@ -3523,29 +3604,16 @@ async function syncWorknodes() {
   }
   canvasState.pendingWorknodes = false;
   await window.refreshChats?.();
+  canvasState.displaySignature = '';
   await window.reloadCanvas?.();
 }
 
 api.onWorknodesChanged?.(() => {
-  void syncWorknodes();
+  scheduleWorknodesSync();
 });
 
 api.onSystemNodesChanged?.(() => {
-  if (state.systemNodeWindow) {
-    const page = document.querySelector(
-      '.system-node-page.orchestrator-log-page'
-    );
-    if (page?.dataset.nodeId) {
-      void refreshOrchestratorLogPage(page.dataset.nodeId);
-    }
-    return;
-  }
-  if (!canvasOverlayOpen()) return;
-  if (canvasInteractionActive()) {
-    canvasState.pendingReload = true;
-    return;
-  }
-  void reloadCanvas();
+  scheduleSystemNodesRefresh();
 });
 
 api.onSubagentStarted((payload) => {
