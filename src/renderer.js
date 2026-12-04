@@ -139,6 +139,8 @@ const state = {
   sessions: [],
   projects: [],
   chatsLoaded: false,
+  chatsFullyLoaded: true,
+  focusedSessionId: null,
   current: 0,
   seq: 1,
   settings: {
@@ -479,7 +481,12 @@ const api = {
   loadLlmConfig: () => requestJson('/api/llm-config'),
   saveLlmConfig: (config) =>
     requestJson('/api/llm-config', { method: 'PUT', body: config }),
-  loadChats: () => requestJson('/api/chats'),
+  loadChats: (options = {}) => {
+    const focus = String(options?.focus || '').trim();
+    return requestJson(
+      focus ? `/api/chats?focus=${encodeURIComponent(focus)}` : '/api/chats'
+    );
+  },
   loadSession: (sessionId) =>
     requestJson(`/api/sessions/${encodeURIComponent(sessionId)}`),
   forkSession: (sessionId, options = {}) =>
@@ -5065,6 +5072,16 @@ function commitSwitcherSelection() {
 
 function selectSession(index) {
   if (index < 0 || index >= state.sessions.length) return;
+  const target = state.sessions[index];
+  if (
+    state.chatWindow &&
+    !state.chatsFullyLoaded &&
+    target &&
+    target.id !== state.focusedSessionId
+  ) {
+    void refreshChats(target.id);
+    return;
+  }
   if (state.homeWindow && api.isElectron && api.openChatWindow) {
     closeSwitcher();
     openSessionWindow(state.sessions[index].id);
@@ -7692,6 +7709,8 @@ async function refreshChats(preferredSessionId = null) {
     state.sessions = chats.sessions || [];
     state.seq = chats.seq;
     state.chatsLoaded = true;
+    state.chatsFullyLoaded = true;
+    state.focusedSessionId = null;
     const index = currentId
       ? state.sessions.findIndex((session) => session.id === currentId)
       : -1;
@@ -11541,11 +11560,17 @@ async function boot() {
   const panelKind = String(params.get('panel') || '').trim();
   const archiveSessionId = String(params.get('archive') || '').trim();
   const systemNodeId = String(params.get('systemNode') || '').trim();
+  const chatSessionId =
+    params.get('chat') === '1'
+      ? String(params.get('sessionId') || '').trim()
+      : '';
   const standalone = Boolean(systemNodeId);
   try {
     const [settings, chats] = await Promise.all([
       api.loadSettings(),
-      standalone ? Promise.resolve(null) : api.loadChats(),
+      standalone
+        ? Promise.resolve(null)
+        : api.loadChats(chatSessionId ? { focus: chatSessionId } : {}),
     ]);
     state.settings = settings;
     if (chats) {
@@ -11554,6 +11579,8 @@ async function boot() {
       state.current = chats.current;
       state.seq = chats.seq;
       state.chatsLoaded = true;
+      state.chatsFullyLoaded = chats.focusApplied !== true;
+      state.focusedSessionId = chats.focusApplied ? chatSessionId : null;
     }
   } catch (error) {
     console.error('load failed', error);
@@ -11588,9 +11615,8 @@ async function boot() {
   } else if (params.get('chat') === '1') {
     state.chatWindow = true;
     document.body.classList.add('chat-window');
-    const sessionId = params.get('sessionId') || '';
     const index = state.sessions.findIndex(
-      (session) => session.id === sessionId
+      (session) => session.id === chatSessionId
     );
     if (index >= 0) state.current = index;
     setupChatWindow();

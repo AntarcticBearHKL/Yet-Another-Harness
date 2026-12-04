@@ -600,7 +600,17 @@ function handleApi(req, res, url) {
       ensureAgentsMd(session, chats);
     }
     enrichWorkSessionTasks(chats);
-    sendJson(res, 200, chats);
+    const focusId = String(url.searchParams.get('focus') || '').trim();
+    const focusApplied =
+      Boolean(focusId) &&
+      chats.sessions.some((session) => session.id === focusId);
+    if (focusApplied) {
+      for (const session of chats.sessions) {
+        if (session.id === focusId) continue;
+        session.msgs = [];
+      }
+    }
+    sendJson(res, 200, { ...chats, focusApplied });
     return true;
   }
 
