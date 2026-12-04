@@ -697,6 +697,10 @@ function buildCanvasChild(child, root) {
       canvasState.suppressClick = false;
       return;
     }
+    if (canvasWorkspaceMode()) {
+      openCanvasSession(child.id);
+      return;
+    }
     if (event.shiftKey) {
       canvasToggleGroupSelection(root.id);
       return;
