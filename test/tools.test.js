@@ -259,6 +259,25 @@ test('double-encoded tool arguments are unwrapped', async () => {
   const tripleOut = await tools.execute('shell', triple);
   assert.match(tripleOut, /yah-triple/);
 
+  const quoted = JSON.stringify(
+    JSON.stringify({ command: 'echo yah-quoted' })
+  );
+  const trailing = JSON.stringify({ arguments: `${quoted}}` });
+  assert.deepEqual(tools._test.parseToolArguments(trailing).value, {
+    command: 'echo yah-quoted',
+  });
+  const trailingOut = await tools.execute('shell', trailing);
+  assert.match(trailingOut, /yah-quoted/);
+
+  const badEscape = JSON.stringify({
+    arguments: '{"command":"echo C:\\.txt"}',
+  });
+  assert.deepEqual(tools._test.parseToolArguments(badEscape).value, {
+    command: 'echo C:\\.txt',
+  });
+  const badEscapeOut = await tools.execute('shell', badEscape);
+  assert.match(badEscapeOut, /C:\\\.txt/);
+
   const broken = tools._test.parseToolArguments(
     JSON.stringify({ arguments: 'not-json' })
   );
@@ -269,6 +288,10 @@ test('double-encoded tool arguments are unwrapped', async () => {
       JSON.stringify({ arguments: JSON.stringify({ command: 'echo yah' }) })
     ),
     '{"command":"echo yah"}'
+  );
+  assert.equal(
+    tools.normalizeArguments(trailing),
+    '{"command":"echo yah-quoted"}'
   );
 });
 

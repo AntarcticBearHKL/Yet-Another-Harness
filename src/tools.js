@@ -46,17 +46,129 @@ function definitions(options = {}) {
   });
 }
 
+function decodeJsonStringLiteral(text) {
+  const body = text.slice(1, -1);
+  let out = '';
+  for (let index = 0; index < body.length; index += 1) {
+    const char = body[index];
+    if (char !== '\\') {
+      out += char;
+      continue;
+    }
+    const next = body[index + 1];
+    if (next === undefined) {
+      out += '\\';
+      break;
+    }
+    if (next === '"' || next === '\\' || next === '/') {
+      out += next;
+      index += 1;
+      continue;
+    }
+    if (next === 'b') {
+      out += '\b';
+      index += 1;
+      continue;
+    }
+    if (next === 'f') {
+      out += '\f';
+      index += 1;
+      continue;
+    }
+    if (next === 'n') {
+      out += '\n';
+      index += 1;
+      continue;
+    }
+    if (next === 'r') {
+      out += '\r';
+      index += 1;
+      continue;
+    }
+    if (next === 't') {
+      out += '\t';
+      index += 1;
+      continue;
+    }
+    if (next === 'u') {
+      const hex = body.slice(index + 2, index + 6);
+      if (/^[0-9a-f]{4}$/i.test(hex)) {
+        out += String.fromCharCode(parseInt(hex, 16));
+        index += 5;
+        continue;
+      }
+    }
+    out += next;
+    index += 1;
+  }
+  return out;
+}
+
+function repairJsonEscapes(text) {
+  let out = '';
+  for (let index = 0; index < text.length; index += 1) {
+    const char = text[index];
+    if (char !== '\\') {
+      out += char;
+      continue;
+    }
+    const next = text[index + 1];
+    if (next === undefined) {
+      out += '\\\\';
+      continue;
+    }
+    if ('"\\/bfnrt'.includes(next)) {
+      out += char + next;
+      index += 1;
+      continue;
+    }
+    if (next === 'u' && /^[0-9a-f]{4}$/i.test(text.slice(index + 2, index + 6))) {
+      out += text.slice(index, index + 6);
+      index += 5;
+      continue;
+    }
+    out += '\\\\' + next;
+    index += 1;
+  }
+  return out;
+}
+
+function parseNestedToolString(text) {
+  const trimmed = String(text || '').trim();
+  if (!trimmed) return null;
+  const attempts = [trimmed];
+  try {
+    return { value: JSON.parse(trimmed) };
+  } catch (error) {
+    const position = Number(
+      /at position (\d+)/.exec(String(error?.message || ''))?.[1]
+    );
+    if (position > 0 && position < trimmed.length) {
+      attempts.push(trimmed.slice(0, position));
+    }
+  }
+  const repaired = repairJsonEscapes(trimmed);
+  if (repaired !== trimmed) attempts.push(repaired);
+  if (trimmed.startsWith('"') && trimmed.endsWith('"')) {
+    attempts.push(decodeJsonStringLiteral(trimmed));
+  }
+  for (const attempt of attempts.slice(1)) {
+    try {
+      return { value: JSON.parse(attempt) };
+    } catch {
+      /* try the next tolerant form */
+    }
+  }
+  return null;
+}
+
 function unwrapToolArguments(value) {
   let current = value;
-  for (let depth = 0; depth < 8; depth += 1) {
+  for (let depth = 0; depth < 16; depth += 1) {
     if (typeof current === 'string') {
-      const trimmed = current.trim();
-      if (!trimmed) break;
-      try {
-        current = JSON.parse(trimmed);
-      } catch {
-        break;
-      }
+      const parsed = parseNestedToolString(current);
+      if (!parsed) break;
+      current = parsed.value;
       continue;
     }
     if (
