@@ -1347,8 +1347,13 @@ function createSystemNodeService({
     if (directId) {
       try {
         const direct = agile.getTask(directId);
+        const finished =
+          direct?.kind === 'design'
+            ? direct.designState === 'done' || direct.designState === 'blocked'
+            : direct?.column === 'merged';
         if (
           direct &&
+          !finished &&
           (direct.workNodeId === session.id || direct.testNodeId === session.id)
         ) {
           return direct;
@@ -1366,7 +1371,10 @@ function createSystemNodeService({
             (item.workNodeId === session.id &&
               (item.column === 'progress' ||
                 item.column === 'blocked' ||
-                (item.kind === 'design' && item.column === 'design'))) ||
+                (item.kind === 'design' &&
+                  item.column === 'design' &&
+                  item.designState !== 'done' &&
+                  item.designState !== 'blocked'))) ||
             (item.testNodeId === session.id &&
               (item.column === 'finished' || item.column === 'blocked'))
         );
@@ -1600,6 +1608,7 @@ function createSystemNodeService({
         ? workerAgentForRole('tester')
         : workerAgentForRole(task.role);
     if (isDesign) {
+      rememberWorkTask(worker, task);
       // Start the resumed run first; the orchestrator must not dispatch a
       // second design run in the window before the run is registered.
     } else if (isTester) {

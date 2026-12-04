@@ -384,6 +384,81 @@ test('requirements flow from the product manager to the architect, grill questio
     );
     assert.equal(readOnlyMerged.ok, true);
     assert.equal(agile.getTask(readOnly.id).column, 'merged');
+
+    const secondDesign = agile.createTask({
+      boardId: written.iterationId,
+      column: 'design',
+      kind: 'design',
+      title: 'Second requirement',
+      description: 'A second requirement list',
+      acceptance: 'Second requirement is decomposed',
+    });
+    agile.updateTask(secondDesign.id, {
+      designState: 'working',
+      workNodeId: 'e-1',
+      assignee: 'e-1',
+      actor: { type: 'agent', id: 'e-1' },
+    });
+    const leadSession = store.getSession('e-1');
+    store.updateSessionNode('e-1', {
+      nodeConfig: {
+        ...leadSession.nodeConfig,
+        task: 'Login requirements',
+        taskId: designId,
+      },
+    });
+
+    const secondArchitecture = JSON.parse(
+      tasks.architectureWrite(
+        { summary: 'Second architecture' },
+        { sessionId: 'e-1' }
+      )
+    );
+    assert.equal(secondArchitecture.ok, true);
+    assert.equal(secondArchitecture.designId, secondDesign.id);
+    assert.match(
+      agile.getTask(secondDesign.id).description,
+      /Second architecture/
+    );
+
+    const secondBacklog = JSON.parse(
+      await tasks.backlogAdd(
+        {
+          tasks: [
+            {
+              title: 'Second task',
+              description: 'Do the second thing',
+              role: 'programmer',
+              acceptance: 'Second thing works',
+              testPlan: 'Run the second check',
+            },
+          ],
+        },
+        { sessionId: 'e-1' }
+      )
+    );
+    assert.equal(secondBacklog.ok, true);
+    assert.equal(secondBacklog.designId, secondDesign.id);
+    assert.equal(secondBacklog.tasks[0].designId, secondDesign.id);
+
+    const secondBlock = JSON.parse(
+      tasks.taskBlock(
+        {
+          kind: 'question',
+          reason: 'Need a decision for the second requirement',
+          questions: [
+            {
+              question: 'Which option?',
+              header: 'Choice',
+              options: [{ label: 'A' }],
+            },
+          ],
+        },
+        { sessionId: 'e-1' }
+      )
+    );
+    assert.equal(secondBlock.ok, true);
+    assert.equal(agile.getTask(secondDesign.id).designState, 'blocked');
   } finally {
     service.stop();
     store.close();

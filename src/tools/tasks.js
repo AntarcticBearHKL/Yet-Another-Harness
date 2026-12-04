@@ -62,6 +62,49 @@ function agileFor(manager) {
   return providers.getAgileStore(manager.id);
 }
 
+function activeDesignFor(lead, agile, requestedId = '') {
+  const candidates = [text(requestedId), text(lead?.nodeConfig?.taskId)].filter(
+    Boolean
+  );
+  for (const designId of candidates) {
+    try {
+      const task = agile.getTask(designId);
+      if (
+        task?.kind === 'design' &&
+        task.designState !== 'done' &&
+        task.designState !== 'blocked' &&
+        (!task.workNodeId || task.workNodeId === lead.id)
+      ) {
+        return task;
+      }
+    } catch {
+      /* try the next candidate */
+    }
+  }
+  try {
+    const iterations = agile.listRoadmap().iterations || [];
+    for (const iteration of iterations) {
+      const tasks = agile.snapshot(iteration.id).tasks || [];
+      const active = tasks
+        .filter(
+          (task) =>
+            task.kind === 'design' &&
+            task.column === 'design' &&
+            task.designState !== 'done' &&
+            task.designState !== 'blocked' &&
+            task.workNodeId === lead.id
+        )
+        .sort(
+          (left, right) => (right.createdAt || 0) - (left.createdAt || 0)
+        )[0];
+      if (active) return active;
+    }
+  } catch {
+    /* no active design */
+  }
+  return null;
+}
+
 function normalizeTasks(raw) {
   if (!Array.isArray(raw)) return [];
   return raw
@@ -345,17 +388,9 @@ function architectureWrite(args = {}, context = null) {
   } catch (architectureError) {
     return error(architectureError.message);
   }
-  const designId =
-    text(args.designId) || text(lead?.nodeConfig?.taskId);
-  if (!designId) return error('architecture_write requires a design task');
-  let design;
-  try {
-    design = agile.getTask(designId);
-  } catch {
-    return error('design task not found');
-  }
-  if (design.kind !== 'design') {
-    return error('architecture_write requires a design task');
+  const design = activeDesignFor(lead, agile, args.designId);
+  if (!design) {
+    return error('architecture_write requires an active design task');
   }
   const body = architectureMarkdown(args);
   if (!body) return error('architecture_write requires a summary');
@@ -489,16 +524,7 @@ async function backlogAdd(args = {}, context = null) {
   } catch (addError) {
     return error(addError.message);
   }
-  const designId = text(args.designId) || text(lead?.nodeConfig?.taskId);
-  let design = null;
-  if (designId) {
-    try {
-      design = agile.getTask(designId);
-      if (design.kind !== 'design') design = null;
-    } catch {
-      design = null;
-    }
-  }
+  const design = activeDesignFor(lead, agile, args.designId);
   let iterationId = text(
     args.iterationId || args.boardId || design?.boardId
   );

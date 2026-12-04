@@ -46,14 +46,56 @@ function definitions(options = {}) {
   });
 }
 
-async function execute(name, args, context = null) {
+function unwrapToolArguments(value) {
+  let current = value;
+  for (let depth = 0; depth < 5; depth += 1) {
+    if (
+      !current ||
+      typeof current !== 'object' ||
+      Array.isArray(current)
+    ) {
+      break;
+    }
+    const keys = Object.keys(current);
+    if (keys.length !== 1) break;
+    const key = keys[0];
+    if (key !== 'arguments' && key !== 'args' && key !== 'input') break;
+    const nested = current[key];
+    if (typeof nested === 'string') {
+      try {
+        current = JSON.parse(nested);
+      } catch {
+        break;
+      }
+      continue;
+    }
+    if (nested && typeof nested === 'object' && !Array.isArray(nested)) {
+      current = nested;
+      continue;
+    }
+    break;
+  }
+  return current;
+}
+
+function parseToolArguments(raw) {
   let value;
   try {
-    value = JSON.parse(args || '{}');
+    value = JSON.parse(raw || '{}');
   } catch (error) {
-    return `tool error: invalid JSON arguments: ${error.message}`;
+    return { error: `invalid JSON arguments: ${error.message}` };
   }
-  if (!value || typeof value !== 'object') value = {};
+  value = unwrapToolArguments(value);
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    value = {};
+  }
+  return { value };
+}
+
+async function execute(name, args, context = null) {
+  const parsed = parseToolArguments(args);
+  if (parsed.error) return `tool error: ${parsed.error}`;
+  const value = parsed.value;
 
   try {
     if (name === 'web_search' || name === 'websearch') {
@@ -139,7 +181,7 @@ async function execute(name, args, context = null) {
 function statusLabel(name, args) {
   let value = {};
   try {
-    value = JSON.parse(args || '{}');
+    value = unwrapToolArguments(JSON.parse(args || '{}'));
   } catch {
     /* ignore */
   }
@@ -446,5 +488,7 @@ module.exports = {
     decodeDdgUrl,
     cleanHtml,
     truncate,
+    parseToolArguments,
+    unwrapToolArguments,
   },
 };

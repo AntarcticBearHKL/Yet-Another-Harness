@@ -227,6 +227,28 @@ test('interactive_bash is merged into shell', async () => {
   assert.match(out, /yah-alias/);
 });
 
+test('double-encoded tool arguments are unwrapped', async () => {
+  const raw = JSON.stringify({
+    arguments: JSON.stringify({ command: 'echo yah-nested' }),
+  });
+  assert.deepEqual(tools._test.parseToolArguments(raw).value, {
+    command: 'echo yah-nested',
+  });
+  const out = await tools.execute('shell', raw);
+  assert.match(out, /yah-nested/);
+
+  const deep = JSON.stringify({
+    arguments: JSON.stringify({
+      arguments: JSON.stringify({ command: 'echo yah-deep' }),
+    }),
+  });
+  assert.deepEqual(tools._test.parseToolArguments(deep).value, {
+    command: 'echo yah-deep',
+  });
+  const deepOut = await tools.execute('shell', deep);
+  assert.match(deepOut, /yah-deep/);
+});
+
 test('status label is short and readable', () => {
   assert.equal(
     tools.statusLabel('web_search', '{"query":"rust slint"}'),
