@@ -11630,7 +11630,7 @@ async function boot() {
   if (!state.archiveWindow) connectBackgroundEvents();
   applySettings();
   void loadLlmConfig();
-  await loadAgents();
+  if (!systemNodeId) await loadAgents();
   if (systemNodeId) {
     state.systemNodeWindow = true;
     document.body.classList.add('system-node-window');
