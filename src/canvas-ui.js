@@ -3334,7 +3334,7 @@ async function reloadCanvas() {
   if (!canvasOverlayOpen()) return;
   const request = ++canvasState.reloadRequest;
   try {
-    const data = await requestJson('/api/canvas');
+    const data = await requestJson('/api/canvas?summary=1');
     if (request !== canvasState.reloadRequest) return;
     clearTimeout(canvasState.saveTimer);
     canvasState.saveTimer = null;
@@ -3396,7 +3396,7 @@ async function loadCanvas() {
   canvasState.loading = true;
   let data = null;
   try {
-    data = await requestJson('/api/canvas');
+    data = await requestJson('/api/canvas?summary=1');
   } catch (error) {
     console.error('load canvas failed', error);
   }

@@ -1258,9 +1258,25 @@ function handleApi(req, res, url) {
   }
 
   if (req.method === 'GET' && pathname === '/api/canvas') {
+    const summary = url.searchParams.get('summary') === '1';
+    let systemNodes = systemNodeService.list();
+    if (summary) {
+      systemNodes = systemNodes.map((node) => {
+        const payload = node.payload || {};
+        return {
+          ...node,
+          payload: {
+            ...payload,
+            steps: [],
+            humanReport: undefined,
+            reportMarkdown: undefined,
+          },
+        };
+      });
+    }
     sendJson(res, 200, {
       ...canvasStore.state(),
-      systemNodes: systemNodeService.list(),
+      systemNodes,
     });
     return true;
   }

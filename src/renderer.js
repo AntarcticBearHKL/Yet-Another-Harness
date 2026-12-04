@@ -138,6 +138,7 @@ const dom = {
 const state = {
   sessions: [],
   projects: [],
+  chatsLoaded: false,
   current: 0,
   seq: 1,
   settings: {
@@ -953,6 +954,7 @@ function structurePayload() {
 function saveChatsNow() {
   clearTimeout(state.saveTimer);
   state.saveTimer = null;
+  if (!state.chatsLoaded) return Promise.resolve();
   return api
     .saveChats(structurePayload())
     .catch((error) => console.error('save chats failed', error));
@@ -7689,6 +7691,7 @@ async function refreshChats(preferredSessionId = null) {
     state.projects = chats.projects || [];
     state.sessions = chats.sessions || [];
     state.seq = chats.seq;
+    state.chatsLoaded = true;
     const index = currentId
       ? state.sessions.findIndex((session) => session.id === currentId)
       : -1;
@@ -11522,26 +11525,36 @@ function bindEvents() {
   window.addEventListener('beforeunload', () => {
     clearTimeout(state.saveTimer);
     clearTimeout(state.settingsTimer);
-    try {
-      api.saveChatsSync(structurePayload());
-    } catch (error) {
-      console.error('save chats on close failed', error);
+    if (state.chatsLoaded) {
+      try {
+        api.saveChatsSync(structurePayload());
+      } catch (error) {
+        console.error('save chats on close failed', error);
+      }
     }
     api.saveSettings(settingsPayload());
   });
 }
 
 async function boot() {
+  const params = new URLSearchParams(location.search);
+  const panelKind = String(params.get('panel') || '').trim();
+  const archiveSessionId = String(params.get('archive') || '').trim();
+  const systemNodeId = String(params.get('systemNode') || '').trim();
+  const standalone = Boolean(systemNodeId);
   try {
     const [settings, chats] = await Promise.all([
       api.loadSettings(),
-      api.loadChats(),
+      standalone ? Promise.resolve(null) : api.loadChats(),
     ]);
     state.settings = settings;
-    state.projects = chats.projects || [];
-    state.sessions = chats.sessions;
-    state.current = chats.current;
-    state.seq = chats.seq;
+    if (chats) {
+      state.projects = chats.projects || [];
+      state.sessions = chats.sessions || [];
+      state.current = chats.current;
+      state.seq = chats.seq;
+      state.chatsLoaded = true;
+    }
   } catch (error) {
     console.error('load failed', error);
     state.projects = [];
@@ -11558,10 +11571,6 @@ async function boot() {
     if (!session.agentId) session.agentId = DEFAULT_AGENT_ID;
   });
   ensureProjects();
-  const params = new URLSearchParams(location.search);
-  const panelKind = String(params.get('panel') || '').trim();
-  const archiveSessionId = String(params.get('archive') || '').trim();
-  const systemNodeId = String(params.get('systemNode') || '').trim();
   if (archiveSessionId) {
     state.archiveWindow = true;
     document.body.classList.add('archive-window');
