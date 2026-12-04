@@ -524,9 +524,12 @@ function openAgile(managerId) {
 
 function closeAgile() {
   if (!agileDom.overlay) return;
-  if (document.body.classList.contains('agile-window') && window.yah?.close) {
-    window.yah.close();
-    return;
+  if (document.body.classList.contains('agile-window')) {
+    if (new URLSearchParams(location.search).get('embed') === '1') return;
+    if (window.yah?.close) {
+      window.yah.close();
+      return;
+    }
   }
   closeAgileTask();
   agileState.open = false;

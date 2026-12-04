@@ -1,6 +1,9 @@
 'use strict';
 
-const api = window.yah;
+const embedded =
+  new URLSearchParams(location.search).get('embed') === '1';
+const api = embedded ? null : window.yah;
+if (embedded) document.body.classList.add('embed-chat');
 
 function el(tag, className, text) {
   const node = document.createElement(tag);

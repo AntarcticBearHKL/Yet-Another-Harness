@@ -26,7 +26,7 @@ const CANVAS_MANAGER_COLUMN_GAP = 32;
 const CANVAS_MANAGER_COLUMNS = 3;
 const CANVAS_MANAGER_COLUMN_LABELS = {
   left: '团队',
-  middle: '对话',
+  middle: '面板',
   right: '交互',
 };
 const CANVAS_GROUP_DRAG_GAP = 16;
@@ -746,6 +746,10 @@ function canvasManagerTeam(manager, sessions = state.sessions) {
 function openManagerAgile(managerId) {
   const id = String(managerId || '').trim();
   if (!id) return;
+  if (canvasWorkspaceMode()) {
+    openInlineAgile(id);
+    return;
+  }
   const embedded = new URLSearchParams(location.search).get('embed') === '1';
   if (!embedded && window.yah?.openAgileWindow) {
     void window.yah.openAgileWindow(id);
@@ -2941,6 +2945,21 @@ function openInlineNode(nodeId) {
   return true;
 }
 
+function openInlineAgile(managerId) {
+  const id = String(managerId || '').trim();
+  if (!id) return false;
+  canvasState.inlineChatSessionId = null;
+  canvasState.selectedIds = new Set();
+  canvasState.selectedId = null;
+  canvasState.selectedChildId = null;
+  canvasApplySelection();
+  showInlineFrame(
+    `/agile.html?managerId=${encodeURIComponent(id)}&embed=1`,
+    'Agile'
+  );
+  return true;
+}
+
 function closeInlineChat() {
   canvasState.inlineChatSessionId = null;
   const host = canvasState.inlineHost;
@@ -3745,6 +3764,7 @@ window.refreshCanvas = refreshCanvas;
 window.reloadCanvas = reloadCanvas;
 window.openInlineChat = openInlineChat;
 window.openInlineNode = openInlineNode;
+window.openInlineAgile = openInlineAgile;
 window.closeInlineChat = closeInlineChat;
 window.createCanvasManagerNode = createCanvasManagerNode;
 window.openCanvasNodeMenu = openCanvasNodeMenu;
