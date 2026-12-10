@@ -234,6 +234,11 @@ body.panel-window #canvas {
   display: none !important;
 }
 
+body.panel-window .catalog-close,
+body.panel-window .mcp-close {
+  display: none !important;
+}
+
 /* ---------------------------------------------------------------- controls */
 .pill {
   display: inline-flex;

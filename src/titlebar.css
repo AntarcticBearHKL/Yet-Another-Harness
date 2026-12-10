@@ -45,20 +45,6 @@ body.window-dragging .app-titlebar {
   cursor: grabbing;
 }
 
-.app-titlebar-title {
-  overflow: hidden;
-  flex: none;
-  min-width: 0;
-  color: var(--faint);
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.16em;
-  line-height: 1;
-  text-overflow: ellipsis;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-
 .app-menubar {
   display: flex;
   align-items: center;
@@ -100,6 +86,7 @@ body.workspace-sidebar-collapsed [data-menubar='sidebar'] {
   display: flex;
   align-items: center;
   gap: 2px;
+  margin-left: auto;
   flex: none;
 }
 
