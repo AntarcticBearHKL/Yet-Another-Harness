@@ -158,6 +158,7 @@ const state = {
   chatWindow: false,
   homeWindow: false,
   panelWindow: false,
+  panelKind: null,
   archiveWindow: false,
   chatCompact: false,
   chatTurnIndex: -1,
@@ -7359,6 +7360,13 @@ function openSettings() {
 function closeSettings() {
   dom.settingsOverlay.classList.add('hidden');
   saveSettingsNow();
+  if (
+    state.panelWindow &&
+    state.panelKind === 'settings' &&
+    api.isElectron
+  ) {
+    api.close();
+  }
 }
 
 /* ---------------------------------------------------------------- window drag */
@@ -7473,6 +7481,7 @@ function openConfigPage(kind) {
     return;
   }
   if (key === 'mcp') window.openMcp?.();
+  else if (key === 'settings') openSettings();
   else openCatalog(key);
 }
 
@@ -7512,7 +7521,7 @@ const ACTION_MENU_ITEMS = [
   {
     label: '设置',
     icon: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
-    action: () => openSettings(),
+    action: () => openConfigPage('settings'),
   },
 ];
 
@@ -9517,7 +9526,7 @@ function bindEvents() {
         openConfigPage('mcp');
         break;
       case 'settings':
-        openSettings();
+        openConfigPage('settings');
         break;
     }
   });
@@ -10363,12 +10372,14 @@ async function boot() {
     document.title = 'YAH - Archived';
   } else if (panelKind) {
     state.panelWindow = true;
+    state.panelKind = panelKind;
     document.body.classList.add('panel-window');
     const panelLabels = {
       agents: 'Agent',
       tools: 'tool',
       skills: 'Skill',
       mcp: 'MCP',
+      settings: 'Settings',
     };
     document.title = `YAH - ${panelLabels[panelKind] || 'Config'}`;
   } else if (params.get('chat') === '1') {
@@ -10402,10 +10413,16 @@ async function boot() {
     return;
   }
   if (state.panelWindow) {
-    setTimeout(() => {
-      if (panelKind === 'mcp') window.openMcp?.();
+    const openPanel = () => {
+      if (panelKind === 'mcp') {
+        if (typeof window.openMcp === 'function') window.openMcp();
+        else setTimeout(openPanel, 50);
+        return;
+      }
+      if (panelKind === 'settings') openSettings();
       else openCatalog(panelKind);
-    }, 0);
+    };
+    setTimeout(openPanel, 0);
     return;
   }
   renderAll();

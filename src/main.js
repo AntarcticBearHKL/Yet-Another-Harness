@@ -444,6 +444,7 @@ const CONFIG_WINDOW_KINDS = {
   tools: 'tool',
   skills: 'Skill',
   mcp: 'MCP',
+  settings: 'Settings',
 };
 
 function openConfigWindow(kind) {
