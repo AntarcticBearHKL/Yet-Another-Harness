@@ -4,7 +4,7 @@
   align-items: stretch;
   padding: 0;
   background: linear-gradient(135deg, #fdfaf5, #f7f1e8);
-  border-radius: 18px;
+  border-radius: 12px;
   overflow: hidden;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
@@ -2341,51 +2341,6 @@ body.workspace-home .workspace-main {
   border-right: 0;
 }
 
-.workspace-sidebar-head,
-.workspace-main-head {
-  display: flex;
-  align-items: center;
-  flex: 0 0 auto;
-  gap: 10px;
-  min-height: 54px;
-  padding: 0 14px;
-  border-bottom: 1px solid var(--line);
-}
-
-.workspace-sidebar-head {
-  justify-content: space-between;
-  padding-left: 18px;
-}
-
-.workspace-sidebar-title {
-  color: var(--faint);
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-}
-
-.workspace-sidebar-action {
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  padding: 0;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: transparent;
-  color: var(--dim);
-  font: inherit;
-  font-size: 16px;
-  line-height: 1;
-  cursor: pointer;
-}
-
-.workspace-sidebar-action:hover {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
 .workspace-sidebar-list {
   flex: 1;
   min-height: 0;
@@ -2438,49 +2393,19 @@ body.workspace-home .workspace-main {
   font-size: 10px;
 }
 
-.workspace-main-titles {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  min-width: 0;
-}
-
-.workspace-main-kicker {
-  flex: none;
+.workspace-add-row {
+  justify-content: center;
   color: var(--faint);
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
 }
 
-.workspace-main-title {
-  overflow: hidden;
-  min-width: 0;
-  color: var(--text);
-  font-size: 13px;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.workspace-main-back {
-  flex: none;
-  margin-left: auto;
-  min-height: 26px;
-  padding: 0 10px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: transparent;
-  color: var(--dim);
-  font: inherit;
-  font-size: 11px;
-  cursor: pointer;
-}
-
-.workspace-main-back:hover {
-  border-color: var(--accent);
+.workspace-add-row:hover {
   color: var(--accent);
+}
+
+.workspace-add-glyph {
+  font-size: 18px;
+  font-weight: 400;
+  line-height: 1;
 }
 
 .workspace-main-list {
@@ -2643,7 +2568,7 @@ body.workspace-home .canvas-manager-column-list {
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
-  padding: 0 10px 18px;
+  padding: 8px 10px 18px;
 }
 
 body.workspace-home .canvas-manager-column-list > * {

@@ -2335,28 +2335,6 @@ function workspaceSidebar(manager, projectId, projects, team) {
   const column = el('aside', 'canvas-manager-column workspace-sidebar');
   column.dataset.column = 'left';
   const level = canvasState.workspaceLevel;
-  const head = el('div', 'workspace-sidebar-head');
-  head.append(
-    el('span', 'workspace-sidebar-title', level === 2 ? '团队' : '项目')
-  );
-  const action = el(
-    'button',
-    'workspace-sidebar-action',
-    level === 2 ? '‹' : '+'
-  );
-  action.type = 'button';
-  action.title = level === 2 ? '返回工作台' : '新建项目';
-  action.setAttribute(
-    'aria-label',
-    level === 2 ? '返回工作台' : '新建项目'
-  );
-  action.addEventListener('click', () => {
-    if (level === 2) workspaceReturnHome();
-    else window.openManagerComposer?.(null, { new: true });
-  });
-  head.append(action);
-  column.append(head);
-
   const list = el(
     'div',
     'canvas-manager-column-list workspace-sidebar-list'
@@ -2413,6 +2391,15 @@ function workspaceSidebar(manager, projectId, projects, team) {
       );
       list.append(row);
     }
+    const addRow = el('button', 'workspace-row workspace-add-row');
+    addRow.type = 'button';
+    addRow.title = '新建项目';
+    addRow.setAttribute('aria-label', '新建项目');
+    addRow.append(el('span', 'workspace-add-glyph', '+'));
+    addRow.addEventListener('click', () =>
+      window.openManagerComposer?.(null, { new: true })
+    );
+    list.append(addRow);
   }
   column.append(list);
   return column;
@@ -2425,31 +2412,6 @@ function workspaceMain(manager, project, team, systemNodes) {
   const activeTeam = team.find(
     (session) => session.id === canvasState.inlineChatSessionId
   );
-  const head = el('div', 'workspace-main-head');
-  const titles = el('div', 'workspace-main-titles');
-  titles.append(
-    el(
-      'span',
-      'workspace-main-kicker',
-      level === 2 ? '团队内部' : '工作台'
-    )
-  );
-  titles.append(
-    el(
-      'span',
-      'workspace-main-title',
-      level === 2
-        ? workspaceTeamTitle(activeTeam) || '团队内部'
-        : project?.name || manager.title || '工作台'
-    )
-  );
-  head.append(titles);
-  const back = el('button', 'workspace-main-back', '工作台');
-  back.type = 'button';
-  back.addEventListener('click', () => workspaceReturnHome());
-  head.append(back);
-  column.append(head);
-
   const list = el(
     'div',
     'canvas-manager-column-list workspace-main-list'
@@ -2470,18 +2432,6 @@ function workspaceMain(manager, project, team, systemNodes) {
 function workspaceEmptyMain(project) {
   const column = el('section', 'canvas-manager-column workspace-main');
   column.dataset.column = 'middle';
-  const head = el('div', 'workspace-main-head');
-  const titles = el('div', 'workspace-main-titles');
-  titles.append(el('span', 'workspace-main-kicker', '工作台'));
-  titles.append(
-    el(
-      'span',
-      'workspace-main-title',
-      project?.name || '未选择项目'
-    )
-  );
-  head.append(titles);
-  column.append(head);
   const list = el(
     'div',
     'canvas-manager-column-list workspace-main-list'
@@ -3243,10 +3193,6 @@ function openInlineChat(sessionId, options = {}) {
   canvasState.selectedIds = new Set([id]);
   canvasApplySelection();
   showInlineFrame(inlineChatUrl(id, options.compose === true));
-  if (canvasWorkspaceMode() && canvasState.workspaceLevel === 2) {
-    const title = canvasDom.nodes?.querySelector('.workspace-main-title');
-    if (title) title.textContent = workspaceTeamTitle(session);
-  }
   return true;
 }
 

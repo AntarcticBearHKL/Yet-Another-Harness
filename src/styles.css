@@ -47,7 +47,7 @@
     "Segoe UI", system-ui, -apple-system, sans-serif;
 
   /* unified surfaces and spacing */
-  --radius-panel: 18px;
+  --radius-panel: 12px;
   --radius-menu: 14px;
   --radius-card: 12px;
   --radius-control: 9px;
@@ -147,7 +147,7 @@ button {
   height: 100%;
   overflow: hidden;
   border: 0;
-  border-radius: 18px;
+  border-radius: 12px;
   background: var(--solid);
 }
 
@@ -158,7 +158,7 @@ body:not(.web) #app {
   height: auto;
   box-sizing: border-box;
   border: 1px solid rgba(74, 54, 40, 0.16);
-  border-radius: 18px;
+  border-radius: 12px;
   box-shadow:
     var(--window-shadow),
     inset 0 0 0 1px rgba(255, 255, 255, 0.28);
@@ -190,7 +190,7 @@ body.maximized #app {
 #catalog,
 .overlay,
 .web-content {
-  border-radius: 18px;
+  border-radius: 12px;
   overflow: hidden;
 }
 
