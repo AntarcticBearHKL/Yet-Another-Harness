@@ -11,7 +11,7 @@ YAH 是 `D:\Dev\Harness\yah` 里的 Electron 聊天 harness，保留原来 minih
 - 禁用 Chromium 默认的中键拖拽/自动滚动，中键不会进入滚动模式
 - 窗口最小化 / 最大化 / 关闭按钮位于标题栏右侧；面板和弹窗不单独提供窗口按钮
 - 普通对话窗口没有聊天顶栏和底部输入框：会话内容占满整个窗口高度；按 Space 打开居中的输入框。项目工作台例外：项目经理对话下方固定一个底部输入框
-- 主窗口改为两级工作台：第一级左侧是项目列表，主工作台顶部是紧凑的「调度器 / 后台 / Agile / 团队内部」按钮，下面是占满剩余区域的项目经理对话，底部固定项目经理输入框；「交互」作为输入框上方的第一个页面入口，打开后显示批准、报告和询问。点击「团队内部」进入第二级，左侧显示架构师和工程师，主工作台显示所选成员的对话。左侧栏可以收起，不再有右侧栏
+- 主窗口改为两级工作台：第一级左侧是项目列表，主工作台顶部是紧凑的「调度器 / 后台 / 工单 / 团队内部」按钮，下面是占满剩余区域的项目经理对话，底部固定项目经理输入框；「交互」作为输入框上方的第一个页面入口，打开后显示批准、报告和询问。点击「团队内部」进入第二级，左侧显示架构师和工程师，主工作台显示所选成员的对话。左侧栏可以收起，不再有右侧栏
 - Space 输入框：透明毛玻璃高斯模糊遮罩；输入框为空时再按 Space 关闭；点击输入框外关闭，按住拖动则优先拖动窗口；Enter 发送，Shift+Enter 换行，Esc 关闭；关闭时保留草稿，新对话会清空
 - 工作区左侧栏可收起；收起后主工作台占满宽度，通过标题栏「侧栏」恢复
 - 工作台左侧栏和主工作区共用同一套暖色背景与细分隔线；项目列表和团队列表都是单行条目，选中项有淡强调色背景和左侧竖条
@@ -52,9 +52,9 @@ YAH 是 `D:\Dev\Harness\yah` 里的 Electron 聊天 harness，保留原来 minih
 - 每个对话顶部、第一条消息之前把 `MCP`、`SYSTEM PROMPT`、`SYSTEMINFO`、`SAFETY PROMPT`、`AGENTS.MD` 五个 block 按此顺序放在同一个上下文组里，组后与实际消息留出间隔；上下文组上方不再有单独的 `项目经理` / `WORK NODE` 角色 block，所有对话都只显示这一个可展开的 `CONTEXT 5` 组。`SYSTEM PROMPT`、`SAFETY PROMPT`、`AGENTS.MD` 默认折叠，`SYSTEMINFO` 默认展开；点击标题即可折叠 / 展开，使用和对话「过程」组一致的圆点、hover 暖色底和高度过渡；折叠时只保留标题行，不显示内容，也没有右侧箭头，折叠状态随会话保存。`SYSTEM PROMPT` 显示当前会话所选 Agent 的提示词，没有时回退到会话 system prompt。`SYSTEMINFO` 打开对话时自动调用 `systeminfo` 工具并把返回的纯文本注入 block，显示日期、时间、近似地理位置、操作系统、shell、项目工作目录（含只允许读写工作目录内文件、越界需要手动批准的警告）和系统语言，结果按会话和项目目录缓存。`SAFETY PROMPT` 读取会话的 `safetyPrompt`，目前为空。`AGENTS.md` / `agent.md` 在对话开始时从项目目录读取一次并随会话保存，之后文件变化不影响当前对话；内容会以 `# AGENTS.md` 注入 system prompt。任何内容块为空时只在标题行右侧显示 `EMPTY`，没有正文，也不能展开或折叠；AGENTS.md 为空时同样不会写进上下文
 - 右键在任何窗口和弹窗里都不会关闭内容，也不会弹出系统菜单；关闭统一使用 Esc、对应的关闭按钮或窗口右上角按钮
 - 改名弹窗的输入框和项目名称输入框使用同一套透明毛玻璃：半透明暖白底 + 10px backdrop blur，面板本身继续使用统一的 glass panel
-- `question` 是系统工具：模型可以在执行中暂停并向你提问，一次最多 5 个问题，可分多轮；聊天底部会上滑一块磨砂提问面板，每个选项都能单选 / 多选，也可以自己输入答案；关闭面板等于取消这次提问。项目经理调用 `question` 时不再占用聊天底部的面板：问卷会进入工作区的「交互」列，本轮立即结束；用户填写后调度器把回答交还项目经理并启动下一轮。交互列问卷一次只显示一题，用「上一题 / 下一题」切换；有选项的题最后一项固定是「自己输入」。问卷页不显示标题、状态、执行步骤和关闭按钮；在聊天底部时按 Esc 关闭，独立窗口使用右上角按钮关闭
+- `question` 是系统工具：模型可以在执行中暂停并向你提问，一次最多 5 个问题，可分多轮；聊天底部会上滑一块磨砂提问面板，每个选项都能单选 / 多选，也可以自己输入答案；关闭面板等于取消这次提问。项目经理、调度器、架构师和工程师都会在当前对话里用同一个提问面板等待回答，回答后继续同一轮工作
 - 项目行右键提供「重命名 / 删除」；项目列表最后一行固定为 `+`，点击新建项目
-- 第一级左栏是项目列表；主工作台顶部是「调度器、后台、Agile、团队内部」小按钮，项目经理对话占满主区域，底部输入框固定使用项目经理 Agent。输入框上方第一个入口是「交互」，点击后在同一主区域打开批准 / 报告 / 询问页面，并可返回对话。点击团队内部进入第二级，左栏切换为架构师和工程师，主工作台显示所选成员的对话
+- 第一级左栏是项目列表；主工作台顶部是「调度器、后台、工单、团队内部」小按钮，项目经理对话占满主区域，底部输入框固定使用项目经理 Agent。输入框上方第一个入口是「交互」，点击后在同一主区域打开批准页面，并可返回对话。点击团队内部进入第二级，左栏切换为架构师和工程师，主工作台显示所选成员的对话
 - 新建项目通过项目列表最后的 `+` 完成：填写项目名称并拖入一个或多个文件夹；创建后自动生成项目经理、架构师和工程师团队
 - 项目目录保存在 SQLite 的 `projects.directories`；每个项目目录里都会自动创建 `.yah/`，用来放该项目专属的中间文件和缓存：Git worktree、截图、Chrome profile、HTML 预览、patch 临时文件等都在这里，`.yah/.gitignore` 会让它不进入 Git。`.yah/` 属于项目目录本身，Agent 读写它不需要用户批准；`read`、`write`、`edit`、`glob`、`grep`、`patch` 仍然只允许访问当前项目目录（含 `.yah/`）下的文件，越界时工具调用会暂停，从底部弹出和 question 同一套样式的 `FILE ACCESS` 毛玻璃抽屉：点「允许一次」继续，点「拒绝」会明确返回 `User denied access ...`，让模型选择其他做法或向你确认。审核没有超时，只要不回答 run 就一直停在这一步；连续出现的审核会排队，拒绝当前审核后下一个审核仍会显示
 - 所有删除都是两步：松开「删除」按钮后先弹出确认框，确认后才真正删除；不会因为鼠标拖到删除项就删除
@@ -62,11 +62,12 @@ YAH 是 `D:\Dev\Harness\yah` 里的 Electron 聊天 harness，保留原来 minih
 - 对话面板里按 Space 总是打开输入框（焦点在按钮 / 消息块上时也一样，不会触发折叠或按钮点击）；输入框为空或只有空格、且没有挂 Skill 时，再按 Space 关闭输入框；有文字或已挂 Skill 时 Space 才作为空格
 - 所有带确认按钮的弹窗按 Space 等于点击确认按钮：删除确认的 `Delete`、重命名的 `Save`、项目的 `Create / Save`、Goal 的 `Start Goal`、Skill 参数的 `Attach`、工具授权的 `允许一次`、设置的 `Done`、MCP 服务器表单的 `Save`；焦点在输入框 / 文本域 / 下拉框里时 Space 仍然是空格，项目目录拖放区这类自己处理 Space 的控件保持原行为
 - 后台服务：LLM 用 `background_start` 在项目里启动持续运行的服务（dev server、watcher、`npm run dev` 等），每次必须附 `note` 简洁说明用途；工具只返回 id、备注和运行状态，不返回输出或执行结果，服务结束时也不会把任何内容送回对话。服务按项目保存，不属于某个对话；全屏工作区的管理列有统一的「后台」管理 node，显示每个服务的备注、创建者、命令和运行状态，创建者或管理员（项目经理 / 人）可以停止对应服务；`background_list` / `background_stop` 用于列出和停止，旧的 `background_output` / `background_cancel` / `monitor_output` 已删除。工具面板里是「后台」分类
-- 角色：Subagent 分组包含架构师、信息收集、程序员、测试员、文档写作、代码审查六个固定角色，不再有通用 Build，也没有项目协调 Agent；架构师负责需求确认、拆解和合并检查，其余 worker 直接处理 Agile 任务，使用 `task_block` / `task_finish`
+- 角色：Subagent 分组包含调度器、架构师、信息收集、程序员、测试员、文档写作、代码审查；调度器负责分析工单并决定派给架构师还是工程师，架构师负责拆分子任务、检查和合并，其余 worker 执行分配给自己的子任务并使用工单工具记录进度和结果
 - `/fork` 系统 Skill：在当前工作目录把当前对话分叉成新的可编辑对话，命名 `#n-对话名`，原对话保持不变；在输入框输入 `/fork [名字]` 或从斜杠列表选择
-- Agile 工作区：从工作台 Agile 卡片或系统 node 打开；桌面端打开一个独立窗口（网页端回退为全屏页面），窗口位置和大小会记住。固定七列 需求清单 / Backlog / In Progress / Blocked / Testing / Verified / Merged；左侧分组和迭代，支持折叠、改名、新建、删除；卡片可以打开任务表单，标题和描述只读，备注仍可添加，备注在 In Progress 期间锁定；Testing / Verified 任务被加备注会自动回到 Backlog 并标记返工。支持任务搜索、WIP 上限、迭代日期/目标、显示更新时间和默认 OpenAgile Skill。看板数据存在 `%APPDATA%\yah\agile.json`。项目经理写需求清单，架构师发技术方案并拆成 Backlog，worker 完成后进入 Testing，独立测试员通过后进入 Verified，架构师检查合并后进入 Merged
-- 任务工具：工具面板的「Agile」分类包含 `question`、`design_write`、`architecture_write`、`backlog_list`、`backlog_add`、`iteration_add`、`task_block`、`task_finish`、`test_report`、`task_merge`、`task_reject`、`report_write`；旧的 `agile_*`、`mission_*`、`worknode_result` 工具已删除
-- 系统 node：项目经理启动后自动创建 Agile、调度器和后台；发布需求清单后出现 Report Hub，审批和问卷在 `task_block` / `question` 时出现。第一级工作台的交互区显示所有批准、报告和询问，点击卡片打开统一风格的详情页，显示状态、执行步骤和该类型的专属内容。调度器每 1.5 秒扫描需求清单、Backlog、Testing、Verified 和阻塞队列：把需求清单派给架构师，把 Backlog 派给 worker 工程师，把 Testing 派给不同于实现者的测试员，把 Verified 重新交给架构师检查合并；测试员用 `test_report` 给出通过 / 失败，Report Hub 更新 Agile 并在全部结束后生成人话报告
+- 工单系统：项目经理用 `ticket_submit` 创建工单，调度器 Agent 分析后 `ticket_dispatch` 给架构师或工程师；架构师用 `ticket_split` 拆成子任务并分配工程师，工程师用 `ticket_progress` 记录进度、`ticket_complete_subtask` 完成子任务，架构师检查后 `ticket_complete` 完成工单。工单数据存在 `%APPDATA%\yah\tickets.json`
+- 工单管理器：从项目顶部「工单」按钮打开独立窗口，列出全部工单、状态、进度、负责人和子任务统计；点击任意工单打开一个新的详情窗口，用从左到右的流程展示提交 → 调度 → 派发 → 拆分 → 执行 → 检查 → 完成，并列出每个子任务的负责人、分配原因、计划、进度、结果和实际步骤
+- 工单工具：工具面板的「工单」分类包含 `ticket_submit`、`ticket_list`、`ticket_get`、`ticket_dispatch`、`ticket_split`、`ticket_assign_subtask`、`ticket_progress`、`ticket_complete_subtask`、`ticket_complete`、`ticket_comment`；旧的 Agile、Backlog、mission、test_report、report_write 工具已删除
+- 系统 node：项目经理启动后自动创建后台管理 node；文件访问审批会生成审批 node。第一级工作台的交互区显示待处理的批准，点击卡片可以允许或拒绝。调度器现在是独立 Agent，不再是定时扫描的 system node；工单流转由工单服务和各 Agent 的工单工具驱动
 - 第二级团队页左侧固定显示架构师和工程师（当前默认架构师 + 两位工程师），右侧显示所选成员的内嵌对话；没有第三列。列表第一行固定为带返回图标的「返回」，点击回到第一级项目工作台。编号 1 是架构师，负责需求确认、架构、拆解和合并检查；编号 2 起是执行任务的 worker，界面从「工程师 1」开始显示
 - 每个对话顶部只显示一个 MCP 摘要按钮（如 `MCP 5/12`）；点击打开居中的磨砂玻璃配置页，以 grid 按钮墙列出所有服务器，点击按钮切换该对话的开启 / 关闭；开关按会话持久化，关闭的服务器不会出现在该对话的工具列表里（会让 prompt cache 失效）
 - 输入框（Space）里：新对话（还没有任何消息）上方只显示 MCP 摘要按钮；已有消息的对话上方只显示排队消息框。生成中仍可继续输入，消息按顺序排队、一行一条，左侧拖动排序，行尾是编辑 / 立即发送 / 删除三个纯图标按钮；当前生成结束后自动按顺序处理队列；这两块都是和输入框同宽的圆角矩形
@@ -79,12 +80,12 @@ YAH 是 `D:\Dev\Harness\yah` 里的 Electron 聊天 harness，保留原来 minih
 - 附加的 Skill 在发送时解析并注入该次请求的 system prompt（`# Active Skills`），不会写进用户输入；排队消息会一起保存自己的 Skill
 - 已连接且当前对话启用的 MCP 服务器会把 prompts 暴露为临时 Skill；切换 MCP 开关后列表实时更新
 - Agent 面板从标题栏的 Agent 入口打开，左右分栏：左侧按「管理 / Subagent」分组列出固定配置，右侧显示名称、提示词和工具权限；管理只有一个项目经理；具体工作角色全部在 Subagent：架构师、信息收集、程序员、测试员、文档写作、代码审查，没有通用 Build，也没有项目协调 Agent；配置完全只读，不能新增、删除或修改
-- Agent 提示词会以 `# Agent Context · 名称` 的形式插入该次请求的 system prompt（在对话上下文之前）；每个角色的提示词第一句都是先阅读整个项目目录、README、AGENTS.md、依赖清单和关键源码，理解开发方式后再开始工作。每个 Subagent 的工具权限按角色区分：架构师有 `task_block` / `task_finish` / `architecture_write` / `backlog_add` / `task_merge` / `task_reject`、只读代码工具、shell 和 Git 检查 / 合并工具，但没有 `write` / `edit`；worker 有代码工具、自己的 worktree 分支和 `task_block` / `task_finish`，没有合并 / 推送工具；测试员有 `task_block` / `test_report` 和测试代码工具。工具权限和工具目录一样左右分栏：左列第一行是「允许所有工具」，下面是分类，右列第一行是搜索框，下面是当前分类的工具；可以浏览分类和搜索，但复选框只展示状态、不响应点击，显示保持原样不做灰色禁用；MCP 工具不进入 Agent 工具权限，也不受 Agent 工具勾选限制，仍由对话的 MCP 开关控制，并继续在 tool 面板里查看
-- 项目经理的主流程是 `question` / `design_write` / `backlog_list` / `iteration_add` / `report_write`：需求不清楚时先用 `question` 发问卷，问卷进入「交互」列并结束本轮，用户填写后调度器把回答交还项目经理；需求清楚时，项目经理把用户要做的所有工作整合成完整的需求清单，用 `design_write` 写入 Agile 的「需求清单」列并派发，然后告诉用户已交给团队，本轮结束。项目经理不亲自执行，所有工作都通过需求清单进入团队流程。调度器把需求清单交给架构师，架构师用 `task_block` 只问技术问题，确认后用 `architecture_write` 发布技术方案，再用 `backlog_add` 拆成带验收标准和测试计划的 Backlog 任务；不需要改代码的任务可以跳过技术方案，直接拆成 research / reviewer 任务；调度器把 Backlog 分配给 worker 工程师，工程师完成后任务进入 Testing，调度器把 Testing 交给独立测试员；测试员用 `test_report` 给出通过 / 失败，通过后任务进入 Verified，失败则回到原工程师返工；架构师检查代码和测试报告，用 `task_merge` 合并实现与测试分支并进入 Merged，没有分支的任务也可以在检查后直接进入 Merged，不合格时用 `task_reject` 打回 Backlog；任务全部结束后项目经理用 `report_write` 生成给非技术读者看的人话报告，并在对话里直接回复用户结果
-- 调度器详情页只剩全屏日志：按时间显示扫描、需求派发、测试派发、任务分发、阻塞恢复、架构师合并和人话报告等步骤；没有标题、状态、mission / WIP / 角色映射、关闭按钮和 ×，日志随调度器更新自动刷新；关闭使用窗口右上角按钮
+- Agent 提示词会以 `# Agent Context · 名称` 的形式插入该次请求的 system prompt（在对话上下文之前）；每个角色的提示词第一句都是先阅读整个项目目录、README、AGENTS.md、依赖清单和关键源码，理解开发方式后再开始工作。每个 Subagent 的工具权限按角色区分：调度器有 `ticket_list` / `ticket_get` / `ticket_dispatch` / `ticket_comment` 和只读代码工具；架构师有 `ticket_split` / `ticket_assign_subtask` / `ticket_complete` / `ticket_complete_subtask`、只读代码工具、shell 和 Git 检查 / 合并工具，但没有 `write` / `edit`；worker 有代码工具、自己的 worktree 分支和 `ticket_progress` / `ticket_complete_subtask`，没有合并 / 推送工具；测试员有工单进度和完成工具以及测试代码工具。工具权限和工具目录一样左右分栏：左列第一行是「允许所有工具」，下面是分类，右列第一行是搜索框，下面是当前分类的工具；可以浏览分类和搜索，但复选框只展示状态、不响应点击，显示保持原样不做灰色禁用；MCP 工具不进入 Agent 工具权限，也不受 Agent 工具勾选限制，仍由对话的 MCP 开关控制，并继续在 tool 面板里查看
+- 项目经理的主流程是 `question` / `ticket_submit` / `ticket_list` / `ticket_get`：需求不清楚时先用 `question` 在当前对话里问清楚；信息足够后，用 `ticket_submit` 提交工单（标题、目标、范围、验收标准、优先级），然后告诉用户工单编号和当前状态。项目经理不亲自执行、不拆解实现任务。调度器 Agent 分析工单后，把大任务派给架构师、把小任务直接派给工程师；架构师用 `ticket_split` 拆成可独立验收的子任务，填写每个子任务的负责人、分配原因和计划；工程师执行子任务并用 `ticket_progress` / `ticket_complete_subtask` 记录过程和结果；全部子任务完成后架构师检查并 `ticket_complete`；项目经理用 `ticket_list` / `ticket_get` 查看并汇报最终结果
+- 调度器是一个独立 Agent：项目顶部「调度器」按钮会打开它的聊天窗口。它读取工单、分析工作规模，并调用 `ticket_dispatch` 决定交给架构师还是工程师，同时在工单里记录分配原因和计划
 - 每个管理 group 导入目录时自动检查 Git：目录已有 Git 就复用，没有就执行 `git init` 并建立初始提交；架构师在项目根目录检查和合并，每个 worker 工程师都在项目目录 `.yah/worktrees/` 下的独立 worktree / branch（`yah/...`）上工作，完成时自动提交自己的变更；测试员从实现分支创建独立的测试分支（`yah/test-...`），可以在不污染实现分支的情况下补测试，报告里会列出实现与测试分支
-- 项目经理的工具权限被收窄为 `design_write`、`backlog_list`、`iteration_add`、`question`、`report_write`；它不读文件、不搜索、不执行命令、不写代码，也不拆实现任务，也没有后台服务工具，所有执行和拆解都交给架构师 / worker
-- 项目经理配置里可以设置工程师数量，默认 3、最少 3：内部编号 1 固定是架构师，编号 2 是第一个 worker（显示「工程师 1」），编号 3 是第二个 worker（显示「工程师 2」），这两个写死不能删除；编号 3 以后可以继续增加。调度器把需求清单和 Verified 检查交给架构师，把 Backlog 任务派给编号 2 及以后的空闲 worker，把 Testing 交给不同于实现者的空闲 worker 作为独立测试员，并按任务角色切换对应 worker profile
+- 项目经理的工具权限被收窄为 `ticket_submit`、`ticket_list`、`ticket_get`、`ticket_comment`、`question`、`systeminfo`；它不读文件、不搜索、不执行命令、不写代码，也不拆实现任务，也没有后台服务工具，所有执行和拆解都交给调度器 / 架构师 / worker
+- 项目经理配置里可以设置工程师数量，默认 3、最少 3：内部编号 1 固定是架构师，编号 2 是第一个 worker（显示「工程师 1」），编号 3 是第二个 worker（显示「工程师 2」），这两个写死不能删除；编号 3 以后可以继续增加。调度器把需要拆分或跨模块的工单交给架构师，把单点任务直接交给编号 2 及以后的空闲 worker；架构师拆分子任务时也按工程师分配，并记录每个子任务的负责人、原因和计划
 - 输入框底部从左到右是：当前 Agent 名字（如 `程序员`，琥珀色、左对齐，可点击展开暖色磨砂下拉菜单）、模型选择器（只列出模型配置中暴露的模型，按任务路由，未手动选择时显示当前 Agent 任务对应的模型）、思考强度滑条、极简回车图标发送按钮；输入框默认不显示 placeholder。每个对话必须有一个 Agent，新对话默认使用「程序员」；按对话保存选择，新对话继承同项目上一个对话的 Agent；对话开始（有第一条消息）后 Agent 固定，选择器变灰锁定，不能再切换；排队消息会保存自己的 Agent
 - 思考强度滑条是一条极简平面细线 + 小圆点，不显示「思考强度」文字和 low/high/max 挡位文字，鼠标指针保持默认；拖动时圆点自由跟随指针、没有吸附阈限，松开后自动吸附到最近的 `low` / `high` / `max` 挡位；也可以用方向键切换，选择保存在 `settings.json`，发送时作为 `reasoning_effort` 传给 DeepSeek
 - 圆环外侧第一个位置是一个只读的 `usage` 圆角面板：显示 OpenCode Go 的 5 小时 / 本周 / 本月额度百分比和重置时间，不参与鼠标交互；数据由后端 `/api/usage` 获取并缓存 60 秒
@@ -138,9 +139,9 @@ start-server.cmd
 server/index.js    本地后端：HTTP API、SSE、静态页面、远程 Basic Auth
 server/usage.js    OpenCode Go 额度查询（/api/usage，60 秒缓存）
 server/runner.js   agent 主循环、工具执行、消息/事件持久化
-server/system-nodes.js 系统 node 服务：调度器、Report Hub、审批、问卷、Agile 分发循环
+server/system-nodes.js 系统 node 服务：后台 node、审批 node、团队初始化
 server/git-worktrees.js Git 仓库初始化、专家 worktree 和分支、完成时提交
-src/tools/tasks.js design_write / backlog_list / backlog_add / iteration_add / task_block / task_finish / task_merge / task_reject
+src/tools/tickets.js 工单提交、列表、派发、拆分、子任务分配、进度和完成工具
 server/skills.js   Skill 发现（skills/ + %APPDATA%\yah\skills）与 MCP prompts 转 Skill
 server/agents.js   Agent 配置：固定内置角色列表，只读，不接受新增、删除或修改
 src/agent-defaults.js 内置项目经理 / Agent / Subagent 角色的 id、名称、提示词和工具权限
@@ -156,7 +157,7 @@ src/main.js        Electron 壳：窗口、拖动/缩放、全文窗口、拉起
 src/preload.js     只暴露窗口拖动/缩放和全文窗口能力
 src/deepseek.js    OpenCode Go SSE + tool_calls 累积 + agent loop（后端）
 src/tools.js       工具注册表：OpenCode + OMO 合并、MCP 路由、渲染标签
-src/tools/         hashline、文件/搜索、shell/后台、任务/目标、子模型、web、agile、git 工具模块
+src/tools/         hashline、文件/搜索、shell/后台、工单、子模型、web、git 工具模块
 src/tools/git.js   结构化 Git 工具（execFile + argv，禁用 shell 拼接；危险操作需 confirm）
 src/tool-groups.js 工具目录分组（敏捷、Git、搜索、文件、系统等）
 src/tools/guard.js 项目目录路径守卫：越界时暂停工具并等待人工审批
@@ -167,11 +168,10 @@ src/mcp-registry.js MCP 工具到 OpenAI function 的映射（后端）
 src/store.js       chats.db（SQLite/WAL）+ settings.json 原子写 + 旧版迁移
 src/renderer.js    网页客户端：聊天、项目工作区、设置、标题栏菜单、HTTP/SSE
 src/mcp-ui.js      MCP 工作区：服务器、工具、资源、提示词、日志、概览
-src/agile-store.js Agile 看板存储（agile.json）
-src/agile-ui.js    Agile 看板页面：分组/迭代、五列、任务表单、设置
-src/agile.html     独立 Agile 窗口页面
-src/agile-window.js 独立 Agile 窗口：拖动、缩放、窗口按钮、轮询刷新
-src/agile.css      Agile 看板样式
+src/tickets.html   工单管理器窗口
+src/ticket.html    单张工单流程窗口
+src/tickets.css    工单管理器和详情窗口样式
+src/tickets-window.js 工单窗口：轮询、流程、子任务和时间线
 src/index.html     页面骨架
 src/styles.css     主题、布局、浮层、输入区
 src/resize.js      无边框窗口的边缘缩放手柄（桌面端）
@@ -205,7 +205,7 @@ agent 循环、工具、SQLite、API key 都在本地后端。`contextIsolation:
   - `steps`：工具调用/返回、文本片段、轮次、工具耗时和 LLM 首 token/tok-s 指标
   - `requests`：每条助手消息每轮的原始请求 body（gzip 压缩的 JSON BLOB）
   - `runs`：一次 agent 执行的状态
-  - `system_nodes`：调度器、Report Hub、审批、问卷等非聊天 node
+  - `system_nodes`：后台、审批等非聊天 node
   - `events`：按会话递增的事件日志，用于 SSE 断线重连补发
   - `app_state`：当前会话 id 和标题序号
   - 运行时还会出现 `chats.db-wal` / `chats.db-shm`；备份时不要只复制 `chats.db`
@@ -213,8 +213,7 @@ agent 循环、工具、SQLite、API key 都在本地后端。`contextIsolation:
 - `%APPDATA%\yah\llm.json`：暴露的模型列表与任务路由（Settings 面板编辑，YAH 进程内直接读取）
 - `%APPDATA%\yah\mcp.json`：YAH 自己添加的 MCP 服务器配置（STDIO 命令/参数/环境变量，或远程 URL/Headers）
 - `%APPDATA%\yah\agents.json`：旧版 Agent 配置备份；当前 Agent 角色由代码固定，界面只读
-- `%APPDATA%\yah\agile.json`：Agile 看板数据（分组、迭代、任务、备注、WIP、技能、事件日志），由任务工具和 Agile 页面共用
-- `%APPDATA%\yah\agile-window.json`：独立 Agile 窗口的位置和大小
+- `%APPDATA%\yah\tickets.json`：工单数据（工单、流程、子任务、负责人、进度、结果和执行记录）
 - OpenCode 的 `opencode.json(c)`：MCP 服务器会自动继承，不在 YAH 的 `mcp.json` 里复制
 - `%APPDATA%\yah\window.json`：桌面窗口位置和尺寸
 - `%APPDATA%\yah\server.pid`：本地后端进程号，`stop-server.cmd` 用它停止服务
@@ -249,10 +248,10 @@ YAH 的本地工具注册表合并了 OpenCode 内置工具和 oh-my-opencode（
 - Git（结构化、无 shell，统一放在工具的 Git 菜单）：`git_status`、`git_diff`、`git_log`、`git_show`、`git_blame`、`git_branch`、`git_checkout`、`git_add`、`git_commit`、`git_stash`、`git_fetch`、`git_pull`、`git_push`、`git_merge`、`git_remote`、`git_tag`、`git_restore`、`git_reset`、`git_revert`、`git_cherry_pick`、`worktree_*`
 - OMO 优先：`glob`、`grep`、`edit`（LINE#ID hashline）
 - OMO 常驻 / 条件工具：`background_start/list/stop`、`monitor_start/stop/list`
-- 任务闭环：`design_write`（项目经理写入需求清单）、`backlog_add`（架构师拆解需求清单）、`backlog_list`（查看需求清单、任务、分支和检查状态）、`iteration_add`（新建迭代）、`task_block`（worker 或架构师阻塞并创建审批或问卷）、`task_finish`（worker 提交结果 / 架构师标记需求已拆解）、`task_merge`（架构师合并 worker 分支并进入 Merged）、`task_reject`（架构师打回 Finished 任务）
+- 工单闭环：`ticket_submit`（项目经理提交工单）、`ticket_dispatch`（调度器派发给架构师或工程师）、`ticket_split`（架构师拆成子任务并分配）、`ticket_progress`（记录进度和过程）、`ticket_complete_subtask`（完成子任务）、`ticket_assign_subtask`（重新分配）、`ticket_complete`（架构师检查后完成工单）、`ticket_comment`（记录阻塞、决策和说明）
 - 兼容别名：`hashline_edit`；`read_file`、`web_search`、`interactive_bash`、`SystemInfo`、`system_info` 只保留为旧调用的隐藏执行别名，不再作为工具暴露
 - `read` 输出 `LINE#ID|content`；`edit` 用 LINE#ID 锚点批量修改，也支持 `path` + `oldString` + `newString`
-- `background_*`、`monitor_*` 是按项目绑定的常驻服务管理：必须填写备注，只暴露运行 / 停止状态，不提供输出，也不会把完成结果送回对话；创建者或项目经理可以停止。调度器只把 Backlog 任务分配给编号 2 及以后的 worker，架构师保留给需求确认和合并检查；`interactive_bash` 已合并为 `shell` 的隐藏别名
+- `background_*`、`monitor_*` 是按项目绑定的常驻服务管理：必须填写备注，只暴露运行 / 停止状态，不提供输出，也不会把完成结果送回对话；创建者或项目经理可以停止。调度器只负责分析工单和决定交给架构师或工程师；架构师保留给需求拆分、检查和合并；`interactive_bash` 已合并为 `shell` 的隐藏别名
 - 模型适配库与可选 HTTP 服务：`llm-gateway/` 导入 OpenChamber/OpenCode 使用的 models.dev 全量 provider 目录（326 个平台），用 OpenAI Chat、OpenAI Responses、Anthropic Messages、Gemini、Cohere、Azure OpenAI、Bedrock Converse 等适配器把各平台流式格式统一成 YAH canonical 事件（`start` / `text.delta` / `reasoning.delta` / `tool_call.*` / `usage` / `done`）。YAH 默认在进程内直接使用这个库读取模型配置并调用 provider，不需要单独启动服务；HTTP 服务仅用于外部客户端或手动调试，详见 `llm-gateway/README.md`
 
 ## Tool calling

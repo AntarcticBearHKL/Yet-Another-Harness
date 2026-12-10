@@ -706,7 +706,7 @@ function startRun({
               ? nodeConfig.files.join(' · ')
               : 'none'
           }`,
-          '你的职责是理解用户目标，把所有需要完成的工作整合成完整的需求清单，用 design_write 派发给工程团队。默认整合并派发；只有缺少用户才能提供且会改变交付结果的信息时才用 question 确认。派发后告知用户任务已交给团队并结束本轮。用 backlog_list 查看进度，用 iteration_add 新建迭代。任务完成后调度器会把结果交还给你，用 report_write 写报告并把结论返回用户。',
+          '你的职责是理解用户目标，先问清只有用户才能提供且会改变交付结果的信息，然后用 ticket_submit 提交工单。调度器会分析工单并派给架构师或工程师。默认问清关键缺口后提交工单，不要自己实现或拆解。用 ticket_list / ticket_get 查看工单状态、子任务和结果，并把结论返回用户。',
         ].join('\n')
       : session.nodeRole === 'work'
         ? [
@@ -737,7 +737,8 @@ function startRun({
                 : 'none'
             }`,
             'Inspect the entire project and its development conventions before starting. Keep all changes on your own engineer branch; never merge it yourself.',
-            'When you need approval or an answer, call task_block. When the task is done, call task_finish. The architect reviews and merges your branch.',
+            'Use ticket_get to read the current ticket and subtask. Use ticket_progress to record what you are doing, ticket_complete_subtask when a subtask is finished, and ticket_complete for direct small tickets.',
+            'When you need an approval or an answer, call question. The architect reviews the ticket and merges the branch.',
           ].join('\n')
         : '';
   const system = [
@@ -790,16 +791,6 @@ function startRun({
     approve: (request) => requestToolApproval(sessionId, id, request),
     askQuestions: (questions, options) =>
       requestQuestions(sessionId, id, questions, options),
-    askQuestionnaire: (questions, options) =>
-      questionnaireHandler
-        ? questionnaireHandler({
-            sessionId,
-            session,
-            runId: id,
-            questions,
-            options,
-          })
-        : null,
   };
 
   let goalAction = null;

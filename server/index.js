@@ -13,7 +13,6 @@ const attachments = require('../src/attachments');
 const tools = require('../src/tools');
 const processTools = require('../src/tools/process');
 const worknodeTools = require('../src/tools/worknode');
-const { createAgileStore } = require('../src/agile-store');
 const { createCanvasStore } = require('../src/canvas-store');
 const runner = require('./runner');
 const llm = require('./llm');
@@ -22,6 +21,7 @@ const { McpManager } = require('./mcp/manager');
 const { createSkillService } = require('./skills');
 const { loadAgents, getAgent } = require('./agents');
 const { createSystemNodeService } = require('./system-nodes');
+const { createTicketService } = require('./tickets');
 const { createGitWorktreeService } = require('./git-worktrees');
 const { ensureAgentsMd, readAgentsMd } = require('./context');
 const { ensureYahDirs } = require('../src/project-cache');
@@ -37,115 +37,7 @@ const DATA_DIR = path.resolve(
 const STATIC_DIR = path.resolve(process.env.YAH_STATIC_DIR || path.join(ROOT, 'src'));
 const ASSETS_DIR = path.join(ROOT, 'assets');
 attachments.init(path.join(DATA_DIR, 'attachments'));
-const AGILE_FILE = path.join(DATA_DIR, 'agile.json');
-const AGILE_DIR = path.join(DATA_DIR, 'agile');
 const gitWorktrees = createGitWorktreeService();
-const agileStores = new Map();
-let legacyAgileClaimed = false;
-
-function agileManagerFile(managerId) {
-  const safe = String(managerId || '')
-    .replace(/[^A-Za-z0-9._-]/g, '_')
-    .slice(0, 120);
-  return path.join(AGILE_DIR, `${safe || 'manager'}.json`);
-}
-
-function findManagerSession(managerId) {
-  const id = String(managerId || '').trim();
-  if (!id) return null;
-  const session = store.getSessionMeta(id);
-  return session && session.nodeRole === 'manager' && !session.archivedAt
-    ? session
-    : null;
-}
-
-function managerAgileStore(managerId) {
-  const id = String(managerId || '').trim();
-  if (!id) {
-    throw Object.assign(new Error('managerId is required for Agile'), {
-      status: 400,
-    });
-  }
-  const cached = agileStores.get(id);
-  if (cached) return cached;
-  const file = agileManagerFile(id);
-  if (!legacyAgileClaimed) {
-    legacyAgileClaimed = true;
-    try {
-      const managers = store.listManagerSessions();
-      if (
-        managers.length === 1 &&
-        managers[0].id === id &&
-        !fs.existsSync(file) &&
-        fs.existsSync(AGILE_FILE)
-      ) {
-        fs.mkdirSync(AGILE_DIR, { recursive: true });
-        fs.copyFileSync(AGILE_FILE, file);
-      }
-    } catch {
-      /* keep the fresh store if the legacy copy fails */
-    }
-  }
-  const created = createAgileStore(file);
-  agileStores.set(id, created);
-  return created;
-}
-
-function resolveAgileStore(managerId) {
-  const id = String(managerId || '').trim();
-  if (!id) {
-    throw Object.assign(new Error('managerId is required for Agile'), {
-      status: 400,
-    });
-  }
-  if (!findManagerSession(id)) {
-    throw Object.assign(new Error('项目经理 not found'), { status: 404 });
-  }
-  return managerAgileStore(id);
-}
-
-function enrichWorkSessionTasks(chats) {
-  const cache = new Map();
-  for (const session of chats.sessions) {
-    if (
-      session.nodeRole !== 'work' ||
-      !session.managerId ||
-      session.nodeConfig?.engineer !== true
-    ) {
-      continue;
-    }
-    let agile = cache.get(session.managerId);
-    if (!agile) {
-      try {
-        agile = resolveAgileStore(session.managerId);
-      } catch {
-        continue;
-      }
-      cache.set(session.managerId, agile);
-    }
-    try {
-      const iterations = agile.listRoadmap().iterations || [];
-      for (const iteration of iterations) {
-        const tasks = agile.snapshot(iteration.id).tasks || [];
-        const current = tasks.find(
-          (task) =>
-            task.workNodeId === session.id &&
-            (task.column === 'progress' || task.column === 'blocked')
-        );
-        if (!current) continue;
-        session.nodeConfig = {
-          ...(session.nodeConfig || {}),
-          task: current.title,
-          taskId: current.id,
-          reportId: current.reportId || session.nodeConfig?.reportId || null,
-        };
-        break;
-      }
-    } catch {
-      /* keep the stored task if the Agile store is unavailable */
-    }
-  }
-}
 
 function ensureChatGitRepos(chats) {
   const directories = new Set();
@@ -191,7 +83,6 @@ const systemNodeService = createSystemNodeService({
   store,
   runner,
   canvasStore,
-  getAgileStore: (managerId) => resolveAgileStore(managerId),
   createWorkNode: (manager, options) =>
     worknodeTools.createManagedWorkNode(manager, options),
   createEngineer: (manager, index) =>
@@ -206,12 +97,19 @@ const systemNodeService = createSystemNodeService({
   getAgent: (agentId) => getAgent(agentId),
   notify: (event) => runner.publishGlobal(event),
 });
-runner.setQuestionnaireHandler((input) => systemNodeService.askQuestionnaire(input));
+const ticketService = createTicketService({
+  store,
+  runner,
+  getAgent: (agentId) => getAgent(agentId),
+  ensureEngineers: (manager) => systemNodeService.ensureManagerEngineers(manager),
+  dataDir: DATA_DIR,
+  notify: (event) => runner.publishGlobal(event),
+});
 tools.configure({
   skillService,
   mcpManager,
   systemNodeService,
-  getAgileStore: (managerId) => resolveAgileStore(managerId),
+  ticketService,
   mergeTaskBranches: gitWorktrees.mergeBranches,
   prepareWorktree: gitWorktrees.prepareWorktree,
   branchSummary: gitWorktrees.branchSummary,
@@ -229,9 +127,6 @@ const STATIC_FILES = new Map([
   ['/', 'index.html'],
   ['/index.html', 'index.html'],
   ['/styles.css', 'styles.css'],
-  ['/agile.css', 'agile.css'],
-  ['/agile.html', 'agile.html'],
-  ['/agile-window.js', 'agile-window.js'],
   ['/canvas.css', 'canvas.css'],
   ['/canvas-ui.js', 'canvas-ui.js'],
   ['/archive.css', 'archive.css'],
@@ -245,7 +140,10 @@ const STATIC_FILES = new Map([
   ['/tool-groups.js', 'tool-groups.js'],
   ['/renderer.js', 'renderer.js'],
   ['/mcp-ui.js', 'mcp-ui.js'],
-  ['/agile-ui.js', 'agile-ui.js'],
+  ['/tickets.html', 'tickets.html'],
+  ['/ticket.html', 'ticket.html'],
+  ['/tickets.css', 'tickets.css'],
+  ['/tickets-window.js', 'tickets-window.js'],
   ['/content.html', 'content.html'],
   ['/content.css', 'content.css'],
   ['/content.js', 'content.js'],
@@ -589,7 +487,6 @@ function handleApi(req, res, url) {
     for (const session of chats.sessions) {
       ensureAgentsMd(session, chats);
     }
-    enrichWorkSessionTasks(chats);
     const focusId = String(url.searchParams.get('focus') || '').trim();
     const focusApplied =
       Boolean(focusId) &&
@@ -786,13 +683,6 @@ function handleApi(req, res, url) {
       console.error('clean reset canvas failed', error);
     }
 
-    agileStores.delete(managerId);
-    try {
-      fs.rmSync(agileManagerFile(managerId), { force: true });
-    } catch (error) {
-      console.error('remove reset agile data failed', error);
-    }
-
     runner.publishGlobal({ type: 'worknodes.changed', managerId });
     runner.publishGlobal({ type: 'systemnodes.changed', managerId });
     sendJson(res, 200, {
@@ -832,13 +722,6 @@ function handleApi(req, res, url) {
       canvasStore.save(state);
     } catch (error) {
       console.error('clean manager group canvas failed', error);
-    }
-
-    agileStores.delete(managerId);
-    try {
-      fs.rmSync(agileManagerFile(managerId), { force: true });
-    } catch (error) {
-      console.error('remove manager agile data failed', error);
     }
 
     runner.publishGlobal({ type: 'worknodes.changed', managerId });
@@ -1267,66 +1150,90 @@ function handleApi(req, res, url) {
     return true;
   }
 
-  if (req.method === 'GET' && pathname === '/api/agile') {
-    const boardId = String(url.searchParams.get('boardId') || '');
-    const managerId = String(url.searchParams.get('managerId') || '');
-    try {
-      const agileStore = resolveAgileStore(managerId);
-      sendJson(res, 200, agileStore.state(boardId || null));
-    } catch (error) {
-      sendJson(res, error.status || 400, { error: error.message });
-    }
+  if (req.method === 'POST' && pathname === '/api/tickets') {
+    readJson(req)
+      .then((body) => {
+        const managerId = String(body?.managerId || '').trim();
+        if (!managerId) {
+          sendJson(res, 400, { error: 'managerId is required' });
+          return;
+        }
+        const ticket = ticketService.createTicket(
+          managerId,
+          managerId,
+          body || {}
+        );
+        sendJson(res, 200, { ok: true, ticket });
+      })
+      .catch((error) => sendJson(res, 400, { error: error.message }));
     return true;
   }
 
-  if (req.method === 'POST' && pathname === '/api/agile') {
+  if (req.method === 'GET' && pathname === '/api/tickets') {
+    const managerId = String(url.searchParams.get('managerId') || '');
+    const tickets = ticketService.list(managerId).map((ticket) => ({
+      id: ticket.id,
+      key: ticket.key,
+      title: ticket.title,
+      status: ticket.status,
+      progress: ticket.progress,
+      priority: ticket.priority,
+      assignee: ticket.assignee || null,
+      subtaskCount: Array.isArray(ticket.subtasks)
+        ? ticket.subtasks.length
+        : 0,
+      doneSubtasks: Array.isArray(ticket.subtasks)
+        ? ticket.subtasks.filter((subtask) => subtask.status === 'done').length
+        : 0,
+      createdAt: ticket.createdAt,
+      updatedAt: ticket.updatedAt,
+    }));
+    sendJson(res, 200, { ok: true, tickets });
+    return true;
+  }
+
+  if (
+    req.method === 'GET' &&
+    pathname.startsWith('/api/tickets/detail/')
+  ) {
+    const ticketId = decodeURIComponent(
+      pathname.slice('/api/tickets/detail/'.length)
+    );
+    const ticket = ticketService.get(ticketId);
+    if (!ticket) {
+      sendJson(res, 404, { error: 'ticket not found' });
+      return true;
+    }
+    sendJson(res, 200, { ok: true, ticket });
+    return true;
+  }
+
+  if (req.method === 'POST' && pathname === '/api/tickets/scheduler') {
     readJson(req)
       .then((body) => {
-        const agileStore = resolveAgileStore(body?.managerId);
-        const action = String(body?.action || '');
-        let result = null;
-        switch (action) {
-          case 'create_board':
-            result = agileStore.createBoard();
-            break;
-          case 'delete_board':
-            result = agileStore.deleteBoard(body.boardId);
-            break;
-          case 'select_board':
-            result = agileStore.selectBoard(body.boardId);
-            break;
-          case 'delete_task':
-            result = agileStore.deleteTask(body.taskId, {
-              actor: { type: 'human', id: null },
-            });
-            break;
-          case 'add_note':
-            result = agileStore.addNote(body.taskId, body.text);
-            break;
-          case 'delete_note':
-            result = agileStore.deleteNote(body.taskId, body.noteId);
-            break;
-          case 'digest_notes':
-            result = agileStore.digestNotes(
-              body.taskId,
-              body.pointIds,
-              { type: 'human', id: null }
-            );
-            break;
-          default:
-            throw new Error(`Unknown agile action: ${action}`);
+        const managerId = String(body?.managerId || '').trim();
+        const session = ticketService.ensureScheduler(managerId);
+        if (!session) {
+          sendJson(res, 404, { error: 'manager not found' });
+          return;
         }
-        sendJson(res, 200, {
-          ok: true,
-          result,
-          state: agileStore.state(
-            action === 'delete_board' ? null : body.boardId || null
-          ),
-        });
+        sendJson(res, 200, { ok: true, session });
       })
-      .catch((error) =>
-        sendJson(res, error.status || 400, { error: error.message })
-      );
+      .catch((error) => sendJson(res, 400, { error: error.message }));
+    return true;
+  }
+
+  if (req.method === 'POST' && pathname === '/api/tickets/retry') {
+    readJson(req)
+      .then((body) => {
+        const ticketId = String(body?.ticketId || '').trim();
+        const sessionId = String(body?.sessionId || '').trim();
+        const ticket = ticketService.retry(ticketId, sessionId, {
+          note: String(body?.note || ''),
+        });
+        sendJson(res, 200, { ok: true, ticket });
+      })
+      .catch((error) => sendJson(res, 400, { error: error.message }));
     return true;
   }
 
@@ -1773,6 +1680,7 @@ localServer.listen(LOCAL_PORT, HOST, () => {
   }
   setTimeout(() => ensureChatGitRepos(store.loadChats()), 1000);
   systemNodeService.start();
+  ticketService.start();
   fs.mkdirSync(DATA_DIR, { recursive: true });
   fs.writeFileSync(PID_FILE, String(process.pid), 'utf8');
   pidWritten = true;
@@ -1784,6 +1692,7 @@ localServer.listen(LOCAL_PORT, HOST, () => {
 
 function shutdown() {
   systemNodeService.stop();
+  ticketService.stop();
   mcpManager.closeAll();
   try {
     if (remoteServer) remoteServer.close();

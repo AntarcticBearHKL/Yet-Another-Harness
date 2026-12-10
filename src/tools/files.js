@@ -14,10 +14,12 @@ const MAX_READ_LINES = 2000;
 const MAX_READ_CHARS = 120_000;
 const MAX_SEARCH_OUTPUT = 256_000;
 
-function resolvePath(value) {
+function resolvePath(value, context = null) {
   const raw = String(value || '').trim();
   if (!raw) throw new Error('path is required');
-  return path.resolve(raw);
+  if (path.isAbsolute(raw)) return path.resolve(raw);
+  const base = context?.allowedDirs?.[0] || context?.cwd || process.cwd();
+  return path.resolve(String(base), raw);
 }
 
 function isBinary(buffer) {
@@ -25,7 +27,7 @@ function isBinary(buffer) {
 }
 
 async function readTool(args, context = null) {
-  const abs = resolvePath(args.path);
+  const abs = resolvePath(args.path, context);
   await guardPath(abs, context, { tool: 'read' });
   const stat = await fs.promises.stat(abs).catch(() => null);
   if (!stat) return `tool error: path does not exist: ${args.path}`;
@@ -76,7 +78,7 @@ async function readTool(args, context = null) {
 }
 
 async function writeTool(args, context = null) {
-  const abs = resolvePath(args.path);
+  const abs = resolvePath(args.path, context);
   await guardPath(abs, context, { tool: 'write' });
   const content = String(args.content ?? '');
   await fs.promises.mkdir(path.dirname(abs), { recursive: true });
@@ -104,11 +106,11 @@ function simpleEdit(abs, oldString, newString, replaceAll) {
 
 async function editTool(args, context = null) {
   if (args.path && (args.oldString !== undefined || args.newString !== undefined)) {
-    const abs = resolvePath(args.path);
+    const abs = resolvePath(args.path, context);
     await guardPath(abs, context, { tool: 'edit' });
     return simpleEdit(abs, args.oldString, args.newString, Boolean(args.replaceAll));
   }
-  const abs = resolvePath(args.filePath || args.path);
+  const abs = resolvePath(args.filePath || args.path, context);
   await guardPath(abs, context, { tool: 'edit' });
   if (args.delete === true) {
     await fs.promises.unlink(abs);
@@ -119,7 +121,7 @@ async function editTool(args, context = null) {
   await fs.promises.writeFile(abs, next, 'utf8');
   let result = `Updated ${abs}`;
   if (args.rename) {
-    const target = resolvePath(args.rename);
+    const target = resolvePath(args.rename, context);
     await guardPath(target, context, { tool: 'edit' });
     await fs.promises.mkdir(path.dirname(target), { recursive: true });
     await fs.promises.rename(abs, target);
@@ -197,9 +199,7 @@ function runProcess(command, args, options = {}) {
 async function globTool(args, context = null) {
   const pattern = String(args.pattern || '').trim();
   if (!pattern) return 'tool error: glob requires "pattern"';
-  const root = resolvePath(
-    args.path || (context?.allowedDirs?.[0] || '.')
-  );
+  const root = resolvePath(args.path || ".", context);
   await guardPath(root, context, { tool: 'glob' });
   const limit = Math.max(1, Math.min(500, Number(args.limit) || 100));
   const rgArgs = ['--files', '--no-messages', '--glob', pattern];
@@ -238,9 +238,7 @@ async function globTool(args, context = null) {
 async function grepTool(args, context = null) {
   const pattern = String(args.pattern || '');
   if (!pattern) return 'tool error: grep requires "pattern"';
-  const root = resolvePath(
-    args.path || (context?.allowedDirs?.[0] || '.')
-  );
+  const root = resolvePath(args.path || ".", context);
   await guardPath(root, context, { tool: 'grep' });
   let cwd = root;
   let searchPath = '.';

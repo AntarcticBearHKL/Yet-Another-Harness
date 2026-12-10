@@ -42,10 +42,8 @@ const LOCAL_PORT = Number(process.env.YAH_LOCAL_PORT) || 3789;
 const LOCAL_URL = `http://127.0.0.1:${LOCAL_PORT}`;
 const WINDOW_STATE_FILE = path.join(userData, 'window.json');
 const WINDOW_BOUNDS_FILE = path.join(userData, 'window-bounds.json');
-const AGILE_WINDOW_STATE_FILE = path.join(userData, 'agile-window.json');
 
 let mainWindow = null;
-const agileWindows = new Map();
 let backendProcess = null;
 let saveBoundsTimer = null;
 const contentWindows = new Map();
@@ -53,6 +51,8 @@ const chatWindows = new Map();
 const configWindows = new Map();
 const archiveWindows = new Map();
 const systemNodeWindows = new Map();
+const ticketManagerWindows = new Map();
+const ticketWindows = new Map();
 const windowBoundsTargets = new Map();
 const windowBoundsTimers = new Map();
 let windowBoundsStore = null;
@@ -634,42 +634,27 @@ function openArchiveWindow(sessionId) {
   return win.id;
 }
 
-function loadAgileWindowState() {
-  try {
-    return JSON.parse(fs.readFileSync(AGILE_WINDOW_STATE_FILE, 'utf8'));
-  } catch {
-    return null;
-  }
-}
-
-function openAgileWindow(managerId) {
-  const id = String(managerId || '').trim();
-  if (!id) return null;
-  const existing = agileWindows.get(id);
+function openTicketManagerWindow(managerId = '') {
+  const id = String(managerId || '').trim() || 'all';
+  const existing = ticketManagerWindows.get(id);
   if (existing && !existing.isDestroyed()) {
     if (existing.isMinimized()) existing.restore();
     existing.show();
     existing.focus();
     return existing.id;
   }
-
-  const boundsKey = `agile:${id}`;
-  const bounds = boundsForWindow(
-    boundsKey,
-    {
-      width: 1440,
-      height: 900,
-      minWidth: 900,
-      minHeight: 560,
-    },
-    loadAgileWindowState()
-  );
-
+  const boundsKey = `tickets:manager:${id}`;
+  const bounds = boundsForWindow(boundsKey, {
+    width: 1180,
+    height: 820,
+    minWidth: 760,
+    minHeight: 520,
+  });
   const win = new BrowserWindow({
     ...bounds,
-    minWidth: 900,
-    minHeight: 560,
-    title: 'YAH - Agile',
+    minWidth: 760,
+    minHeight: 520,
+    title: 'YAH - 工单管理器',
     icon: path.join(__dirname, '..', 'assets', 'yah.ico'),
     frame: false,
     transparent: true,
@@ -688,25 +673,82 @@ function openAgileWindow(managerId) {
     },
   });
   attachWindowBounds(boundsKey, win);
-
-  const url = new URL(`${LOCAL_URL}/agile.html`);
+  const url = new URL(`${LOCAL_URL}/tickets.html`);
   url.searchParams.set('shell', 'electron');
-  url.searchParams.set('managerId', id);
+  if (managerId) url.searchParams.set('managerId', String(managerId));
   win.loadURL(url.toString());
   win.once('ready-to-show', () => {
     if (!win.isDestroyed()) win.show();
   });
   win.on('closed', () => {
-    if (agileWindows.get(id) === win) agileWindows.delete(id);
+    if (ticketManagerWindows.get(id) === win) ticketManagerWindows.delete(id);
   });
   win.webContents.setWindowOpenHandler(({ url: target }) => {
     if (/^https?:/i.test(target)) shell.openExternal(target);
     return { action: 'deny' };
   });
-  win.webContents.on('will-navigate', (event) => {
-    event.preventDefault();
+  win.webContents.on('will-navigate', (event) => event.preventDefault());
+  ticketManagerWindows.set(id, win);
+  return win.id;
+}
+
+function openTicketWindow(ticketId, managerId = '') {
+  const id = String(ticketId || '').trim();
+  if (!id) return null;
+  const existing = ticketWindows.get(id);
+  if (existing && !existing.isDestroyed()) {
+    if (existing.isMinimized()) existing.restore();
+    existing.show();
+    existing.focus();
+    return existing.id;
+  }
+  const boundsKey = `ticket:${id}`;
+  const bounds = boundsForWindow(boundsKey, {
+    width: 1240,
+    height: 860,
+    minWidth: 820,
+    minHeight: 560,
   });
-  agileWindows.set(id, win);
+  const win = new BrowserWindow({
+    ...bounds,
+    minWidth: 820,
+    minHeight: 560,
+    title: 'YAH - 工单',
+    icon: path.join(__dirname, '..', 'assets', 'yah.ico'),
+    frame: false,
+    transparent: true,
+    backgroundColor: '#00000000',
+    roundedCorners: false,
+    thickFrame: true,
+    hasShadow: false,
+    show: false,
+    resizable: true,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false,
+      spellcheck: false,
+    },
+  });
+  attachWindowBounds(boundsKey, win);
+  const url = new URL(`${LOCAL_URL}/ticket.html`);
+  url.searchParams.set('shell', 'electron');
+  url.searchParams.set('ticketId', id);
+  if (managerId) url.searchParams.set('managerId', String(managerId));
+  win.loadURL(url.toString());
+  win.once('ready-to-show', () => {
+    if (!win.isDestroyed()) win.show();
+  });
+  win.on('closed', () => {
+    if (ticketWindows.get(id) === win) ticketWindows.delete(id);
+  });
+  win.webContents.setWindowOpenHandler(({ url: target }) => {
+    if (/^https?:/i.test(target)) shell.openExternal(target);
+    return { action: 'deny' };
+  });
+  win.webContents.on('will-navigate', (event) => event.preventDefault());
+  ticketWindows.set(id, win);
   return win.id;
 }
 
@@ -790,10 +832,14 @@ function createWindow() {
   mainWindow.on('close', saveBounds);
   mainWindow.on('closed', () => {
     mainWindow = null;
-    for (const win of [...agileWindows.values()]) {
+    for (const win of [...ticketManagerWindows.values()]) {
       if (!win.isDestroyed()) win.close();
     }
-    agileWindows.clear();
+    ticketManagerWindows.clear();
+    for (const win of [...ticketWindows.values()]) {
+      if (!win.isDestroyed()) win.close();
+    }
+    ticketWindows.clear();
     for (const entry of [...contentWindows.values()]) {
       if (!entry.win.isDestroyed()) entry.win.close();
     }
@@ -885,7 +931,12 @@ if (gotLock) {
       win.webContents.send('viewer:ask', payload);
       return true;
     });
-    ipcMain.handle('agile:open', (_event, managerId) => openAgileWindow(managerId));
+    ipcMain.handle('tickets:open', (_event, managerId) =>
+      openTicketManagerWindow(managerId)
+    );
+    ipcMain.handle('ticket:open', (_event, ticketId, managerId) =>
+      openTicketWindow(ticketId, managerId)
+    );
     ipcMain.handle('system-node:open', (_event, nodeId) =>
       openSystemNodeWindow(nodeId)
     );
@@ -904,6 +955,9 @@ if (gotLock) {
       }
       return openChatWindow(sessionId, options);
     });
+    ipcMain.handle('chat:open-external', (_event, sessionId, options) =>
+      openChatWindow(sessionId, options)
+    );
     ipcMain.on('content:update', (_event, payload) => {
       const key = String(payload?.key || '');
       if (!key) return;

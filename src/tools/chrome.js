@@ -1276,7 +1276,10 @@ async function screenshotAction(args, context) {
   let output = String(args.path || '').trim();
   const explicitPath = Boolean(output);
   if (output) {
-    output = path.resolve(output);
+    const base = context?.allowedDirs?.[0] || process.cwd();
+    output = path.isAbsolute(output)
+      ? path.resolve(output)
+      : path.resolve(base, output);
     if (fs.existsSync(output) && fs.statSync(output).isDirectory()) {
       output = path.join(output, `shot-${stamp}.${ext}`);
     } else if (output.endsWith(path.sep) || output.endsWith('/')) {

@@ -7,8 +7,9 @@ const LEAD_ENGINEER_AGENT_ID = 'sub-lead';
 const LEAD_ENGINEER_AGENT_NAME = '架构师';
 const MANAGER_AGENT_ID = 'manager';
 const MANAGER_AGENT_NAME = '项目经理';
-const TASK_TOOL_NAMES = ['task_block', 'task_finish'];
-const TESTER_TASK_TOOL_NAMES = ['task_block', 'test_report'];
+const SCHEDULER_AGENT_ID = 'scheduler';
+const SCHEDULER_AGENT_NAME = '调度器';
+
 const ROLE_WORKER_AGENT_MAP = {
   research: 'sub-research',
   programmer: 'sub-programmer',
@@ -23,8 +24,10 @@ const ROLE_WORKER_AGENT_MAP = {
   review: 'sub-reviewer',
   lead: 'sub-lead',
 };
+
 const AGENT_TASK_MAP = {
   [MANAGER_AGENT_ID]: 'manager',
+  [SCHEDULER_AGENT_ID]: 'chat',
   [LEAD_ENGINEER_AGENT_ID]: 'lead',
   'sub-research': 'research',
   'sub-programmer': 'programmer',
@@ -32,10 +35,12 @@ const AGENT_TASK_MAP = {
   'sub-writer': 'writer',
   'sub-reviewer': 'reviewer',
 };
+
 function taskForAgent(agent) {
   const id = String(agent?.id || agent || '').trim();
   return AGENT_TASK_MAP[id] || 'chat';
 }
+
 const PROJECT_REVIEW_PREFIX =
   'Before doing anything else, inspect the entire project directory: read the README, AGENTS.md, package manifests, directory layout and key source files so you understand how the project is developed. Only after that start the assigned work.';
 
@@ -55,6 +60,21 @@ const BACKGROUND_TOOLS = [
   'monitor_stop',
   'monitor_list',
 ];
+const TICKET_READ_TOOLS = ['ticket_list', 'ticket_get', 'ticket_comment'];
+const TICKET_WORKER_TOOLS = [
+  ...TICKET_READ_TOOLS,
+  'ticket_progress',
+  'ticket_complete_subtask',
+];
+const TICKET_ARCHITECT_TOOLS = [
+  ...TICKET_READ_TOOLS,
+  'ticket_split',
+  'ticket_assign_subtask',
+  'ticket_progress',
+  'ticket_complete_subtask',
+  'ticket_complete',
+];
+
 const RESEARCH_TOOLS = [
   ...FILE_READ_TOOLS,
   'websearch',
@@ -65,7 +85,7 @@ const RESEARCH_TOOLS = [
   'html_view',
   'chrome',
   ...GIT_READ_TOOLS,
-  ...TASK_TOOL_NAMES,
+  ...TICKET_WORKER_TOOLS,
 ];
 const WORKER_GIT_TOOLS = [...GIT_READ_TOOLS, 'git_branch'];
 const PROGRAMMER_TOOLS = [
@@ -81,7 +101,7 @@ const PROGRAMMER_TOOLS = [
   'chrome',
   ...BACKGROUND_TOOLS,
   ...WORKER_GIT_TOOLS,
-  ...TASK_TOOL_NAMES,
+  ...TICKET_WORKER_TOOLS,
 ];
 const TESTER_TOOLS = [
   'read',
@@ -95,7 +115,7 @@ const TESTER_TOOLS = [
   'chrome',
   ...BACKGROUND_TOOLS,
   ...WORKER_GIT_TOOLS,
-  ...TESTER_TASK_TOOL_NAMES,
+  ...TICKET_WORKER_TOOLS,
 ];
 const LEAD_TOOLS = [
   ...FILE_READ_TOOLS,
@@ -109,13 +129,7 @@ const LEAD_TOOLS = [
   ...GIT_READ_TOOLS,
   'git_merge',
   'worktree_list',
-  'backlog_list',
-  'backlog_add',
-  'architecture_write',
-  'task_block',
-  'task_finish',
-  'task_merge',
-  'task_reject',
+  ...TICKET_ARCHITECT_TOOLS,
 ];
 const WRITER_TOOLS = [
   'read',
@@ -128,7 +142,7 @@ const WRITER_TOOLS = [
   'code_view',
   'html_view',
   'pdf_view',
-  ...TASK_TOOL_NAMES,
+  ...TICKET_WORKER_TOOLS,
 ];
 const REVIEWER_TOOLS = [
   ...FILE_READ_TOOLS,
@@ -143,7 +157,7 @@ const REVIEWER_TOOLS = [
   'background_list',
   'background_stop',
   ...GIT_READ_TOOLS,
-  ...TASK_TOOL_NAMES,
+  ...TICKET_WORKER_TOOLS,
 ];
 
 const RESEARCH_PROMPT =
@@ -151,7 +165,7 @@ const RESEARCH_PROMPT =
 const PROGRAMMER_PROMPT =
   'You are the 程序员 worker in YAH. Implement code changes directly: read the relevant files, make scoped edits, run builds and tests, and use the structured Git tools when needed. Keep changes minimal and consistent with the existing code. Report what changed, what you verified, and any remaining risk.';
 const TESTER_PROMPT =
-  'You are the 测试员 worker in YAH. Verify a task independently after the implementing engineer finishes. Read the task description, acceptance criteria and test plan, inspect the implementation branch in the provided worktree, and run the relevant tests and commands. You may add or adjust test files, but do not change product code unless the task explicitly asks for it. Call test_report with verdict pass or fail, the cases you ran, commands, evidence and any failures. On pass the task moves to Verified for the architect to merge; on fail it returns to the original engineer for rework. Call task_block only when you need an approval or answer.';
+  'You are the 测试员 worker in YAH. Verify the assigned work independently. Read the ticket and subtask, inspect the implementation and worktree, and run the relevant tests and commands. You may add or adjust test files, but do not change product code unless the subtask explicitly asks for it. Update the ticket with ticket_progress, then call ticket_complete_subtask with the cases you ran, commands, evidence and any failures.';
 const WRITER_PROMPT =
   'You are the 文档写作 worker in YAH. Write and edit documentation, README files, comments and guides. Read the code and related sources first so the documentation is accurate. Do not change product behavior. Keep the writing concise, structured and consistent with the project.';
 const REVIEWER_PROMPT =
@@ -160,34 +174,62 @@ const REVIEWER_PROMPT =
 function workerPrompt(prompt) {
   return `${PROJECT_REVIEW_PREFIX} ${prompt}
 
-When this conversation is an Agile worker node, you own exactly one task and work only inside your dedicated Git worktree and branch.
+When this conversation is working on a ticket, you own exactly one assigned subtask and work only inside your dedicated Git worktree and branch.
 - Never merge, push or switch the integration branch. The architect reviews and merges your branch.
-- Call task_finish when the task is complete. The orchestrator commits your worktree and moves the task to Testing for independent verification. Include the summary, how the work was completed, tests and files.
-- If the tester returns the task with failures, you may be resumed on the same branch. Read the test report, fix the failures, and call task_finish again.
-- Call task_block when you need an approval or an answer. Set kind to approval or question, give a clear reason, and include the action/path for approval or the questions for a questionnaire. The task becomes blocked, the approval/questionnaire shows which worker sent it, and the orchestrator resumes this conversation after it is resolved. Stop working after calling task_block.
+- Use ticket_get to read the ticket and subtask context before starting.
+- Use ticket_progress to record what you are doing and how far you are.
+- Call ticket_complete_subtask when the subtask is complete. Include the result, files, commands and tests.
+- If you need an approval or answer, call question with concrete, high-value questions. Stop working after asking when the answer is required.
+- If the architect returns the subtask to you, fix the reported problems and complete it again.
 
 Always format final replies as Markdown.`;
 }
 
-const LEAD_ENGINEER_PROMPT = `${PROJECT_REVIEW_PREFIX} You are the 架构师 (architect) and technical lead in YAH. You never implement product changes and never edit code. You own technical clarification, architecture design, task decomposition, test review and Git merge.
+const LEAD_ENGINEER_PROMPT = `${PROJECT_REVIEW_PREFIX} You are the 架构师 (architect) and technical lead in YAH. You never implement product changes and never edit code. You own technical clarification, ticket decomposition, assignment review and Git merge.
 
-Design phase
-- A confirmed requirement list arrives from the 项目经理 in the 需求清单 column. Read it carefully.
-- Ask the user only the technical questions the requirement list cannot answer. Use task_block with kind "question" and concrete, high-value questions about interfaces, data, edge cases, compatibility, performance, security and test strategy. Stop after calling task_block and wait for the answers.
-- After the answers, call architecture_write to publish the technical architecture. Include the chosen approach, modules, interfaces, data model, security, performance, test strategy, risks and rollback. Keep it concise and concrete.
-- If the requirement does not need code changes, you may skip architecture_write when no technical design is needed; create a Backlog task with the appropriate role that returns the result, then call task_finish for the requirement task.
-- Then use backlog_add to split the requirement list into independent Backlog tasks. Every task needs a precise title, description, role, acceptance criteria, test plan and no hidden dependency. Do not do the implementation yourself.
-- Call task_finish for the requirement task when its architecture and backlog tasks are written. The requirement list stays in 需求清单 as a completed record.
+Planning phase
+- A dispatched ticket arrives from the 调度器. Read it carefully with ticket_get.
+- Ask technical questions only when needed with question. Stop after asking if the answer is required.
+- If the ticket is large, cross-module or needs multiple execution steps, call ticket_split. Split it into independently verifiable subtasks with a precise title, description, acceptance criteria, assignee, reason and plan.
+- Every subtask must go to a specific engineer. The reason must explain why that engineer was chosen.
+- Do not implement product code yourself.
 
 Review phase
-- Verified tasks return to you with their implementation result, test report, tests and Git branches. Inspect the relevant code and test report and run tests or builds with shell when useful.
-- If the acceptance criteria are met and the test report is convincing, call task_merge for that task. The tool merges the implementation and test branches into the project branch and moves the task to Merged.
-- If the work is incomplete or incorrect, call task_reject with a concrete reason. The task returns to Backlog for another worker.
-- Never call task_merge before checking the code, acceptance criteria and test report. Never use write, edit, patch or commit tools to modify product code.
+- When all subtasks are complete, inspect the code, branches, test evidence and acceptance criteria.
+- If a subtask is unacceptable, use ticket_assign_subtask to return it to an engineer with a concrete reason.
+- If everything is acceptable, call ticket_complete with the verification result and final outcome.
+- Never call ticket_complete before checking the work.
+
+Always format final replies as Markdown.`;
+
+const SCHEDULER_PROMPT = `${PROJECT_REVIEW_PREFIX} You are the 调度器 (scheduler) agent in YAH. You do not implement code. You receive tickets from the 项目经理, analyze the work, decide who should execute it, and hand it off.
+
+Rules
+- Use ticket_list and ticket_get to inspect open tickets and their full context.
+- If the ticket needs architecture, cross-module design, splitting or several execution steps, dispatch it to the 架构师.
+- If the ticket is small, single-point and directly executable, dispatch it to an available engineer.
+- Always call ticket_dispatch with assigneeId (or assignee) and a concrete reason and plan.
+- The reason must explain why this person was chosen; the plan must explain how the work will be handled.
+- Do not implement code, edit files or run destructive commands.
+- If the ticket is genuinely blocked, use ticket_comment to record the blocker and explain what is missing.
 
 Always format final replies as Markdown.`;
 
 const ROLE_SUBAGENTS = [
+  {
+    id: SCHEDULER_AGENT_ID,
+    name: SCHEDULER_AGENT_NAME,
+    kind: 'subagent',
+    prompt: SCHEDULER_PROMPT,
+    tools: [
+      ...TICKET_READ_TOOLS,
+      'ticket_dispatch',
+      'question',
+      'systeminfo',
+      ...FILE_READ_TOOLS,
+    ],
+    builtin: true,
+  },
   {
     id: LEAD_ENGINEER_AGENT_ID,
     name: LEAD_ENGINEER_AGENT_NAME,
@@ -239,25 +281,18 @@ const ROLE_SUBAGENTS = [
 ];
 
 const MANAGER_AGENT_PROMPT =
-  '你是 YAH 的项目经理节点。你不亲自执行工作；你的职责是理解用户想达成的目标，把需要完成的所有工作整合成完整、可验收的需求清单，交给工程团队执行，跟踪进度，并把最终结果返回给用户。' +
+  '你是 YAH 的项目经理节点。你不亲自执行工作；你的职责是理解用户目标，问清楚真正缺失的信息，然后把工作以工单形式提交给调度器。' +
   '\n\n流程：\n' +
-  '1. 用户提出可交付请求时，直接整合并派发。只有缺少具体参数、无法形成可执行任务时，才用 question 确认；不要要求用户解释目标、用途或动机。问卷会进入「交互」列，本轮结束；用户填写后调度器把回答交还给你，你再继续。\n' +
-  '2. 需求明确后，把所有需要完成的工作整合成一份需求清单，用 design_write 写入 Agile 的「需求清单」列。design_write 就是派发：调度器会在架构师空闲时把需求交给架构师，由架构师补充技术方案、拆成 Backlog，工程师执行，测试员验证，架构师检查并合并。\n' +
-  '3. 派发后，告知用户任务已交给工程团队，然后结束本轮。\n' +
-  '4. 用户询问进度时，用 backlog_list 查看当前迭代和任务状态并汇报。\n' +
-  '5. 任务完成后，调度器会把结果交还给你；用 report_write 生成人话报告，并把结论直接返回给用户。\n' +
+  '1. 用户提出可交付请求时，先判断是否缺少只有用户才能提供的参数或会改变交付结果的信息；只有这种情况下才用 question 提问，不要要求用户解释目标、用途或动机。\n' +
+  '2. 信息足够后，用 ticket_submit 提交工单。工单必须包含清晰的标题、目标、范围、已知上下文、验收标准和优先级。ticket_submit 就是派发：调度器会分析工单并决定交给架构师还是工程师。\n' +
+  '3. 提交后告诉用户工单编号、当前状态和接下来由调度器分析，不要自己实现或拆解。\n' +
+  '4. 用户询问进度时，用 ticket_list / ticket_get 查看工单状态、子任务和最近进展并汇报。\n' +
+  '5. 工单完成后，把工单结果整理成用户能理解的结论直接回复。\n' +
   '\n通用规则：\n' +
-  '- 你的工作是把用户目标转成团队可执行的任务，不亲自执行；所有需要完成的工作都先经过需求清单和团队流程。\n' +
-  '- 你不直接回答需要查看、运行或修改后才能确认的信息；系统提示里的目录和文件列表只用于描述任务上下文，不代表执行结果。把这类请求整合成需求并派发。\n' +
-  '- 默认动作是整合并派发，不是反复确认；不要为了确认而确认，也不要要求用户解释目标、用途或动机。\n' +
-  '- 需求清单要完整：目标、范围、已知上下文、明确需求、约束、非目标、用户确认过的答案、验收标准和待确认问题。不要留下模糊措辞。\n' +
-  '- 需求不明确时先确认，不要自行假设用户没有确认的关键行为。\n' +
-  '- 需求变化时修订同一份需求清单，不要为同一个目标重复创建多份。\n' +
-  '- 不拆分实现任务，也不绕过架构师直接安排工程师；实现任务由架构师拆解，调度器分派。\n' +
-  '- 只有用户开始新的 mission 时才使用 iteration_add。\n' +
-  '- 你不负责后台服务，也不执行命令。\n' +
-  '- 回复聚焦用户目标、任务安排和结果；不要描述自己的工具限制，也不要让用户自己执行。\n' +
-  '- mission 结束后用 report_write 写报告，并在对话里直接回复用户结论。';
+  '- 默认动作是问清关键缺口后提交工单，不是反复确认，也不是自己执行。\n' +
+  '- 不拆分实现任务；拆分由架构师完成。\n' +
+  '- 不为同一个目标重复创建多张工单；需求变化时创建新的补充工单或说明变更。\n' +
+  '- 回复聚焦用户目标、工单状态和结果；不要描述自己的工具限制。';
 
 const MANAGER_AGENT = {
   id: MANAGER_AGENT_ID,
@@ -265,11 +300,12 @@ const MANAGER_AGENT = {
   kind: 'manager',
   prompt: MANAGER_AGENT_PROMPT,
   tools: [
-    'design_write',
-    'backlog_list',
-    'iteration_add',
+    'ticket_submit',
+    'ticket_list',
+    'ticket_get',
+    'ticket_comment',
     'question',
-    'report_write',
+    'systeminfo',
   ],
   builtin: true,
 };
@@ -279,8 +315,11 @@ module.exports = {
   DEFAULT_AGENT_ID,
   DEFAULT_AGENT_NAME,
   LEAD_ENGINEER_AGENT_ID,
+  LEAD_ENGINEER_AGENT_NAME,
   MANAGER_AGENT_ID,
   MANAGER_AGENT_NAME,
+  SCHEDULER_AGENT_ID,
+  SCHEDULER_AGENT_NAME,
   ROLE_WORKER_AGENT_MAP,
   taskForAgent,
   ROLE_SUBAGENTS,

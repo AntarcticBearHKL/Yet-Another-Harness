@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>YAH - 工单</title>
+    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="titlebar.css" />
+    <link rel="stylesheet" href="tickets.css" />
+  </head>
+  <body class="ticket-window">
+    <header id="app-titlebar" class="app-titlebar">
+      <div class="app-titlebar-controls">
+        <button id="titlebar-min" class="app-titlebar-button" type="button" aria-label="最小化">–</button>
+        <button id="titlebar-max" class="app-titlebar-button" type="button" aria-label="最大化">□</button>
+        <button id="titlebar-close" class="app-titlebar-button close" type="button" aria-label="关闭">×</button>
+      </div>
+    </header>
+    <main class="ticket-shell">
+      <header class="ticket-top">
+        <div class="ticket-top-main">
+          <div id="ticket-key" class="tickets-kicker">TICKET</div>
+          <h1 id="ticket-title">加载中…</h1>
+          <div id="ticket-meta" class="ticket-meta"></div>
+        </div>
+        <div class="ticket-top-side">
+          <span id="ticket-status" class="ticket-status">-</span>
+          <button id="ticket-retry" class="tickets-button hidden" type="button">重新开始</button>
+        </div>
+      </header>
+      <div class="ticket-progress-wrap">
+        <div class="ticket-progress-head">
+          <span>整体进度</span>
+          <span id="ticket-progress-value">0%</span>
+        </div>
+        <div class="ticket-progress"><span id="ticket-progress-bar"></span></div>
+      </div>
+      <section id="ticket-flow" class="ticket-flow"></section>
+      <section class="ticket-panels">
+        <article class="ticket-panel">
+          <h2>目标</h2>
+          <div id="ticket-description" class="ticket-copy"></div>
+          <h2>验收标准</h2>
+          <div id="ticket-acceptance" class="ticket-copy"></div>
+        </article>
+        <article class="ticket-panel">
+          <h2>调度计划</h2>
+          <div id="ticket-plan" class="ticket-copy"></div>
+          <h2>最终结果</h2>
+          <div id="ticket-result" class="ticket-copy"></div>
+        </article>
+      </section>
+      <section class="ticket-section">
+        <div class="ticket-section-head">
+          <h2>子任务与分配</h2>
+          <span id="ticket-subtask-count" class="tickets-summary"></span>
+        </div>
+        <div id="ticket-subtasks" class="ticket-subtasks"></div>
+      </section>
+      <section class="ticket-section">
+        <div class="ticket-section-head">
+          <h2>实际流转</h2>
+          <span class="tickets-summary">谁 · 为什么 · 做了什么 · 结果</span>
+        </div>
+        <div id="ticket-timeline" class="ticket-timeline"></div>
+      </section>
+    </main>
+    <script src="tickets-window.js"></script>
+  </body>
+</html>

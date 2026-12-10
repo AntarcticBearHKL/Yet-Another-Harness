@@ -716,210 +716,120 @@ const OMO = [
   MONITOR_LIST,
 ];
 
-const TASK_TOOLS = [
+const TICKET_TOOLS = [
   fn(
-    'design_write',
-    'Product manager (项目经理) only. This is the single dispatch path: integrate all the work the user wants into a complete requirement list, then write it into the 需求清单 column. The orchestrator hands it to the architect (架构师) when the architect is idle. First use question until the requirements are fully clarified and confirmed. Include goal, scope, known context, explicit requirements, constraints, non-goals, confirmed user answers, acceptance and open questions. Use designId to revise an existing requirement list.',
+    'ticket_submit',
+    'Product manager (????) only. Submit a work order after the missing user-only information has been clarified. The scheduler analyzes the ticket and dispatches it. Include a clear title, description, acceptance criteria and priority.',
     {
-      iterationId: str('Iteration id; omit to use or create the active iteration'),
-      designId: str('Existing requirement list task id to revise; omit to create a new one'),
-      title: str('Requirement list title'),
-      goal: str('Mission goal / desired outcome'),
-      description: str('Additional precise requirement context'),
-      scope: str('Included scope and boundaries'),
-      requirements: arr('Explicit user requirements', { type: 'string' }),
-      constraints: arr('Technical or product constraints', { type: 'string' }),
-      outOfScope: arr('Explicit non-goals', { type: 'string' }),
-      answers: arr('Confirmed user answers from the question tool', {
-        type: 'string',
-      }),
-      openQuestions: arr('Questions still open for the user', {
-        type: 'string',
-      }),
+      title: str('Ticket title'),
+      description: str('Goal, scope, known context and explicit requirements'),
       acceptance: str('Definition of done and acceptance criteria'),
+      priority: str('low, normal, high or urgent'),
     },
-    ['title']
+    ['title', 'description']
   ),
   fn(
-    'architecture_write',
-    'Architect (架构师) only. Publish the technical architecture for the current requirement list before decomposing tasks. It is appended to the requirement card as a 技术方案 section, so requirements and technical design stay together.',
+    'ticket_list',
+    'List tickets for the current project with status, progress, assignee and subtask count.',
+    {}
+  ),
+  fn(
+    'ticket_get',
+    'Read one ticket, including its flow, assignee, subtasks and recent execution steps.',
+    { ticketId: str('Ticket id') },
+    ['ticketId']
+  ),
+  fn(
+    'ticket_dispatch',
+    'Scheduler only. Analyze a ticket and dispatch it to the architect or an engineer. The reason explains why this person was chosen; the plan explains how the work will be handled.',
     {
-      designId: str('Requirement list task id; defaults to the architect current requirement list'),
-      summary: str('Architecture summary and chosen approach'),
-      modules: arr('Modules, responsibilities and boundaries', { type: 'string' }),
-      interfaces: arr('APIs, events, data contracts and call flows', {
-        type: 'string',
-      }),
-      data: arr('Data model, storage and migration notes', { type: 'string' }),
-      security: arr('Security, permissions and privacy notes', { type: 'string' }),
-      performance: arr('Performance and scaling notes', { type: 'string' }),
-      testStrategy: arr('Test strategy, environments and acceptance checks', {
-        type: 'string',
-      }),
-      risks: arr('Risks, trade-offs and rollback plan', { type: 'string' }),
-      alternatives: arr('Alternatives considered and why rejected', {
-        type: 'string',
-      }),
+      ticketId: str('Ticket id'),
+      assigneeId: str('Assignee session id, name or role label'),
+      assignee: str('Fallback assignee name or role label'),
+      size: str('small or large'),
+      reason: str('Why this assignee was chosen'),
+      plan: str('How the assignee should approach the work'),
     },
-    ['summary']
+    ['ticketId', 'reason']
   ),
   fn(
-    'backlog_list',
-    'Product manager or architect. List the current iteration with requirement lists and every task, including column, assignee, review state, blocked reason, branches and result.',
-    { iterationId: str('Iteration id; omit to use the active iteration') }
-  ),
-  fn(
-    'backlog_add',
-    'Architect (架构师) only. Decompose the requirement list into independent implementation tasks and add them to Backlog. Use dependsOn for real dependencies; keep tasks independently reviewable. Every task should include acceptance and a test plan.',
+    'ticket_split',
+    'Architect only. Split a ticket into independently verifiable subtasks, assign each subtask to an engineer, and record why and how it will be handled.',
     {
-      iterationId: str('Iteration id; omit to use the requirement iteration'),
-      designId: str('Requirement list task id; defaults to the architect current requirement list'),
-      goal: str('Mission goal used by the Report Hub'),
-      tasks: arr('Backlog tasks', {
+      ticketId: str('Ticket id'),
+      reason: str('Why the ticket needs to be split'),
+      subtasks: arr('Subtasks', {
         type: 'object',
         properties: {
-          title: str('Task title'),
-          description: str('Task description and context'),
-          role: str('Work role: research, programmer, tester, writer or reviewer'),
-          acceptance: str('Acceptance criteria used by the architect review'),
-          testPlan: str('What the tester should verify, with cases or commands'),
-          dependsOn: arr('Task ids that must be merged first', {
-            type: 'string',
-          }),
+          title: str('Subtask title'),
+          description: str('Subtask goal and context'),
+          acceptance: str('Subtask acceptance criteria'),
+          assigneeId: str('Engineer session id, name or role label'),
+          assignee: str('Fallback engineer name or role label'),
+          reason: str('Why this engineer was chosen'),
+          plan: str('How the engineer should handle it'),
         },
-        required: ['title'],
+        required: ['title', 'description', 'acceptance'],
       }),
     },
-    ['tasks']
+    ['ticketId', 'subtasks']
   ),
   fn(
-    'iteration_add',
-    'Product manager only. Create a new Agile iteration and return its id.',
-    { goal: str('Iteration goal / mission name') }
-  ),
-  fn(
-    'task_block',
-    'Worker only. Block the current task and create an approval or questionnaire node. The node records which worker sent it. After the user resolves it, the orchestrator unblocks the task and resumes the same worker. Stop working after calling this.',
+    'ticket_assign_subtask',
+    'Architect or scheduler. Reassign a subtask to another engineer with a concrete reason. The subtask returns to the assigned state and starts when the engineer is free.',
     {
-      kind: str('approval or question'),
-      reason: str('Why the task is blocked; shown on the task and the node'),
-      action: str('Approval only: action or tool that needs approval'),
-      path: str('Approval only: file or resource path'),
-      questions: arr('Question only: questions to ask', {
-        type: 'object',
-        properties: {
-          question: str('Complete question text'),
-          header: str('Very short label'),
-          options: arr('Available choices', {
-            type: 'object',
-            properties: {
-              label: str('Display text'),
-              description: str('Explanation of choice'),
-            },
-            required: ['label', 'description'],
-          }),
-          multiple: bool('Allow selecting more than one choice'),
-        },
-        required: ['question', 'header'],
-      }),
-      mode: str('Question only: blocking or timed'),
-      timeoutSeconds: num('Question only: timed timeout in seconds'),
+      ticketId: str('Ticket id'),
+      subtaskId: str('Subtask id'),
+      assigneeId: str('Engineer session id, name or role label'),
+      assignee: str('Fallback engineer name or role label'),
+      reason: str('Why this subtask is reassigned'),
     },
-    ['kind', 'reason']
+    ['ticketId', 'subtaskId', 'reason']
   ),
   fn(
-    'task_finish',
-    'Worker or architect. Submit the result of the current task. Worker tasks are committed to their engineer branch and move to Testing for independent verification. Architect requirement tasks are marked ready after the requirement list has been decomposed.',
+    'ticket_progress',
+    'Worker or architect. Record progress for a ticket or subtask, including what was done and how far it is.',
     {
-      taskId: str('Task id; defaults to the current task'),
-      summary: str('What was accomplished'),
-      how: arr('Steps describing how the task was completed', { type: 'string' }),
-      files: arr('Files created or changed', { type: 'string' }),
-      commands: arr('Commands run', { type: 'string' }),
-      tests: arr('Tests and outcomes', {
-        type: 'object',
-        properties: {
-          name: str('Test name'),
-          status: str('passed, failed or skipped'),
-        },
-      }),
-      artifacts: arr('Artifacts such as screenshots, reports or URLs', { type: 'string' }),
-      branches: arr('Git branches used by the worker', { type: 'string' }),
-      blockers: arr('Blockers that remain', { type: 'string' }),
-      followUps: arr('Suggested follow-up work', { type: 'string' }),
+      ticketId: str('Ticket id'),
+      subtaskId: str('Optional subtask id'),
+      percent: num('Progress percentage 0-100'),
+      note: str('What was done and what remains'),
     },
-    ['summary']
+    ['ticketId', 'percent', 'note']
   ),
   fn(
-    'test_report',
-    'Tester only. Record independent verification for the task in Testing. Pass moves the task to Verified for the architect to merge; fail returns it to Backlog for the original engineer to rework.',
+    'ticket_complete_subtask',
+    'Worker or architect. Mark a subtask complete and record the result, files, commands and verification evidence.',
     {
-      taskId: str('Task id; defaults to the current test task'),
-      verdict: str('pass or fail'),
-      summary: str('One-paragraph verdict in plain language'),
-      cases: arr('Test cases and results', {
-        type: 'object',
-        properties: {
-          name: str('Case name'),
-          command: str('Command or manual step'),
-          expected: str('Expected result'),
-          actual: str('Actual result'),
-          status: str('passed, failed or skipped'),
-        },
-      }),
-      commands: arr('Commands run', { type: 'string' }),
-      evidence: arr('Evidence such as logs, screenshots or URLs', {
-        type: 'string',
-      }),
-      failures: arr('Failures and reproduction steps', { type: 'string' }),
-      notes: str('Anything the architect or engineer should know'),
+      ticketId: str('Ticket id'),
+      subtaskId: str('Subtask id'),
+      result: str('Result, what changed and how it was verified'),
     },
-    ['verdict', 'summary']
+    ['ticketId', 'subtaskId', 'result']
   ),
   fn(
-    'task_merge',
-    'Architect (架构师) only. Verify a Verified task, merge its implementation and test branches into the project branch, and move the task to Merged. Call once per verified task after checking the acceptance criteria and test report.',
+    'ticket_complete',
+    'Architect or scheduler. Finish a ticket after checking acceptance criteria. Record the final result and verification.',
     {
-      taskId: str('Verified task id'),
-      summary: str('Review summary written into the merge result'),
+      ticketId: str('Ticket id'),
+      result: str('Final result and verification'),
     },
-    ['taskId']
+    ['ticketId', 'result']
   ),
   fn(
-    'task_reject',
-    'Architect (架构师) only. Reject a Verified task that does not meet the requirements or acceptance criteria. The task returns to Backlog with the review reason and is assigned again.',
+    'ticket_comment',
+    'Add a note to a ticket flow, such as a blocker, decision or explanation.',
     {
-      taskId: str('Verified task id'),
-      reason: str('What is incomplete or incorrect and must be reworked'),
+      ticketId: str('Ticket id'),
+      text: str('Comment text'),
     },
-    ['taskId', 'reason']
-  ),
-  fn(
-    'report_write',
-    'Product manager only. Write the final plain-language report for the user after the mission is complete. Use short sections, concrete examples and before/after behavior. Keep file paths and commands out of the main narrative; put them in technicalDetails.',
-    {
-      title: str('Report title'),
-      summary: str('One-paragraph answer to what happened'),
-      requested: str('What the user originally asked for'),
-      changes: arr('What now works, described for a non-technical reader', {
-        type: 'string',
-      }),
-      examples: arr('Concrete usage examples or before/after examples', {
-        type: 'string',
-      }),
-      howToTry: arr('Steps the user can follow to try it', { type: 'string' }),
-      verification: arr('What was tested, in plain language', { type: 'string' }),
-      notDone: arr('What is not done or still has risk', { type: 'string' }),
-      nextSteps: arr('Suggested next steps', { type: 'string' }),
-      technicalDetails: str('Optional technical details for engineers'),
-    },
-    ['summary']
+    ['ticketId', 'text']
   ),
 ];
 
 function mergedDefinitions() {
   const byName = new Map();
-  for (const definition of [...OPENCODE, ...OMO, ...TASK_TOOLS, ...GIT_TOOLS]) {
+  for (const definition of [...OPENCODE, ...OMO, ...TICKET_TOOLS, ...GIT_TOOLS]) {
     byName.set(definition.function.name, definition);
   }
   return [...byName.values()];
@@ -929,6 +839,6 @@ module.exports = {
   mergedDefinitions,
   OPENCODE,
   OMO,
-  TASK_TOOLS,
+  TICKET_TOOLS,
   GIT_TOOLS,
 };

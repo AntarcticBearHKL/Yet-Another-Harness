@@ -11,7 +11,10 @@ function subscribe(channel, callback) {
 contextBridge.exposeInMainWorld('yah', {
   openContent: (payload) => ipcRenderer.invoke('content:open', payload),
   askViewer: (payload) => ipcRenderer.invoke('viewer:ask', payload),
-  openAgileWindow: (managerId) => ipcRenderer.invoke('agile:open', managerId),
+  openTicketManager: (managerId) =>
+    ipcRenderer.invoke('tickets:open', managerId),
+  openTicketWindow: (ticketId, managerId) =>
+    ipcRenderer.invoke('ticket:open', ticketId, managerId),
   openSystemNodeWindow: (nodeId) =>
     ipcRenderer.invoke('system-node:open', nodeId),
   openConfigWindow: (kind) => ipcRenderer.invoke('config:open', kind),
@@ -19,6 +22,8 @@ contextBridge.exposeInMainWorld('yah', {
     ipcRenderer.invoke('archive:open', sessionId),
   openChatWindow: (sessionId, options) =>
     ipcRenderer.invoke('chat:open', sessionId, options),
+  openChatWindowExternal: (sessionId, options) =>
+    ipcRenderer.invoke('chat:open-external', sessionId, options),
   updateContent: (payload) => ipcRenderer.send('content:update', payload),
   onContentInit: (callback) => subscribe('content:init', callback),
   onContentUpdate: (callback) => subscribe('content:update', callback),

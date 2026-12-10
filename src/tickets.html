@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>YAH - 工单管理器</title>
+    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="titlebar.css" />
+    <link rel="stylesheet" href="tickets.css" />
+  </head>
+  <body class="tickets-window">
+    <header id="app-titlebar" class="app-titlebar">
+      <div class="app-titlebar-controls">
+        <button id="titlebar-min" class="app-titlebar-button" type="button" aria-label="最小化">–</button>
+        <button id="titlebar-max" class="app-titlebar-button" type="button" aria-label="最大化">□</button>
+        <button id="titlebar-close" class="app-titlebar-button close" type="button" aria-label="关闭">×</button>
+      </div>
+    </header>
+    <main class="tickets-shell">
+      <header class="tickets-top">
+        <div>
+          <div class="tickets-kicker">WORK ORDERS</div>
+          <h1>工单管理器</h1>
+          <div id="tickets-subtitle" class="tickets-subtitle">正在加载…</div>
+        </div>
+        <div class="tickets-top-actions">
+          <span id="tickets-summary" class="tickets-summary"></span>
+          <button id="tickets-refresh" class="tickets-button" type="button">刷新</button>
+        </div>
+      </header>
+      <section id="tickets-stats" class="tickets-stats"></section>
+      <section id="tickets-list" class="tickets-list"></section>
+      <div id="tickets-empty" class="tickets-empty hidden">
+        还没有工单。项目经理会在明确需求后提交工单。
+      </div>
+    </main>
+    <script src="tickets-window.js"></script>
+  </body>
+</html>

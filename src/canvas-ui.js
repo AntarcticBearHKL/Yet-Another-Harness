@@ -444,27 +444,10 @@ function canvasManagerTeam(manager, sessions = state.sessions) {
       session &&
       session.managerId === manager.id &&
       session.nodeRole !== 'manager' &&
+      session.nodeConfig?.scheduler !== true &&
       !session.subagent &&
       !session.archivedAt
   );
-}
-
-function openManagerAgile(managerId) {
-  const id = String(managerId || '').trim();
-  if (!id) return;
-  if (canvasWorkspaceMode()) {
-    const agileNode = canvasState.systemNodes.find(
-      (node) => node.managerId === id && node.type === 'agile'
-    );
-    openInlineAgile(id, agileNode?.id || null);
-    return;
-  }
-  const embedded = new URLSearchParams(location.search).get('embed') === '1';
-  if (!embedded && window.yah?.openAgileWindow) {
-    void window.yah.openAgileWindow(id);
-    return;
-  }
-  window.openAgile?.(id);
 }
 
 function buildCanvasManagerPanel(manager, team, node) {
@@ -528,7 +511,6 @@ function buildCanvasManagerPanel(manager, team, node) {
 }
 
 const CANVAS_SYSTEM_ICONS = {
-  agile: ACTION_ICONS.agile,
   orchestrator:
     '<path d="M4 12a8 8 0 0 1 14-5M20 12a8 8 0 0 1-14 5"/><path d="M18 3v4h-4M6 21v-4h4"/>',
   report:
@@ -543,9 +525,6 @@ const CANVAS_SYSTEM_ICONS = {
 
 function canvasSystemNodeStatus(node) {
   const status = String(node?.status || '');
-  if (node?.type === 'agile') {
-    return { label: '运行中', tone: 'running' };
-  }
   if (node?.type === 'orchestrator') {
     if (status === 'running') return { label: '运行中', tone: 'running' };
     if (status === 'paused') return { label: '已暂停', tone: 'idle' };
@@ -586,7 +565,6 @@ function canvasSystemNodeStatus(node) {
 }
 
 function canvasSystemNodeType(node) {
-  if (node?.type === 'agile') return 'Agile';
   if (node?.type === 'orchestrator') return '调度器';
   if (node?.type === 'report') return 'Report Hub';
   if (node?.type === 'approval') return '审批';
@@ -596,11 +574,6 @@ function canvasSystemNodeType(node) {
 }
 
 function canvasSystemNodeSummary(node) {
-  if (node?.type === 'agile') {
-    const counts = node.payload?.counts || {};
-    const label = node.payload?.boardLabel || 'Agile';
-    return `${label} · Backlog ${counts.backlog || 0} · 进行 ${counts.progress || 0} · 阻塞 ${counts.blocked || 0} · 待测试 ${counts.finished || 0} · 待合并 ${counts.verified || 0}`;
-  }
   if (node?.type === 'orchestrator') {
     const payload = node.payload || {};
     const boards = Array.isArray(payload.boardIds) ? payload.boardIds.length : 0;
@@ -723,7 +696,7 @@ function canvasReportSubtitle(node) {
   if (titles.length === 0) return '';
   const shown = titles.slice(0, 3).join(' · ');
   const extra = titles.length > 3 ? ` 等 ${titles.length} 个任务` : '';
-  return `Agile 任务：${shown}${extra}`;
+  return `任务：${shown}${extra}`;
 }
 
 function canvasReportMarkdown(markdown) {
@@ -871,18 +844,18 @@ function schedulerEventLabel(kind) {
   return SCHEDULER_EVENT_LABELS[kind] || '事件';
 }
 
-function buildSchedulerContent(node, agile, page) {
+function buildSchedulerContent(node, boardState, page) {
   const payload = node.payload || {};
   const roleMap = payload.roleMap || {};
   const boardId =
-    agile?.activeBoardId || (Array.isArray(payload.boardIds) ? payload.boardIds[0] : '');
+    boardState?.activeBoardId || (Array.isArray(payload.boardIds) ? payload.boardIds[0] : '');
   const board =
-    agile?.board ||
-    (Array.isArray(agile?.iterations)
-      ? agile.iterations.find((item) => item.id === boardId)
+    boardState?.board ||
+    (Array.isArray(boardState?.iterations)
+      ? boardState.iterations.find((item) => item.id === boardId)
       : null) ||
     null;
-  const tasks = Array.isArray(agile?.tasks) ? agile.tasks : [];
+  const tasks = Array.isArray(boardState?.tasks) ? boardState.tasks : [];
   const counts = schedulerCounts(tasks);
   const goal = String(
     board?.goal || payload.goals?.[boardId] || ''
@@ -1138,18 +1111,8 @@ async function refreshSchedulerPage(page) {
     );
     const node = data?.node;
     if (!node || node.type !== 'orchestrator') return;
-    let agile = null;
-    if (node.managerId) {
-      try {
-        agile = await requestJson(
-          `/api/agile?managerId=${encodeURIComponent(node.managerId)}`
-        );
-      } catch {
-        agile = null;
-      }
-    }
     if (!page.isConnected || page.dataset.request !== String(request)) return;
-    page.replaceChildren(buildSchedulerContent(node, agile, page));
+    page.replaceChildren(buildSchedulerContent(node, null, page));
     page.scrollTop = scrollTop;
   } catch (error) {
     console.error('refresh scheduler failed', error);
@@ -1387,33 +1350,7 @@ function buildSystemNodeCard(node, options = {}) {
   const steps = systemNodeSteps(node);
   if (steps) card.append(steps);
 
-  if (node.type === 'agile') {
-    const counts = node.payload?.counts || {};
-    const info = el('div', 'system-node-fields');
-    for (const [label, value] of [
-      ['迭代', node.payload?.boardLabel || '—'],
-      ['Backlog', String(counts.backlog || 0)],
-      ['In Progress', String(counts.progress || 0)],
-      ['Blocked', String(counts.blocked || 0)],
-      ['Testing', String(counts.finished || 0)],
-      ['Verified', String(counts.verified || 0)],
-      ['Merged', String(counts.merged || 0)],
-    ]) {
-      const row = el('div', 'system-node-field');
-      row.append(el('span', 'system-node-field-label', label));
-      row.append(el('span', 'system-node-field-value', value));
-      info.append(row);
-    }
-    card.append(info);
-    const foot = el('div', 'system-node-modal-actions');
-    foot.append(
-      systemNodeButton('打开 Agile 面板', async () => {
-        openManagerAgile(node.managerId);
-      })
-    );
-    foot.append(systemNodeButton('关闭', async () => closeSystemNodeModal()));
-    card.append(foot);
-  } else if (node.type === 'approval') {
+  if (node.type === 'approval') {
     const payload = node.payload || {};
     const info = el('div', 'system-node-fields');
     for (const [label, value] of [
@@ -1450,7 +1387,7 @@ function buildSystemNodeCard(node, options = {}) {
     const jobs = Array.isArray(node.payload?.jobs) ? node.payload.jobs : [];
     const list = el('div', 'system-node-jobs');
     if (jobs.length === 0) {
-      list.append(el('div', 'agile-empty', '还没有后台服务'));
+      list.append(el('div', 'workspace-dashboard-empty', '还没有后台服务'));
     } else {
       for (const job of jobs) {
         const row = el(
@@ -1565,9 +1502,7 @@ function buildCanvasSystemNode(node) {
   article.dataset.nodeId = node.id;
   const compact =
     canvasWorkspaceMode() &&
-    (node.type === 'agile' ||
-      node.type === 'orchestrator' ||
-      node.type === 'background');
+    (node.type === 'orchestrator' || node.type === 'background');
   const head = el('header', 'canvas-management-card-head');
   if (!compact) {
     const icon = el('span', 'canvas-management-card-icon');
@@ -1580,7 +1515,7 @@ function buildCanvasSystemNode(node) {
     el('span', 'canvas-management-card-title', node.title || canvasSystemNodeType(node))
   );
   article.append(head);
-  const titleOnly = node.type === 'agile' || node.type === 'orchestrator';
+  const titleOnly = node.type === 'orchestrator';
   if (!compact && !titleOnly) {
     const status = canvasSystemNodeStatus(node);
     const summary = canvasSystemNodeSummary(node);
@@ -1596,8 +1531,7 @@ function buildCanvasSystemNode(node) {
       return;
     }
     if (canvasWorkspaceMode()) {
-      if (node.type === 'agile') openManagerAgile(node.managerId);
-      else openSystemNodeWindow(node.id);
+      openSystemNodeWindow(node.id);
       return;
     }
     canvasState.selectedIds = new Set([node.id]);
@@ -1612,8 +1546,7 @@ function buildCanvasSystemNode(node) {
     }
     event.preventDefault();
     event.stopPropagation();
-    if (node.type === 'agile') openManagerAgile(node.managerId);
-    else openSystemNodeWindow(node.id);
+    openSystemNodeWindow(node.id);
   });
   return article;
 }
@@ -1621,15 +1554,9 @@ function buildCanvasSystemNode(node) {
 function openSystemNodeMenu(node, x, y) {
   const items = [
     {
-      label: node.type === 'agile' ? '打开 Agile 面板' : '打开面板',
-      icon:
-        node.type === 'agile'
-          ? ACTION_ICONS.agile
-          : '<path d="M5 12h14M13 6l6 6-6 6"/>',
-      action: () => {
-        if (node.type === 'agile') openManagerAgile(node.managerId);
-        else openSystemNodeWindow(node.id);
-      },
+      label: '打开面板',
+      icon: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+      action: () => openSystemNodeWindow(node.id),
     },
   ];
   if (node.type === 'orchestrator') {
@@ -1681,7 +1608,6 @@ function openSystemNodeMenuById(nodeId, x, y) {
 
 function canvasSystemNodesFor(managerId) {
   const order = {
-    agile: 0,
     orchestrator: 1,
     report: 2,
     approval: 3,
@@ -1703,14 +1629,13 @@ function canvasSystemNodesFor(managerId) {
 
 function managerGroupColumns(manager, team, systemNodes) {
   const order = {
-    agile: 0,
     orchestrator: 1,
     background: 2,
     report: 3,
     approval: 4,
     questionnaire: 5,
   };
-  const leftTypes = new Set(['agile', 'orchestrator', 'background']);
+  const leftTypes = new Set(['orchestrator', 'background']);
   const rightTypes = new Set(['report', 'approval', 'questionnaire']);
   const byOrder = (left, right) =>
     (order[left.type] ?? 9) - (order[right.type] ?? 9) ||
@@ -2326,23 +2251,54 @@ function openSystemNodeExternal(nodeId) {
   openSystemNodeWindow(id);
 }
 
-function openAgileExternal(managerId) {
+async function openSchedulerWindow(managerId) {
   const id = String(managerId || '').trim();
   if (!id) return;
-  if (window.yah?.openAgileWindow) {
-    Promise.resolve(window.yah.openAgileWindow(id)).catch((error) =>
-      console.error('open agile window failed', error)
+  try {
+    const data = await requestJson('/api/tickets/scheduler', {
+      method: 'POST',
+      body: { managerId: id },
+    });
+    const session = data?.session;
+    if (!session?.id) return;
+    if (!state.sessions.some((item) => item.id === session.id)) {
+      state.sessions.push(session);
+    }
+    if (window.yah?.openChatWindowExternal) {
+      await Promise.resolve(window.yah.openChatWindowExternal(session.id)).catch(
+        (error) => console.error('open scheduler window failed', error)
+      );
+      return;
+    }
+    if (window.yah?.openChatWindow) {
+      await Promise.resolve(window.yah.openChatWindow(session.id)).catch(
+        (error) => console.error('open scheduler window failed', error)
+      );
+      return;
+    }
+    openInlineChat(session.id);
+  } catch (error) {
+    console.error('ensure scheduler failed', error);
+  }
+}
+
+function openTicketManagerWindow(managerId) {
+  const id = String(managerId || '').trim();
+  if (window.yah?.openTicketManager) {
+    Promise.resolve(window.yah.openTicketManager(id)).catch((error) =>
+      console.error('open ticket manager failed', error)
     );
     return;
   }
-  openManagerAgile(id);
+  const url = new URL('/tickets.html', location.href);
+  if (id) url.searchParams.set('managerId', id);
+  window.open(url.toString(), '_blank');
 }
 
 function workspaceProjectToolbar(manager, systemNodes) {
   const bar = el('div', 'workspace-project-toolbar');
   const findNode = (type) =>
     systemNodes.find((node) => node.type === type) || null;
-  const scheduler = findNode('orchestrator');
   const background = findNode('background');
   const addTool = (label, action, disabled = false) => {
     const button = el('button', 'workspace-project-tool');
@@ -2352,13 +2308,7 @@ function workspaceProjectToolbar(manager, systemNodes) {
     button.addEventListener('click', action);
     bar.append(button);
   };
-  addTool(
-    '调度器',
-    () => {
-      if (scheduler) openSystemNodeExternal(scheduler.id);
-    },
-    !scheduler
-  );
+  addTool('调度器', () => openSchedulerWindow(manager.id));
   addTool(
     '后台',
     () => {
@@ -2366,7 +2316,7 @@ function workspaceProjectToolbar(manager, systemNodes) {
     },
     !background
   );
-  addTool('Agile', () => openAgileExternal(manager.id));
+  addTool('工单', () => openTicketManagerWindow(manager.id));
   addTool('团队内部', () => workspaceEnterTeam(manager));
   return bar;
 }
@@ -2374,7 +2324,7 @@ function workspaceProjectToolbar(manager, systemNodes) {
 function workspaceInteractionNodes(systemNodes) {
   return (systemNodes || []).filter(
     (node) =>
-      node.type === 'approval' ||
+      (node.type === 'approval' && node.status === 'pending') ||
       node.type === 'report' ||
       node.type === 'questionnaire'
   );
@@ -3386,19 +3336,6 @@ function openInlineNode(nodeId) {
   return true;
 }
 
-function openInlineAgile(managerId, nodeId = null) {
-  const id = String(managerId || '').trim();
-  if (!id) return false;
-  const selection = String(nodeId || '').trim();
-  canvasState.inlineChatSessionId = null;
-  canvasState.selectedIds = selection ? new Set([selection]) : new Set();
-  canvasState.selectedId = selection || null;
-  canvasState.selectedChildId = null;
-  canvasApplySelection();
-  showInlineFrame(`/agile.html?managerId=${encodeURIComponent(id)}&embed=1`);
-  return true;
-}
-
 function closeInlineChat() {
   canvasState.inlineChatSessionId = null;
   canvasState.inlineDetailOpen = false;
@@ -3548,7 +3485,7 @@ function resetManagerWorkspace(managerId) {
   );
   if (!manager) return;
   openConfirm({
-    text: '清空这个项目的所有记录？所有对话（项目经理、架构师、工程师）、交互项、Agile、调度器和报告都会清空，项目本身保留。',
+    text: '清空这个项目的所有记录？所有对话（项目经理、架构师、工程师）、交互项、后台和审批记录都会清空，项目本身保留。',
     action: async () => {
       await window.flushChats?.();
       try {
@@ -4030,7 +3967,6 @@ window.refreshCanvas = refreshCanvas;
 window.reloadCanvas = reloadCanvas;
 window.openInlineChat = openInlineChat;
 window.openInlineNode = openInlineNode;
-window.openInlineAgile = openInlineAgile;
 window.toggleWorkspaceSidebar = workspaceToggleSidebar;
 window.createCanvasManagerNode = createCanvasManagerNode;
 window.openCanvasNodeMenu = openCanvasNodeMenu;

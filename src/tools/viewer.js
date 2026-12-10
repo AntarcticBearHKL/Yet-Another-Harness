@@ -17,7 +17,8 @@ function integer(value, fallback = null) {
 async function resolveFile(args, context, tool) {
   const raw = String(args?.path || '').trim();
   if (!raw) throw new Error('path is required');
-  const abs = path.resolve(raw);
+  const base = context?.allowedDirs?.[0] || context?.cwd || process.cwd();
+  const abs = path.isAbsolute(raw) ? path.resolve(raw) : path.resolve(base, raw);
   await guardPath(abs, context, { tool });
   const stat = await fs.promises.stat(abs).catch(() => null);
   if (!stat) throw new Error(`path does not exist: ${abs}`);

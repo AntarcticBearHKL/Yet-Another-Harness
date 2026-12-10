@@ -436,13 +436,6 @@ const api = {
   dragMove: (point) => shell?.dragMove?.(point),
   dragEnd: () => shell?.dragEnd?.(),
   isMaximized: () => shell?.isMaximized?.() ?? Promise.resolve(false),
-  openAgileWindow: (managerId) => {
-    if (state.homeWindow && typeof window.openInlineAgile === 'function') {
-      window.openInlineAgile(managerId);
-      return Promise.resolve(null);
-    }
-    return shell?.openAgileWindow?.(managerId);
-  },
   openSystemNodeWindow: (nodeId) => {
     if (state.homeWindow && typeof window.openInlineNode === 'function') {
       window.openInlineNode(nodeId);
@@ -7547,8 +7540,6 @@ const ACTION_ICONS = {
   folder:
     '<path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/>',
   settings: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
-  agile:
-    '<path d="M4 4h4v16H4zM10 4h4v10h-4zM16 4h4v6h-4z"/>',
   archive:
     '<path d="M4 7h16v13H4zM3 4h18v3H3zM9 11h6"/>',
   minimize: '<path d="M4 12h16"/>',
@@ -9569,13 +9560,6 @@ function bindEvents() {
       }
       return;
     }
-    if (window.agileOverlayOpen?.()) {
-      if (event.key === 'Escape' && !event.isComposing) {
-        event.preventDefault();
-        window.handleAgileEscape?.();
-      }
-      return;
-    }
     if (window.mcpOverlayOpen?.()) {
       if (event.key === 'Escape' && !event.isComposing) {
         event.preventDefault();
@@ -9766,7 +9750,6 @@ function bindEvents() {
         Boolean(
           dom.goalOverlay && !dom.goalOverlay.classList.contains('hidden')
         ) ||
-        Boolean(window.agileOverlayOpen?.()) ||
         Boolean(window.canvasOverlayOpen?.()) ||
         state.composerOpen ||
         state.catalogOpen ||

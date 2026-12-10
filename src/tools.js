@@ -13,7 +13,7 @@ const mouseTools = require('./tools/mouse');
 const chromeTools = require('./tools/chrome');
 const viewerTools = require('./tools/viewer');
 const worknodeTools = require('./tools/worknode');
-const taskTools = require('./tools/tasks');
+const ticketTools = require('./tools/tickets');
 const gitTools = require('./tools/git');
 
 const TOOL_HANDLERS = {
@@ -32,17 +32,16 @@ const TOOL_HANDLERS = {
   background_start: processTools.backgroundStart,
   background_list: processTools.backgroundList,
   background_stop: processTools.backgroundStop,
-  design_write: taskTools.designWrite,
-  architecture_write: taskTools.architectureWrite,
-  backlog_list: taskTools.backlogList,
-  backlog_add: taskTools.backlogAdd,
-  iteration_add: taskTools.iterationAdd,
-  task_block: taskTools.taskBlock,
-  task_finish: taskTools.taskFinish,
-  test_report: taskTools.testReport,
-  task_merge: taskTools.taskMerge,
-  task_reject: taskTools.taskReject,
-  report_write: taskTools.reportWrite,
+  ticket_submit: ticketTools.ticketSubmit,
+  ticket_list: ticketTools.ticketList,
+  ticket_get: ticketTools.ticketGet,
+  ticket_dispatch: ticketTools.ticketDispatch,
+  ticket_split: ticketTools.ticketSplit,
+  ticket_assign_subtask: ticketTools.ticketAssignSubtask,
+  ticket_progress: ticketTools.ticketProgress,
+  ticket_complete_subtask: ticketTools.ticketCompleteSubtask,
+  ticket_complete: ticketTools.ticketComplete,
+  ticket_comment: ticketTools.ticketComment,
   monitor_start: processTools.monitorStart,
   monitor_stop: processTools.monitorStop,
   monitor_list: processTools.monitorList,
@@ -81,7 +80,7 @@ const TOOL_HANDLERS = {
 
 function configure(next = {}) {
   worknodeTools.configure(next);
-  taskTools.configure(next);
+  ticketTools.configure(next);
 }
 
 // 免费 websearch：DuckDuckGo 公开 HTML 端点，不需要 API key。
@@ -399,45 +398,13 @@ function statusLabel(name, args) {
   if (name === 'skill') {
     return value.name ? `skill: ${value.name}` : 'skill';
   }
-  if (name === 'design_write') {
-    return value.title
-      ? `design_write: ${String(value.title).slice(0, 50)}`
-      : 'design_write';
-  }
-  if (name === 'architecture_write') {
-    return value.designId
-      ? `architecture_write: ${String(value.designId).slice(0, 50)}`
-      : 'architecture_write';
-  }
-  if (name === 'test_report') {
-    return value.verdict
-      ? `test_report: ${String(value.verdict).slice(0, 20)}`
-      : 'test_report';
-  }
-  if (name === 'report_write') {
-    return value.title
-      ? `report_write: ${String(value.title).slice(0, 50)}`
-      : 'report_write';
-  }
-  if (name === 'backlog_add') {
-    const count = Array.isArray(value.tasks) ? value.tasks.length : 0;
-    return `backlog_add: ${count} 个任务`;
-  }
-  if (name === 'backlog_list' || name === 'iteration_add') {
-    return value.iterationId || value.goal
-      ? `${name}: ${String(value.iterationId || value.goal).slice(0, 50)}`
-      : name;
-  }
-  if (name === 'task_merge' || name === 'task_reject') {
-    return value.taskId ? `${name}: ${value.taskId}` : name;
-  }
-  if (name === 'task_block') {
-    return value.kind
-      ? `task_block: ${String(value.kind).slice(0, 20)}`
-      : 'task_block';
-  }
-  if (name === 'task_finish') {
-    return value.taskId ? `task_finish: ${value.taskId}` : 'task_finish';
+  if (name.startsWith('ticket_')) {
+    const detail = String(
+      value.title || value.ticketId || value.subtaskId || value.text || ''
+    )
+      .replace(/\s+/g, ' ')
+      .slice(0, 60);
+    return detail ? `${name}: ${detail}` : name;
   }
   if (name.startsWith('git_') || name.startsWith('worktree_')) {
     const detail = String(
