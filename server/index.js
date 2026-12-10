@@ -22,6 +22,7 @@ const { createSkillService } = require('./skills');
 const { loadAgents, getAgent } = require('./agents');
 const { createSystemNodeService } = require('./system-nodes');
 const { createTicketService } = require('./tickets');
+const { createKnowledgeService } = require('./knowledge');
 const { createGitWorktreeService } = require('./git-worktrees');
 const { ensureAgentsMd, readAgentsMd } = require('./context');
 const { ensureYahDirs } = require('../src/project-cache');
@@ -105,11 +106,17 @@ const ticketService = createTicketService({
   dataDir: DATA_DIR,
   notify: (event) => runner.publishGlobal(event),
 });
+const knowledgeService = createKnowledgeService({
+  store,
+  dataDir: DATA_DIR,
+  notify: (event) => runner.publishGlobal(event),
+});
 tools.configure({
   skillService,
   mcpManager,
   systemNodeService,
   ticketService,
+  knowledgeService,
   mergeTaskBranches: gitWorktrees.mergeBranches,
   prepareWorktree: gitWorktrees.prepareWorktree,
   branchSummary: gitWorktrees.branchSummary,
@@ -1145,6 +1152,64 @@ function handleApi(req, res, url) {
     readJson(req)
       .then((body) => {
         sendJson(res, 200, { ok: true, canvas: canvasStore.save(body) });
+      })
+      .catch((error) => sendJson(res, 400, { error: error.message }));
+    return true;
+  }
+
+  if (req.method === 'GET' && pathname === '/api/knowledge') {
+    const managerId = String(url.searchParams.get('managerId') || '').trim();
+    try {
+      sendJson(res, 200, { ok: true, ...knowledgeService.list(managerId) });
+    } catch (error) {
+      sendJson(res, 400, { error: error.message });
+    }
+    return true;
+  }
+
+  if (req.method === 'POST' && pathname === '/api/knowledge') {
+    readJson(req)
+      .then((body) => {
+        const managerId = String(body?.managerId || '').trim();
+        const key = String(body?.key || '').trim();
+        if (!managerId) throw new Error('managerId is required');
+        if (!key) throw new Error('key is required');
+        const value = Object.prototype.hasOwnProperty.call(body, 'data')
+          ? body.data
+          : body.value;
+        const result = knowledgeService.update(managerId, key, value, {
+          type: 'human',
+        });
+        sendJson(res, 200, { ok: true, ...result });
+      })
+      .catch((error) => sendJson(res, 400, { error: error.message }));
+    return true;
+  }
+
+  if (req.method === 'DELETE' && pathname === '/api/knowledge') {
+    const managerId = String(url.searchParams.get('managerId') || '').trim();
+    const key = String(url.searchParams.get('key') || '').trim();
+    try {
+      if (!managerId) throw new Error('managerId is required');
+      if (!key) throw new Error('key is required');
+      const result = knowledgeService.remove(managerId, key);
+      sendJson(res, 200, { ok: true, ...result });
+    } catch (error) {
+      sendJson(res, 400, { error: error.message });
+    }
+    return true;
+  }
+
+  if (req.method === 'POST' && pathname === '/api/knowledge/agent') {
+    readJson(req)
+      .then((body) => {
+        const managerId = String(body?.managerId || '').trim();
+        const session = knowledgeService.ensureAgentSession(managerId);
+        if (!session) {
+          sendJson(res, 404, { error: 'manager not found' });
+          return;
+        }
+        sendJson(res, 200, { ok: true, session });
       })
       .catch((error) => sendJson(res, 400, { error: error.message }));
     return true;

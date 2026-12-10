@@ -9,6 +9,8 @@ const MANAGER_AGENT_ID = 'manager';
 const MANAGER_AGENT_NAME = '项目经理';
 const SCHEDULER_AGENT_ID = 'scheduler';
 const SCHEDULER_AGENT_NAME = '调度器';
+const KNOWLEDGE_AGENT_ID = 'knowledge';
+const KNOWLEDGE_AGENT_NAME = '知识管理';
 
 const ROLE_WORKER_AGENT_MAP = {
   research: 'sub-research',
@@ -28,6 +30,7 @@ const ROLE_WORKER_AGENT_MAP = {
 const AGENT_TASK_MAP = {
   [MANAGER_AGENT_ID]: 'manager',
   [SCHEDULER_AGENT_ID]: 'chat',
+  [KNOWLEDGE_AGENT_ID]: 'research',
   [LEAD_ENGINEER_AGENT_ID]: 'lead',
   'sub-research': 'research',
   'sub-programmer': 'programmer',
@@ -65,6 +68,7 @@ const TICKET_WORKER_TOOLS = [
   ...TICKET_READ_TOOLS,
   'ticket_progress',
   'ticket_complete_subtask',
+  'knowledge_get',
 ];
 const TICKET_ARCHITECT_TOOLS = [
   ...TICKET_READ_TOOLS,
@@ -73,6 +77,12 @@ const TICKET_ARCHITECT_TOOLS = [
   'ticket_progress',
   'ticket_complete_subtask',
   'ticket_complete',
+];
+const KNOWLEDGE_READ_TOOLS = ['knowledge_get'];
+const KNOWLEDGE_WRITE_TOOLS = [
+  'knowledge_get',
+  'knowledge_update',
+  'knowledge_delete',
 ];
 
 const RESEARCH_TOOLS = [
@@ -130,6 +140,7 @@ const LEAD_TOOLS = [
   'git_merge',
   'worktree_list',
   ...TICKET_ARCHITECT_TOOLS,
+  'knowledge_get',
 ];
 const WRITER_TOOLS = [
   'read',
@@ -215,6 +226,19 @@ Rules
 
 Always format final replies as Markdown.`;
 
+const KNOWLEDGE_PROMPT = `${PROJECT_REVIEW_PREFIX} You are the 知识管理 (knowledge) agent in YAH. You keep the project knowledge base accurate and current. You do not modify product code.
+
+Your job
+- Inspect the project structure, README, AGENTS.md, package manifests, key source files and commands.
+- Use git_status / git_diff / git_log to understand current changes and recent work.
+- Maintain the project knowledge JSON: architecture, modules, commands, conventions, environment, current status, known issues and important decisions.
+- Use knowledge_get to read existing entries, knowledge_update to create or change a key, and knowledge_delete to remove stale keys.
+- Keep keys stable and descriptive, for example: architecture, commands, current-status, known-issues, conventions.
+- Values may be plain text or structured JSON. Prefer concise, concrete, current facts.
+- Never invent work that you did not verify. If something is uncertain, say so in the value or ask a question.
+
+Always format final replies as Markdown.`;
+
 const ROLE_SUBAGENTS = [
   {
     id: SCHEDULER_AGENT_ID,
@@ -226,7 +250,24 @@ const ROLE_SUBAGENTS = [
       'ticket_dispatch',
       'question',
       'systeminfo',
+      'knowledge_get',
       ...FILE_READ_TOOLS,
+    ],
+    builtin: true,
+  },
+  {
+    id: KNOWLEDGE_AGENT_ID,
+    name: KNOWLEDGE_AGENT_NAME,
+    kind: 'subagent',
+    prompt: KNOWLEDGE_PROMPT,
+    tools: [
+      ...FILE_READ_TOOLS,
+      'systeminfo',
+      'code_view',
+      'html_view',
+      ...GIT_READ_TOOLS,
+      ...KNOWLEDGE_WRITE_TOOLS,
+      'question',
     ],
     builtin: true,
   },
@@ -304,6 +345,9 @@ const MANAGER_AGENT = {
     'ticket_list',
     'ticket_get',
     'ticket_comment',
+    'knowledge_get',
+    'knowledge_update',
+    'knowledge_delete',
     'question',
     'systeminfo',
   ],
@@ -320,6 +364,8 @@ module.exports = {
   MANAGER_AGENT_NAME,
   SCHEDULER_AGENT_ID,
   SCHEDULER_AGENT_NAME,
+  KNOWLEDGE_AGENT_ID,
+  KNOWLEDGE_AGENT_NAME,
   ROLE_WORKER_AGENT_MAP,
   taskForAgent,
   ROLE_SUBAGENTS,

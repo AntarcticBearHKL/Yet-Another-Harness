@@ -14,6 +14,7 @@ const chromeTools = require('./tools/chrome');
 const viewerTools = require('./tools/viewer');
 const worknodeTools = require('./tools/worknode');
 const ticketTools = require('./tools/tickets');
+const knowledgeTools = require('./tools/knowledge');
 const gitTools = require('./tools/git');
 
 const TOOL_HANDLERS = {
@@ -42,6 +43,9 @@ const TOOL_HANDLERS = {
   ticket_complete_subtask: ticketTools.ticketCompleteSubtask,
   ticket_complete: ticketTools.ticketComplete,
   ticket_comment: ticketTools.ticketComment,
+  knowledge_get: knowledgeTools.knowledgeGet,
+  knowledge_update: knowledgeTools.knowledgeUpdate,
+  knowledge_delete: knowledgeTools.knowledgeDelete,
   monitor_start: processTools.monitorStart,
   monitor_stop: processTools.monitorStop,
   monitor_list: processTools.monitorList,
@@ -81,6 +85,7 @@ const TOOL_HANDLERS = {
 function configure(next = {}) {
   worknodeTools.configure(next);
   ticketTools.configure(next);
+  knowledgeTools.configure(next);
 }
 
 // 免费 websearch：DuckDuckGo 公开 HTML 端点，不需要 API key。

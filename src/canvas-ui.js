@@ -69,6 +69,7 @@ const canvasState = {
   workspaceProjectId: null,
   workspaceTeamId: null,
   workspacePage: 'chat',
+  workspaceContext: null,
   workspaceComposerInput: null,
   workspaceComposerSend: null,
   workspaceComposerDraft: '',
@@ -445,6 +446,7 @@ function canvasManagerTeam(manager, sessions = state.sessions) {
       session.managerId === manager.id &&
       session.nodeRole !== 'manager' &&
       session.nodeConfig?.scheduler !== true &&
+      session.nodeConfig?.knowledge !== true &&
       !session.subagent &&
       !session.archivedAt
   );
@@ -2296,13 +2298,43 @@ function openTicketManagerWindow(managerId) {
 }
 
 const WORKSPACE_TABS = [
-  { id: 'chat', label: '对话' },
-  { id: 'interactions', label: '交互' },
-  { id: 'scheduler', label: '调度器' },
-  { id: 'background', label: '后台' },
+  { id: 'interactions', label: '首页' },
+  { id: 'chat', label: '思考' },
+  { id: 'scheduler', label: '调度' },
   { id: 'tickets', label: '工单' },
-  { id: 'team', label: '团队内部' },
+  { id: 'team', label: '团队' },
+  { id: 'background', label: '后台任务' },
+  { id: 'knowledge', label: '项目知识', divider: true },
 ];
+
+function workspaceRenderMain() {
+  const context = canvasState.workspaceContext;
+  if (!context?.manager) {
+    renderCanvas();
+    return;
+  }
+  const current = canvasDom.nodes?.querySelector(
+    '.workspace-group > .workspace-main'
+  );
+  if (!current) {
+    renderCanvas();
+    return;
+  }
+  const next = workspaceMain(
+    context.manager,
+    context.project,
+    context.team,
+    context.systemNodes
+  );
+  current.replaceWith(next);
+  requestAnimationFrame(() => {
+    void ensureWorkspaceTabContent(
+      context.manager,
+      context.team,
+      context.systemNodes
+    );
+  });
+}
 
 function workspaceSetTab(tab, manager, team) {
   const next = String(tab || '').trim();
@@ -2312,7 +2344,11 @@ function workspaceSetTab(tab, manager, team) {
   }
   if (canvasState.workspacePage === next) return;
   canvasState.workspacePage = next;
-  renderCanvas();
+  if (next === 'interactions' || next === 'knowledge') {
+    canvasState.inlineDetailOpen = false;
+    canvasState.inlineHost?.classList.add('hidden');
+  }
+  workspaceRenderMain();
 }
 
 function workspaceProjectTabs(manager, team, systemNodes) {
@@ -2320,6 +2356,9 @@ function workspaceProjectTabs(manager, team, systemNodes) {
   const background =
     (systemNodes || []).find((node) => node.type === 'background') || null;
   for (const tab of WORKSPACE_TABS) {
+    if (tab.divider) {
+      bar.append(el('span', 'workspace-tab-divider'));
+    }
     const button = el('button', 'workspace-project-tool');
     button.type = 'button';
     button.textContent = tab.label;
@@ -2347,7 +2386,7 @@ function workspaceTeamTabs(team) {
     button.addEventListener('click', () => {
       canvasState.workspaceTeamId = session.id;
       canvasState.workspacePage = 'team';
-      renderCanvas();
+      workspaceRenderMain();
     });
     bar.append(button);
   }
@@ -2396,6 +2435,206 @@ function workspaceInteractionsPage(manager, systemNodes) {
     grid.append(card);
   }
   page.append(grid);
+  return page;
+}
+
+function knowledgeValueText(value) {
+  if (typeof value === 'string') return value;
+  if (value === null || value === undefined) return '';
+  try {
+    return JSON.stringify(value, null, 2);
+  } catch {
+    return String(value);
+  }
+}
+
+function knowledgeValueForSave(raw) {
+  const text = String(raw ?? '');
+  const trimmed = text.trim();
+  if (
+    (trimmed.startsWith('{') && trimmed.endsWith('}')) ||
+    (trimmed.startsWith('[') && trimmed.endsWith(']'))
+  ) {
+    try {
+      return JSON.parse(trimmed);
+    } catch {
+      return text;
+    }
+  }
+  return text;
+}
+
+function workspaceKnowledgePage(manager) {
+  const page = el('div', 'workspace-knowledge-page');
+  const head = el('div', 'workspace-knowledge-head');
+  const titleWrap = el('div', 'workspace-knowledge-title-wrap');
+  titleWrap.append(el('span', 'workspace-page-title', '项目知识'));
+  const count = el('span', 'workspace-knowledge-count', '加载中…');
+  titleWrap.append(count);
+  const actions = el('div', 'workspace-knowledge-actions');
+  const refresh = el('button', 'workspace-knowledge-button', '刷新');
+  refresh.type = 'button';
+  const agentButton = el('button', 'workspace-knowledge-button', '知识 Agent');
+  agentButton.type = 'button';
+  actions.append(refresh, agentButton);
+  head.append(titleWrap, actions);
+
+  const layout = el('div', 'workspace-knowledge-layout');
+  const list = el('aside', 'workspace-knowledge-list');
+  const editor = el('section', 'workspace-knowledge-editor');
+  const keyInput = document.createElement('input');
+  keyInput.className = 'workspace-knowledge-key-input';
+  keyInput.placeholder = 'key，例如 architecture';
+  keyInput.autocomplete = 'off';
+  const valueInput = document.createElement('textarea');
+  valueInput.className = 'workspace-knowledge-value-input';
+  valueInput.placeholder = '值：纯文本或 JSON';
+  valueInput.spellcheck = false;
+  const footer = el('div', 'workspace-knowledge-editor-foot');
+  const status = el('span', 'workspace-knowledge-status', '');
+  const remove = el('button', 'workspace-knowledge-button danger', '删除');
+  remove.type = 'button';
+  const save = el('button', 'workspace-knowledge-button primary', '保存');
+  save.type = 'button';
+  footer.append(status, remove, save);
+  editor.append(keyInput, valueInput, footer);
+  layout.append(list, editor);
+  page.append(head, layout);
+
+  let data = {};
+  let selectedKey = '';
+
+  const selectKey = (key) => {
+    selectedKey = key;
+    keyInput.value = key;
+    valueInput.value = knowledgeValueText(data[key]);
+    list
+      .querySelectorAll('.workspace-knowledge-key')
+      .forEach((button) =>
+        button.classList.toggle('active', button.dataset.key === key)
+      );
+  };
+
+  const renderList = () => {
+    list.replaceChildren();
+    const keys = Object.keys(data).sort((left, right) =>
+      left.localeCompare(right)
+    );
+    count.textContent = `${keys.length} 条`;
+    if (keys.length === 0) {
+      list.append(el('div', 'workspace-dashboard-empty', '还没有项目知识'));
+      keyInput.value = '';
+      valueInput.value = '';
+      return;
+    }
+    for (const key of keys) {
+      const button = el('button', 'workspace-knowledge-key');
+      button.type = 'button';
+      button.dataset.key = key;
+      button.append(el('span', 'workspace-knowledge-key-name', key));
+      const preview = knowledgeValueText(data[key])
+        .replace(/\s+/g, ' ')
+        .slice(0, 60);
+      if (preview) {
+        button.append(el('span', 'workspace-knowledge-key-preview', preview));
+      }
+      button.addEventListener('click', () => selectKey(key));
+      list.append(button);
+    }
+    const next = keys.includes(selectedKey) ? selectedKey : keys[0];
+    selectKey(next);
+  };
+
+  const load = async () => {
+    try {
+      const result = await requestJson(
+        `/api/knowledge?managerId=${encodeURIComponent(manager.id)}`
+      );
+      data =
+        result?.data && typeof result.data === 'object' ? result.data : {};
+      selectedKey = '';
+      renderList();
+      status.textContent = '';
+    } catch (error) {
+      count.textContent = '加载失败';
+      status.textContent = error.message;
+    }
+  };
+
+  refresh.addEventListener('click', () => void load());
+  save.addEventListener('click', async () => {
+    const key = keyInput.value.trim();
+    if (!key) {
+      status.textContent = '请填写 key';
+      keyInput.focus();
+      return;
+    }
+    try {
+      await requestJson('/api/knowledge', {
+        method: 'POST',
+        body: {
+          managerId: manager.id,
+          key,
+          value: knowledgeValueForSave(valueInput.value),
+        },
+      });
+      selectedKey = key;
+      await load();
+      selectKey(key);
+      status.textContent = '已保存';
+    } catch (error) {
+      status.textContent = error.message;
+    }
+  });
+  remove.addEventListener('click', async () => {
+    const key = keyInput.value.trim();
+    if (!key || !(key in data)) {
+      status.textContent = '这个 key 还不存在';
+      return;
+    }
+    const confirmed = window.confirm(`删除项目知识「${key}」？`);
+    if (!confirmed) return;
+    try {
+      await requestJson(
+        `/api/knowledge?managerId=${encodeURIComponent(
+          manager.id
+        )}&key=${encodeURIComponent(key)}`,
+        { method: 'DELETE' }
+      );
+      selectedKey = '';
+      await load();
+      status.textContent = '已删除';
+    } catch (error) {
+      status.textContent = error.message;
+    }
+  });
+  agentButton.addEventListener('click', async () => {
+    status.textContent = '正在打开知识 Agent…';
+    try {
+      const result = await requestJson('/api/knowledge/agent', {
+        method: 'POST',
+        body: { managerId: manager.id },
+      });
+      const session = result?.session;
+      if (!session?.id) throw new Error('知识 Agent 不可用');
+      if (!state.sessions.some((item) => item.id === session.id)) {
+        state.sessions.push(session);
+      }
+      if (window.yah?.openChatWindowExternal) {
+        await window.yah.openChatWindowExternal(session.id);
+      } else {
+        window.open(
+          `/?chat=1&sessionId=${encodeURIComponent(session.id)}`,
+          '_blank'
+        );
+      }
+      status.textContent = '';
+    } catch (error) {
+      status.textContent = error.message;
+    }
+  });
+
+  void load();
   return page;
 }
 
@@ -2480,7 +2719,7 @@ async function ensureWorkspaceTabContent(manager, team, systemNodes) {
   if (!manager || !canvasOverlayOpen()) return;
   if (canvasState.workspaceLevel !== 1) return;
   const tab = canvasState.workspacePage;
-  if (tab === 'interactions') {
+  if (tab === 'interactions' || tab === 'knowledge') {
     canvasState.inlineDetailOpen = false;
     canvasState.inlineHost?.classList.add('hidden');
     canvasDom.nodes
@@ -2579,6 +2818,11 @@ function workspaceMain(manager, project, team, systemNodes) {
   column.append(workspaceProjectTabs(manager, team, systemNodes));
   if (canvasState.workspacePage === 'interactions') {
     list.append(workspaceInteractionsPage(manager, systemNodes));
+    column.append(list);
+    return column;
+  }
+  if (canvasState.workspacePage === 'knowledge') {
+    list.append(workspaceKnowledgePage(manager));
     column.append(list);
     return column;
   }
@@ -2701,6 +2945,12 @@ function renderWorkspaceNodes(index) {
   if (!manager && level !== 1) return;
   const systemNodes = manager ? canvasSystemNodesFor(manager.id) : [];
   canvasState.workspaceProjectId = projectId;
+  canvasState.workspaceContext = {
+    manager,
+    project,
+    team,
+    systemNodes,
+  };
   const group = el('div', 'canvas-manager-group workspace-group');
   group.dataset.level = String(level);
   group.append(

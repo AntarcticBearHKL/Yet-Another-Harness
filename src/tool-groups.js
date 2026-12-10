@@ -39,8 +39,13 @@
     },
     {
       id: 'tickets',
-      label: '??',
+      label: '工单',
       pattern: /^ticket_/i,
+    },
+    {
+      id: 'knowledge',
+      label: '知识',
+      pattern: /^knowledge_/i,
     },
     {
       id: 'canvas',
@@ -87,6 +92,9 @@
     ['ticket_complete_subtask', 'tickets'],
     ['ticket_complete', 'tickets'],
     ['ticket_comment', 'tickets'],
+    ['knowledge_get', 'knowledge'],
+    ['knowledge_update', 'knowledge'],
+    ['knowledge_delete', 'knowledge'],
     ['question', 'view'],
   ]);
 

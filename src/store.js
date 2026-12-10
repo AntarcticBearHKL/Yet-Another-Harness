@@ -319,6 +319,7 @@ function normalizeNodeConfig(raw) {
     reportId: text(raw.reportId, 120) || null,
     branches,
     scheduler: raw.scheduler === true,
+    knowledge: raw.knowledge === true,
     engineer: raw.engineer === true,
     engineerIndex: Number.isFinite(Number(raw.engineerIndex))
       ? Math.max(0, Number(raw.engineerIndex))

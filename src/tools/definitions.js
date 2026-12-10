@@ -21,6 +21,7 @@ function fn(name, description, properties = {}, required = []) {
 const str = (description) => ({ type: 'string', description });
 const num = (description) => ({ type: 'number', description });
 const bool = (description) => ({ type: 'boolean', description });
+const obj = (description) => ({ type: 'object', description });
 const arr = (description, items) => ({
   type: 'array',
   description,
@@ -719,7 +720,7 @@ const OMO = [
 const TICKET_TOOLS = [
   fn(
     'ticket_submit',
-    'Product manager (????) only. Submit a work order after the missing user-only information has been clarified. The scheduler analyzes the ticket and dispatches it. Include a clear title, description, acceptance criteria and priority.',
+    'Product manager (项目经理) only. Submit a work order after the missing user-only information has been clarified. The scheduler analyzes the ticket and dispatches it. Include a clear title, description, acceptance criteria and priority.',
     {
       title: str('Ticket title'),
       description: str('Goal, scope, known context and explicit requirements'),
@@ -827,9 +828,39 @@ const TICKET_TOOLS = [
   ),
 ];
 
+const KNOWLEDGE_TOOLS = [
+  fn(
+    'knowledge_get',
+    'Read the project knowledge JSON. Omit key to read every entry, or pass a key to read one value.',
+    { key: str('Knowledge key; omit to return all entries') }
+  ),
+  fn(
+    'knowledge_update',
+    'Create or update one entry in the project knowledge JSON. Use a stable descriptive key and a plain text or JSON value. This writes project knowledge, not product code.',
+    {
+      key: str('Knowledge key, such as architecture, commands or current-status'),
+      value: str('Plain text value, or a JSON string'),
+      data: obj('Structured JSON value; overrides value when provided'),
+    },
+    ['key']
+  ),
+  fn(
+    'knowledge_delete',
+    'Delete one entry from the project knowledge JSON by key.',
+    { key: str('Knowledge key to delete') },
+    ['key']
+  ),
+];
+
 function mergedDefinitions() {
   const byName = new Map();
-  for (const definition of [...OPENCODE, ...OMO, ...TICKET_TOOLS, ...GIT_TOOLS]) {
+  for (const definition of [
+    ...OPENCODE,
+    ...OMO,
+    ...TICKET_TOOLS,
+    ...KNOWLEDGE_TOOLS,
+    ...GIT_TOOLS,
+  ]) {
     byName.set(definition.function.name, definition);
   }
   return [...byName.values()];
@@ -840,5 +871,6 @@ module.exports = {
   OPENCODE,
   OMO,
   TICKET_TOOLS,
+  KNOWLEDGE_TOOLS,
   GIT_TOOLS,
 };
