@@ -37,6 +37,8 @@ const TOOL_HANDLERS = {
   ticket_list: ticketTools.ticketList,
   ticket_get: ticketTools.ticketGet,
   ticket_report: ticketTools.ticketReport,
+  ticket_progress: ticketTools.ticketProgress,
+  ticket_question: ticketTools.ticketQuestion,
   ticket_comment: ticketTools.ticketComment,
   ticket_task_create: ticketTools.ticketTaskCreate,
   ticket_task_update: ticketTools.ticketTaskUpdate,
@@ -405,7 +407,15 @@ function statusLabel(name, args) {
   }
   if (name.startsWith('ticket_')) {
     const detail = String(
-      value.title || value.ticketId || value.subtaskId || value.text || ''
+      value.title ||
+        value.ticketId ||
+        value.taskId ||
+        value.subtaskId ||
+        value.text ||
+        value.questions?.[0]?.header ||
+        value.questions?.[0]?.question ||
+        value.summary ||
+        ''
     )
       .replace(/\s+/g, ' ')
       .slice(0, 60);

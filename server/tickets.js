@@ -212,12 +212,13 @@ function createTicketService({
     ticket.flow = ticket.flow.slice(-500);
   }
 
-  function pushReport(ticket, actor, title, summary, note = '') {
+  function pushReport(ticket, actor, title, summary, note = '', kind = 'report') {
     ticket.reports = Array.isArray(ticket.reports) ? ticket.reports : [];
     ticket.reports.push({
       id: id('report'),
       at: Date.now(),
       actor: actor || actorFor(null),
+      kind: String(kind || 'report'),
       title: clip(title || '进展报告', 300),
       summary: clip(summary || '', 6000),
       note: clip(note || '', 6000),
@@ -289,9 +290,8 @@ function createTicketService({
       '规则：',
       '- 只处理这个任务，不要处理其他工单或其他任务。',
       '- 你的工作目录就是这个任务的独立 worktree。用相对路径修改文件，不要写主工作区的绝对路径；不要合并、不要 push。架构师负责合并分支。',
-      '- 用 ticket_report 把进度、改动、验证和阻塞写入工单报告。',
-      '- 需要用户确认时调用 question。',
-      '- 完成本轮后结束并给出清晰结果；架构师会检查输出，必要时换一个 Agent 或 prompt 继续同一个任务。',
+      '- 用户看不到这个对话。所有结果、验证和阻塞都要通过 ticket_report 写入工单报告；需要用户确认时用 ticket_question。',
+      '- 完成本轮后结束并给出简短结果；架构师会检查输出，必要时换一个 Agent 或 prompt 继续同一个任务。',
       '- 如果你有 knowledge_update 工具，修改项目后按需更新项目知识（知识是项目说明书 / TDD）；没有该工具时在报告里说明需要更新哪些知识。',
     ]
       .filter(Boolean)
@@ -321,7 +321,9 @@ function createTicketService({
       '- 不同 Agent 的工具不同：sub-programmer 写代码、sub-tester 测试、sub-writer 写文档、sub-reviewer 审查、sub-research 只读收集、knowledge 维护项目知识。',
       '- 任务结束后用 ticket_task_update 修改下一次使用的 prompt 或 agentId，再用 ticket_task_run 继续同一个任务；验收通过后 ticket_task_complete。',
       '- 所有任务完成后检查代码和结果，用 git_merge 合并任务分支并处理冲突，然后 ticket_complete。',
-      '- 每一点进展都用 ticket_report 写入报告；修改项目后用 knowledge_update 更新项目知识。',
+      '- 用户看不到这个对话。工单还没完成但已经做出成果时，用 ticket_progress 写进展报告并更新状态；需要用户确认时用 ticket_question（问题和回答都会变成报告）；最终完成时用 ticket_complete，它会生成完成报告。',
+      '- 任何用户需要知道的结果都必须写进报告，不要只留在最终回复里。最终回复保持简短（例如「完成，报告已更新」），除非下一步还需要说明。',
+      '- 修改项目后用 knowledge_update 更新项目知识。',
       '- 创建任务后结束本轮，不要反复 ticket_get 轮询等待；任务对话结束后系统会自动启动你的下一轮检查。',
       '- 不要直接实现产品代码；你负责拆分、提示词、检查、重试、合并和收尾。',
       `可用任务 Agent：${TASK_AGENT_IDS.join(', ')}`,
@@ -524,7 +526,8 @@ function createTicketService({
         actorFor(manager),
         '工单提交',
         `${title}\n\n${description}`,
-        entry.acceptance
+        entry.acceptance,
+        'submit'
       );
     });
     let session = null;
@@ -733,7 +736,8 @@ function createTicketService({
         actorFor(actor),
         `创建任务：${title}`,
         `分配 Agent：${agent.name}`,
-        task.reason
+        task.reason,
+        'task'
       );
     });
     if (input.start !== false) {
@@ -793,6 +797,16 @@ function createTicketService({
       pushFlow(entry, 'executing', actorFor(activeSession), `任务开始：${target.title}`, {
         note: `Agent：${agent.name}`,
       });
+      if (ticket.status !== 'in_progress' && ticket.status !== 'done') {
+        pushReport(
+          entry,
+          actorFor(activeSession),
+          `任务重新开始：${target.title}`,
+          `Agent：${agent.name} 开始继续这个任务。`,
+          prompt,
+          'progress'
+        );
+      }
     });
     const fresh = get(ticket.id);
     const target = fresh.tasks.find((item) => item.id === taskId);
@@ -935,7 +949,9 @@ function createTicketService({
         entry,
         actorFor(actor),
         `任务验收：${task.title}`,
-        task.result
+        task.result,
+        '',
+        'accept'
       );
       const tasks = entry.tasks || [];
       const allDone = tasks.length > 0 && tasks.every((item) => item.status === 'done');
@@ -970,7 +986,14 @@ function createTicketService({
       pushFlow(entry, 'done', actorFor(actor), '完成工单', {
         result: entry.result,
       });
-      pushReport(entry, actorFor(actor), '工单完成', entry.result);
+      pushReport(
+        entry,
+        actorFor(actor),
+        '工单完成',
+        entry.result,
+        '',
+        'complete'
+      );
     });
   }
 
@@ -995,9 +1018,137 @@ function createTicketService({
     const summary = text(input.summary || input.text, 16000);
     if (!summary) throw new Error('report summary is required');
     return updateTicket(ticket.id, (entry) => {
-      pushReport(entry, actorFor(actor), title, summary, input.note);
+      pushReport(
+        entry,
+        actorFor(actor),
+        title,
+        summary,
+        input.note,
+        input.kind === 'report' ? 'report' : 'progress'
+      );
       pushFlow(entry, 'report', actorFor(actor), title, {
         note: input.note,
+        result: summary,
+      });
+    });
+  }
+
+  function progress(ticketId, actorSessionId, input = {}) {
+    const ticket = get(ticketId);
+    if (!ticket) throw new Error('ticket not found');
+    const actor = sessionStore.getSession(actorSessionId);
+    if (!actor) throw new Error('actor session not found');
+    if (
+      actor.nodeRole === 'manager' &&
+      actor.id !== ticket.managerId
+    ) {
+      throw new Error('ticket belongs to another manager');
+    }
+    if (
+      actor.nodeRole !== 'manager' &&
+      actor.nodeConfig?.ticketId !== ticket.id
+    ) {
+      throw new Error('session is not bound to this ticket');
+    }
+    const title = text(input.title, 300) || '进展更新';
+    const summary = text(input.summary || input.text, 16000);
+    if (!summary) throw new Error('progress summary is required');
+    const wantedStatus = ['in_progress', 'review', 'blocked'].includes(
+      input.status
+    )
+      ? input.status
+      : '';
+    return updateTicket(ticket.id, (entry) => {
+      if (entry.status !== 'done' && entry.status !== 'cancelled') {
+        entry.status = wantedStatus || 'in_progress';
+      }
+      entry.lastProgressAt = Date.now();
+      pushReport(
+        entry,
+        actorFor(actor),
+        title,
+        summary,
+        input.note,
+        wantedStatus === 'blocked' ? 'blocked' : 'progress'
+      );
+      pushFlow(entry, 'progress', actorFor(actor), title, {
+        note: input.note,
+        result: summary,
+      });
+    });
+  }
+
+  function question(ticketId, actorSessionId, input = {}) {
+    const ticket = get(ticketId);
+    if (!ticket) throw new Error('ticket not found');
+    const actor = sessionStore.getSession(actorSessionId);
+    if (!actor) throw new Error('actor session not found');
+    if (
+      actor.nodeRole === 'manager' &&
+      actor.id !== ticket.managerId
+    ) {
+      throw new Error('ticket belongs to another manager');
+    }
+    if (
+      actor.nodeRole !== 'manager' &&
+      actor.nodeConfig?.ticketId !== ticket.id
+    ) {
+      throw new Error('session is not bound to this ticket');
+    }
+    const questions = Array.isArray(input.questions)
+      ? input.questions.slice(0, 5)
+      : [];
+    if (questions.length === 0) throw new Error('question list is required');
+    const lines = questions.map((item, index) => {
+      const options = Array.isArray(item?.options)
+        ? item.options
+            .map((option) => String(option?.label || '').trim())
+            .filter(Boolean)
+            .join(' / ')
+        : '';
+      return `${index + 1}. ${String(item?.question || '').trim()}${
+        options ? `（可选：${options}）` : ''
+      }`;
+    });
+    const title =
+      text(input.title, 300) ||
+      `需要确认：${String(questions[0]?.header || questions[0]?.question || '').slice(
+        0,
+        80
+      )}`;
+    return updateTicket(ticket.id, (entry) => {
+      entry.lastQuestionAt = Date.now();
+      pushReport(
+        entry,
+        actorFor(actor),
+        title,
+        lines.join('\n'),
+        '',
+        'question'
+      );
+      pushFlow(entry, 'question', actorFor(actor), title, {
+        result: lines.join('\n'),
+      });
+    });
+  }
+
+  function answer(ticketId, actorSessionId, input = {}) {
+    const ticket = get(ticketId);
+    if (!ticket) throw new Error('ticket not found');
+    const actor = sessionStore.getSession(actorSessionId);
+    if (!actor) throw new Error('actor session not found');
+    const summary = text(input.answer || input.summary, 12000);
+    if (!summary) throw new Error('answer is required');
+    return updateTicket(ticket.id, (entry) => {
+      pushReport(
+        entry,
+        actorFor(actor),
+        '用户回答',
+        summary,
+        input.cancelled === true ? '询问已取消' : '',
+        'answer'
+      );
+      pushFlow(entry, 'answer', actorFor(actor), '用户回答', {
         result: summary,
       });
     });
@@ -1082,7 +1233,9 @@ function createTicketService({
         entry,
         actorFor(session),
         `任务完成：${target.title}`,
-        finalText
+        finalText,
+        '',
+        'result'
       );
       entry.status = 'review';
       entry.pendingReview = true;
@@ -1110,7 +1263,9 @@ function createTicketService({
           entry,
           actor,
           '架构师没有创建任务',
-          clip(event?.payload?.text || '本轮没有创建任务，需要重新开始。', 6000)
+          clip(event?.payload?.text || '本轮没有创建任务，需要重新开始。', 6000),
+          '',
+          'blocked'
         );
         return;
       }
@@ -1119,6 +1274,18 @@ function createTicketService({
         entry.status !== 'done'
       ) {
         entry.status = 'review';
+        pushReport(
+          entry,
+          actor,
+          '架构师检查完成',
+          clip(
+            event?.payload?.text ||
+              '所有任务已验收，等待最终合并和完成工单。',
+            6000
+          ),
+          '',
+          'check'
+        );
       } else if (tasks.some((task) => task.status === 'running')) {
         entry.status = 'in_progress';
       }
@@ -1169,7 +1336,7 @@ function createTicketService({
         entry.status = 'blocked';
       }
       pushFlow(entry, 'blocked', actor, '执行出错', { note: message });
-      pushReport(entry, actor, '执行出错', message);
+      pushReport(entry, actor, '执行出错', message, '', 'error');
     });
   }
 
@@ -1202,6 +1369,14 @@ function createTicketService({
       pushFlow(entry, 'retry', actorFor(actor || manager), '重新开始', {
         note: text(input.note, 1000),
       });
+      pushReport(
+        entry,
+        actorFor(actor || manager),
+        '工单重新开始',
+        text(input.note, 1000) || '架构师重新开始处理这张工单。',
+        '',
+        'retry'
+      );
     });
     startArchitect(ticket.id, tasks.length > 0 ? 'review' : 'initial');
     return get(ticket.id);
@@ -1292,6 +1467,9 @@ function createTicketService({
     completeTask,
     complete,
     report,
+    progress,
+    question,
+    answer,
     comment,
     retry,
     removeForManager,

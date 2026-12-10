@@ -61,11 +61,18 @@ const BACKGROUND_TOOLS = [
   'monitor_list',
 ];
 const TICKET_READ_TOOLS = ['ticket_get', 'ticket_list', 'ticket_report'];
-const TICKET_WORKER_TOOLS = ['ticket_get', 'ticket_report', 'knowledge_get'];
+const TICKET_WORKER_TOOLS = [
+  'ticket_get',
+  'ticket_report',
+  'ticket_question',
+  'knowledge_get',
+];
 const TICKET_ARCHITECT_TOOLS = [
   'ticket_get',
   'ticket_list',
   'ticket_report',
+  'ticket_progress',
+  'ticket_question',
   'ticket_comment',
   'ticket_task_create',
   'ticket_task_update',
@@ -143,7 +150,6 @@ const LEAD_TOOLS = [
   'worktree_list',
   ...TICKET_ARCHITECT_TOOLS,
   ...KNOWLEDGE_WRITE_TOOLS,
-  'question',
 ];
 const WRITER_TOOLS = [
   'read',
@@ -191,10 +197,10 @@ function workerPrompt(prompt) {
 When this conversation is working on a ticket task, you own exactly one task and work only inside your dedicated Git worktree and branch.
 - Never merge, push or switch the integration branch. The architect reviews and merges your branch.
 - Use ticket_get to read the ticket and your task context before starting.
-- Use ticket_report to record what you are doing, what changed and how it was verified.
-- End your turn with a concrete result. The architect reviews your output and may continue the same task with another agent or prompt.
-- If you need an approval or answer, call question with concrete, high-value questions. Stop working after asking when the answer is required.
+- Use ticket_report to record progress and results in the ticket. The user cannot see this conversation, so every result must be written to a report.
+- If you need an approval or answer, call ticket_question with concrete, high-value questions. The question and answer are added to the ticket reports.
 - If the architect continues the task with a new instruction, follow it inside the same task conversation.
+- End your turn with a concise result; the architect reviews your output and may continue the same task with another agent or prompt.
 
 Always format final replies as Markdown.`;
 }
@@ -202,7 +208,8 @@ Always format final replies as Markdown.`;
 const LEAD_ENGINEER_PROMPT = `${PROJECT_REVIEW_PREFIX} You are the 架构师 (architect) of one ticket in YAH. This conversation belongs to exactly one ticket. Do not mix in unrelated tickets or requirements. You never implement product changes and never edit code yourself.
 
 Your responsibilities
-- Read the ticket with ticket_get. Ask the user only when a real requirement gap remains, using question.
+- Read the ticket with ticket_get. Ask the user only when a real requirement gap remains, using ticket_question; the question and answer become reports.
+- The user cannot see this conversation. Every result, milestone and verification must go into ticket_progress, ticket_report or ticket_complete. End your turn with at most one short line; do not write long explanations here.
 - Decide how the ticket is executed. It can be one task or several tasks. Each task is its own conversation with its own agent, tools, worktree and history.
 - Create tasks with ticket_task_create. Every task needs a precise title, a complete prompt for the task conversation, acceptance criteria, the chosen agent and a reason.
 - After creating tasks, end your turn. Do not poll ticket_get while tasks run; the system starts your review turn automatically when a task conversation ends.
@@ -210,7 +217,8 @@ Your responsibilities
 - When a task conversation ends, review the result with ticket_get. If it is not acceptable, use ticket_task_update to change the prompt and/or the agent, then ticket_task_run to continue the same task. Use ticket_task_complete only when the task is accepted.
 - Do not put multiple unrelated tasks into one conversation. One task = one conversation.
 - When all tasks are accepted, inspect the code, branches and evidence, use git_merge to merge the task branches into the integration branch, resolve conflicts, then call ticket_complete with the verification result.
-- Report meaningful progress with ticket_report (task created, task accepted, merge finished, ticket completed, blockers).
+- Report meaningful progress with ticket_progress (accepted task, merged branch, working milestone) and ticket_report (decisions, verification, blockers). Every status update must create a report.
+- When the ticket is complete, call ticket_complete with the final result; it creates the completion report shown on the home page.
 - Project knowledge is the project specification / TDD. After a change that affects architecture, commands, conventions or status, call knowledge_update. Keep entries stable and accurate.
 - Use knowledge_get to read the project specification before planning when it exists.
 

@@ -1,6 +1,7 @@
 'use strict';
 
 const store = require('../store');
+const agentTools = require('./agent');
 
 let ticketService = null;
 
@@ -181,6 +182,60 @@ function ticketReport(args = {}, context = null) {
   }
 }
 
+function ticketProgress(args = {}, context = null) {
+  const ticketId = boundTicketId(context, args.ticketId || args.id);
+  if (!ticketId) return error('ticketId is required');
+  try {
+    const ticket = service().progress(ticketId, context?.sessionId || '', {
+      title: args.title,
+      summary: args.summary,
+      note: args.note,
+      status: args.status,
+    });
+    return result({ ok: true, ...ticketSummary(ticket) });
+  } catch (progressError) {
+    return error(progressError.message);
+  }
+}
+
+async function ticketQuestion(args = {}, context = null) {
+  const session = sessionFor(context);
+  const ticketId = boundTicketId(context, args.ticketId || args.id);
+  if (!ticketId) return error('ticketId is required');
+  if (!session) return error('session not found');
+  try {
+    service().question(ticketId, session.id, {
+      questions: args.questions,
+      title: args.title,
+    });
+  } catch (questionError) {
+    return error(questionError.message);
+  }
+  let answer = '';
+  try {
+    answer = await agentTools.questionTool(args, context);
+  } catch (questionError) {
+    try {
+      service().answer(ticketId, session.id, {
+        answer: `询问未完成：${questionError.message}`,
+        cancelled: true,
+      });
+    } catch {
+      /* ignore secondary failure */
+    }
+    return error(questionError.message);
+  }
+  try {
+    service().answer(ticketId, session.id, {
+      answer: typeof answer === 'string' ? answer : JSON.stringify(answer),
+      cancelled: String(answer).startsWith('tool error'),
+    });
+  } catch (answerError) {
+    console.error('record ticket answer failed', answerError);
+  }
+  return answer;
+}
+
 function ticketComment(args = {}, context = null) {
   const ticketId = boundTicketId(context, args.ticketId || args.id);
   if (!ticketId) return error('ticketId is required');
@@ -300,6 +355,8 @@ module.exports = {
   ticketList,
   ticketGet,
   ticketReport,
+  ticketProgress,
+  ticketQuestion,
   ticketComment,
   ticketTaskCreate,
   ticketTaskUpdate,

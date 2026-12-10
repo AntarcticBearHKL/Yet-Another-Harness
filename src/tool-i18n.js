@@ -226,6 +226,17 @@ const TOOL_I18N = {
     summary: '发生了什么、改了什么、验证了什么、还剩什么',
     note: '可选补充说明',
   }),
+  ticket_progress: t('同步工单进展', '架构师专用。工单还没完成、但已经做出成果或越过里程碑时调用，写入进展报告并更新工单状态；用户看不到架构师对话。', {
+    title: '进展标题',
+    summary: '已经完成什么、改了什么、验证了什么、还剩什么',
+    note: '可选补充说明',
+    status: 'in_progress / review / blocked，默认 in_progress',
+  }),
+  ticket_question: t('向用户提问', '架构师或任务 Agent。向用户询问只有用户才能提供的信息；问题本身和用户回答都会写入工单报告，首页可见。', {
+    questions: '问题列表，最多 5 个',
+    mode: 'blocking（等待回答）或 timed',
+    timeoutSeconds: 'timed 模式的超时秒数',
+  }),
   ticket_task_create: t('创建任务', '架构师专用。创建一个独立任务对话，指定 Agent、完整 prompt 和验收标准。', {
     title: '任务标题',
     prompt: '给任务对话的完整 prompt',

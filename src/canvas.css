@@ -3156,6 +3156,34 @@ body.workspace-home .workspace-main {
   background: rgba(74, 54, 40, 0.06);
 }
 
+.workspace-report-kind {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(74, 54, 40, 0.06);
+  color: var(--dim);
+  font-size: 9px;
+}
+
+.workspace-report-kind.tone-success {
+  background: rgba(63, 115, 88, 0.13);
+  color: #33644a;
+}
+
+.workspace-report-kind.tone-warning {
+  background: rgba(160, 122, 44, 0.14);
+  color: #7d5d22;
+}
+
+.workspace-report-kind.tone-error {
+  background: rgba(164, 75, 62, 0.13);
+  color: #963f33;
+}
+
+.workspace-report-kind.tone-info {
+  background: rgba(63, 101, 138, 0.12);
+  color: #3f658a;
+}
+
 .workspace-home-layout .workspace-dashboard-empty {
   padding: 16px 10px;
   text-align: center;

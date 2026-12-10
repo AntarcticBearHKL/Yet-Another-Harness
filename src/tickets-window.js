@@ -77,6 +77,33 @@ function statusTone(status) {
   return 'idle';
 }
 
+function reportKindLabel(kind) {
+  const labels = {
+    submit: '提交',
+    progress: '进展',
+    complete: '完成',
+    question: '提问',
+    answer: '回答',
+    task: '任务',
+    result: '结果',
+    accept: '验收',
+    check: '检查',
+    blocked: '阻塞',
+    error: '错误',
+    retry: '重试',
+    report: '报告',
+  };
+  return labels[kind] || '报告';
+}
+
+function reportKindTone(kind) {
+  if (kind === 'complete' || kind === 'accept') return 'done';
+  if (kind === 'question') return 'review';
+  if (kind === 'blocked' || kind === 'error') return 'error';
+  if (kind === 'answer' || kind === 'check') return 'active';
+  return 'idle';
+}
+
 function roleLabel(role) {
   if (role === 'manager') return '项目经理';
   if (role === 'architect') return '架构师';
@@ -414,6 +441,13 @@ function reportCard(report, options = {}) {
     );
   }
   head.append(el('span', 'ticket-report-title', report.title || '进展报告'));
+  head.append(
+    el(
+      'span',
+      `ticket-report-kind tone-${reportKindTone(report.kind)}`,
+      reportKindLabel(report.kind)
+    )
+  );
   head.append(el('span', 'ticket-report-time', dateText(report.at)));
   card.append(head);
   if (report.summary) {

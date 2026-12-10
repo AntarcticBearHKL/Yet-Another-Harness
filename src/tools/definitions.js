@@ -717,7 +717,46 @@ const OMO = [
   MONITOR_LIST,
 ];
 
+const TICKET_QUESTION = fn(
+  'ticket_question',
+  'Architect or task agent. Ask the user for information that only they can provide. The question and the answer are written to the ticket as reports so the user can follow them on the home page. Up to five questions; options are optional.',
+  {
+    questions: arr('Questions to ask', {
+      type: 'object',
+      properties: {
+        question: str('Complete question text'),
+        header: str('Very short label'),
+        options: arr('Available choices', {
+          type: 'object',
+          properties: {
+            label: str('Display text'),
+            description: str('Explanation of the choice'),
+          },
+          required: ['label'],
+        }),
+        multiple: bool('Allow selecting more than one choice'),
+      },
+      required: ['question', 'header'],
+    }),
+    mode: str('blocking (wait for the user) or timed'),
+    timeoutSeconds: num('Timed mode timeout in seconds'),
+  },
+  ['questions']
+);
+
 const TICKET_TOOLS = [
+  TICKET_QUESTION,
+  fn(
+    'ticket_progress',
+    'Architect only. Record a meaningful progress result before the ticket is complete, such as an accepted task, a merged branch or a working milestone. This creates a report for the user; the user cannot see the architect conversation.',
+    {
+      title: str('Short progress title'),
+      summary: str('What was achieved, what changed, what was verified and what remains'),
+      note: str('Optional extra detail'),
+      status: str('in_progress, review or blocked; default in_progress'),
+    },
+    ['summary']
+  ),
   fn(
     'ticket_submit',
     'Product manager (项目经理) only. Promote the temporary ticket bound to this conversation into a real ticket after the requirements are clear. The current requirement segment is handed to a dedicated architect session. Include a clear title, description, acceptance criteria and priority.',

@@ -86,6 +86,8 @@
     ['ticket_list', 'tickets'],
     ['ticket_get', 'tickets'],
     ['ticket_report', 'tickets'],
+    ['ticket_progress', 'tickets'],
+    ['ticket_question', 'tickets'],
     ['ticket_comment', 'tickets'],
     ['ticket_task_create', 'tickets'],
     ['ticket_task_update', 'tickets'],
