@@ -43,27 +43,54 @@ function dateText(value) {
 
 function statusLabel(status) {
   const labels = {
+    draft: '未开始',
     submitted: '已提交',
-    analyzing: '分析中',
+    analyzing: '架构师分析中',
     dispatched: '已派发',
     planning: '拆分中',
     assigned: '已分配',
     in_progress: '执行中',
-    review: '检查中',
+    review: '待验收',
     blocked: '阻塞',
     done: '已完成',
     cancelled: '已取消',
-    pending: '待处理',
+    created: '待开始',
+    running: '运行中',
+    error: '出错',
   };
   return labels[status] || status || '未知';
 }
 
 function statusTone(status) {
   if (status === 'done') return 'done';
-  if (status === 'blocked' || status === 'cancelled') return 'error';
+  if (status === 'blocked' || status === 'error' || status === 'cancelled') {
+    return 'error';
+  }
   if (status === 'review') return 'review';
-  if (status === 'in_progress' || status === 'analyzing') return 'active';
+  if (
+    status === 'in_progress' ||
+    status === 'analyzing' ||
+    status === 'running'
+  ) {
+    return 'active';
+  }
   return 'idle';
+}
+
+function roleLabel(role) {
+  if (role === 'manager') return '项目经理';
+  if (role === 'architect') return '架构师';
+  if (role === 'task') return '任务 Agent';
+  if (role === 'worker') return '执行 Agent';
+  return '系统';
+}
+
+function actorText(actor) {
+  if (!actor) return '系统';
+  const title = String(actor.title || '').trim();
+  const role = roleLabel(actor.role);
+  if (!title) return role;
+  return title.includes(role) ? title : `${title} · ${role}`;
 }
 
 function progressValue(value) {
@@ -160,6 +187,39 @@ function renderProgress(bar, value, label) {
   if (label) label.textContent = `${percent}%`;
 }
 
+function openSessionWindow(sessionId) {
+  const id = String(sessionId || '').trim();
+  if (!id) return;
+  if (api?.openChatWindow) {
+    Promise.resolve(api.openChatWindow(id)).catch((error) =>
+      console.error('open chat window failed', error)
+    );
+    return;
+  }
+  window.open(
+    `/?chat=1&sessionId=${encodeURIComponent(id)}`,
+    '_blank'
+  );
+}
+
+function openTicketWindow(id) {
+  if (!id) return;
+  if (api?.openTicketWindow) {
+    Promise.resolve(api.openTicketWindow(id, managerId)).catch((error) =>
+      console.error('open ticket window failed', error)
+    );
+    return;
+  }
+  const url = new URL('/ticket.html', location.href);
+  url.searchParams.set('ticketId', id);
+  if (managerId) url.searchParams.set('managerId', managerId);
+  window.open(url.toString(), '_blank');
+}
+
+/* ------------------------------------------------------------------ */
+/* Ticket manager                                                      */
+/* ------------------------------------------------------------------ */
+
 function renderStats(tickets) {
   const host = document.getElementById('tickets-stats');
   if (!host) return;
@@ -171,16 +231,19 @@ function renderStats(tickets) {
       tone: 'idle',
     },
     {
+      label: '未开始',
+      value: tickets.filter((ticket) => ticket.status === 'draft').length,
+      tone: 'idle',
+    },
+    {
       label: '进行中',
       value: tickets.filter((ticket) =>
-        ['submitted', 'analyzing', 'dispatched', 'planning', 'in_progress'].includes(
-          ticket.status
-        )
+        ['analyzing', 'in_progress'].includes(ticket.status)
       ).length,
       tone: 'active',
     },
     {
-      label: '待检查',
+      label: '待验收',
       value: tickets.filter((ticket) => ticket.status === 'review').length,
       tone: 'review',
     },
@@ -207,23 +270,18 @@ function renderTicketRow(ticket) {
   const row = el('button', 'ticket-row');
   row.type = 'button';
   row.classList.add(`tone-${statusTone(ticket.status)}`);
-  row.addEventListener('click', () => {
-    if (api?.openTicketWindow) {
-      void api.openTicketWindow(ticket.id, managerId);
-      return;
-    }
-    const url = new URL('/ticket.html', location.href);
-    url.searchParams.set('ticketId', ticket.id);
-    if (managerId) url.searchParams.set('managerId', managerId);
-    window.open(url.toString(), '_blank');
-  });
+  row.addEventListener('click', () => openTicketWindow(ticket.id));
 
   const main = el('div', 'ticket-row-main');
   const head = el('div', 'ticket-row-head');
   head.append(el('span', 'ticket-row-key', ticket.key));
   head.append(el('span', 'ticket-row-title', ticket.title));
   head.append(
-    el('span', `ticket-status tone-${statusTone(ticket.status)}`, statusLabel(ticket.status))
+    el(
+      'span',
+      `ticket-status tone-${statusTone(ticket.status)}`,
+      statusLabel(ticket.status)
+    )
   );
   main.append(head);
 
@@ -232,20 +290,25 @@ function renderTicketRow(ticket) {
     el(
       'span',
       'ticket-row-sub',
-      ticket.assignee?.title
-        ? `负责人：${ticket.assignee.title} · ${ticket.assignee.roleName || ''}`
-        : '尚未派发'
+      ticket.architect?.title
+        ? `会话：${ticket.architect.title}`
+        : ticket.status === 'draft'
+          ? '等待项目经理提交'
+          : '尚未创建架构师'
     )
   );
   meta.append(
     el(
       'span',
       'ticket-row-sub',
-      ticket.subtaskCount
-        ? `子任务 ${ticket.doneSubtasks}/${ticket.subtaskCount}`
-        : '无子任务'
+      ticket.taskCount
+        ? `任务 ${ticket.doneTasks}/${ticket.taskCount}`
+        : '无任务'
     )
   );
+  if (ticket.pendingReview) {
+    meta.append(el('span', 'ticket-row-sub ticket-row-alert', '等待架构师检查'));
+  }
   meta.append(el('span', 'ticket-row-sub', dateText(ticket.updatedAt)));
   main.append(meta);
 
@@ -256,8 +319,9 @@ function renderTicketRow(ticket) {
   main.append(bar);
 
   row.append(main);
-  const percent = el('span', 'ticket-row-progress', `${progressValue(ticket.progress)}%`);
-  row.append(percent);
+  row.append(
+    el('span', 'ticket-row-progress', `${progressValue(ticket.progress)}%`)
+  );
   return row;
 }
 
@@ -272,13 +336,9 @@ async function loadTickets() {
     );
     const tickets = Array.isArray(data?.tickets) ? data.tickets : [];
     if (subtitle) {
-      subtitle.textContent = managerId
-        ? `项目经理 · ${managerId}`
-        : '所有项目工单';
+      subtitle.textContent = managerId ? '当前项目的工单' : '所有项目工单';
     }
-    if (summary) {
-      summary.textContent = `${tickets.length} 张工单`;
-    }
+    if (summary) summary.textContent = `${tickets.length} 张工单`;
     renderStats(tickets);
     if (list) {
       clear(list);
@@ -291,178 +351,32 @@ async function loadTickets() {
   }
 }
 
-const FLOW_STAGES = [
-  { id: 'submitted', label: '提交' },
-  { id: 'scheduling', label: '调度分析' },
-  { id: 'dispatched', label: '派发' },
-  { id: 'planning', label: '拆分计划' },
-  { id: 'executing', label: '执行' },
-  { id: 'review', label: '检查' },
-  { id: 'done', label: '完成' },
-];
+/* ------------------------------------------------------------------ */
+/* Ticket detail                                                       */
+/* ------------------------------------------------------------------ */
 
-function stageIndex(status) {
-  if (status === 'submitted') return 0;
-  if (status === 'analyzing') return 1;
-  if (status === 'dispatched') return 2;
-  if (status === 'planning') return 3;
-  if (status === 'in_progress') return 4;
-  if (status === 'review') return 5;
-  if (status === 'done') return 6;
-  return -1;
+let currentTicket = null;let activeTab = 'overview';
+let activeTaskId = null;
+let detailSignature = '';
+
+function stageText(stage) {
+  const labels = {
+    draft: '临时工单',
+    submitted: '提交',
+    architecture: '架构',
+    planning: '拆分',
+    executing: '执行',
+    review: '验收',
+    report: '报告',
+    note: '说明',
+    retry: '重试',
+    done: '完成',
+    blocked: '阻塞',
+  };
+  return labels[stage] || stage || '事件';
 }
 
 function renderFlow(ticket) {
-  const host = document.getElementById('ticket-flow');
-  if (!host) return;
-  clear(host);
-  let current = stageIndex(ticket.status);
-  const blocked = ticket.status === 'blocked';
-  if (blocked) {
-    const flow = Array.isArray(ticket.flow) ? ticket.flow : [];
-    for (let index = flow.length - 1; index >= 0; index -= 1) {
-      const stage = String(flow[index]?.stage || '');
-      if (stage === 'blocked') continue;
-      current = FLOW_STAGES.findIndex((item) => item.id === stage);
-      if (current >= 0) break;
-    }
-  }
-  FLOW_STAGES.forEach((stage, index) => {
-    const node = el('article', 'ticket-stage');
-    const reached = current >= 0 && index <= current;
-    if (reached) node.classList.add('reached');
-    if (index === current && !blocked) node.classList.add('current');
-    if (blocked && index === Math.max(0, current)) node.classList.add('blocked');
-    const dot = el('span', 'ticket-stage-dot');
-    if (reached || (blocked && index === Math.max(0, current))) {
-      dot.textContent = '✓';
-    } else {
-      dot.textContent = String(index + 1);
-    }
-    node.append(dot);
-    node.append(el('span', 'ticket-stage-label', stage.label));
-    const events = (ticket.flow || []).filter((event) => event.stage === stage.id);
-    const list = el('div', 'ticket-stage-events');
-    if (events.length === 0) {
-      list.append(el('span', 'ticket-stage-empty', '—'));
-    } else {
-      for (const event of events.slice(-2)) {
-        const row = el('div', 'ticket-stage-event');
-        row.append(
-          el(
-            'span',
-            'ticket-stage-actor',
-            `${event.actor?.title || '系统'} · ${event.action || ''}`
-          )
-        );
-        if (event.note) row.append(el('span', 'ticket-stage-note', event.note));
-        list.append(row);
-      }
-    }
-    node.append(list);
-    if (index < FLOW_STAGES.length - 1) {
-      node.append(el('span', 'ticket-stage-line'));
-    }
-    host.append(node);
-  });
-}
-
-function renderSubtasks(ticket) {
-  const host = document.getElementById('ticket-subtasks');
-  const count = document.getElementById('ticket-subtask-count');
-  if (!host) return;
-  clear(host);
-  const subtasks = Array.isArray(ticket.subtasks) ? ticket.subtasks : [];
-  if (count) count.textContent = `${subtasks.length} 个子任务`;
-  if (subtasks.length === 0) {
-    host.append(
-      el(
-        'div',
-        'tickets-empty',
-        '还没有拆分子任务。调度器可能直接派给工程师，或架构师正在分析。'
-      )
-    );
-    return;
-  }
-  subtasks.forEach((subtask, index) => {
-    const card = el('article', `ticket-subtask tone-${statusTone(subtask.status)}`);
-    const head = el('div', 'ticket-subtask-head');
-    const title = el('div', 'ticket-subtask-title');
-    title.append(el('span', 'ticket-subtask-index', String(index + 1)));
-    title.append(el('span', '', subtask.title));
-    head.append(title);
-    head.append(
-      el(
-        'span',
-        `ticket-status tone-${statusTone(subtask.status)}`,
-        statusLabel(subtask.status)
-      )
-    );
-    card.append(head);
-
-    const meta = el('div', 'ticket-subtask-meta');
-    meta.append(
-      el(
-        'span',
-        'ticket-chip',
-        `负责人：${subtask.assignee?.title || '未分配'}`
-      )
-    );
-    meta.append(
-      el(
-        'span',
-        'ticket-chip',
-        `进度：${progressValue(subtask.progress || (subtask.status === 'done' ? 100 : 0))}%`
-      )
-    );
-    card.append(meta);
-
-    const bar = el('div', 'ticket-progress ticket-progress-small');
-    const fill = el('span');
-    fill.style.width = `${progressValue(
-      subtask.progress || (subtask.status === 'done' ? 100 : 0)
-    )}%`;
-    bar.append(fill);
-    card.append(bar);
-
-    const fields = [
-      ['分配原因', subtask.reason],
-      ['处理计划', subtask.plan],
-      ['结果', subtask.result],
-    ];
-    for (const [label, value] of fields) {
-      if (!value) continue;
-      const field = el('div', 'ticket-subtask-field');
-      field.append(el('span', 'ticket-subtask-label', label));
-      field.append(el('div', 'ticket-copy', value));
-      card.append(field);
-    }
-
-    const steps = Array.isArray(subtask.steps) ? subtask.steps : [];
-    if (steps.length > 0) {
-      const timeline = el('div', 'ticket-mini-timeline');
-      for (const step of steps) {
-        const row = el('div', 'ticket-mini-step');
-        row.append(el('span', 'ticket-mini-time', dateText(step.at)));
-        row.append(
-          el(
-            'span',
-            'ticket-mini-actor',
-            step.actor?.title ? `${step.actor.title} · ` : ''
-          )
-        );
-        row.append(el('span', 'ticket-mini-action', step.action || ''));
-        if (step.note) row.append(el('span', 'ticket-mini-note', step.note));
-        if (step.result) row.append(el('span', 'ticket-mini-result', step.result));
-        timeline.append(row);
-      }
-      card.append(timeline);
-    }
-    host.append(card);
-  });
-}
-
-function renderTimeline(ticket) {
   const host = document.getElementById('ticket-timeline');
   if (!host) return;
   clear(host);
@@ -475,16 +389,10 @@ function renderTimeline(ticket) {
     const row = el('article', `ticket-event tone-${statusTone(event.stage)}`);
     const head = el('div', 'ticket-event-head');
     head.append(el('span', 'ticket-event-time', dateText(event.at)));
+    head.append(el('span', 'ticket-event-actor', actorText(event.actor)));
     head.append(
-      el(
-        'span',
-        'ticket-event-actor',
-        `${event.actor?.title || '系统'}${
-          event.actor?.roleName ? ` · ${event.actor.roleName}` : ''
-        }`
-      )
+      el('span', 'ticket-event-stage', stageText(event.stage))
     );
-    head.append(el('span', 'ticket-event-stage', event.stage || ''));
     head.append(el('span', 'ticket-event-action', event.action || ''));
     row.append(head);
     if (event.note) row.append(el('div', 'ticket-event-note', event.note));
@@ -493,7 +401,103 @@ function renderTimeline(ticket) {
   }
 }
 
+function reportCard(report, options = {}) {
+  const card = el('article', 'ticket-report');
+  const head = el('div', 'ticket-report-head');
+  if (options.ticket) {
+    head.append(
+      el(
+        'span',
+        'ticket-report-ticket',
+        [options.ticket.key, options.ticket.title].filter(Boolean).join(' · ')
+      )
+    );
+  }
+  head.append(el('span', 'ticket-report-title', report.title || '进展报告'));
+  head.append(el('span', 'ticket-report-time', dateText(report.at)));
+  card.append(head);
+  if (report.summary) {
+    card.append(el('div', 'ticket-report-summary', report.summary));
+  }
+  if (report.note) card.append(el('div', 'ticket-report-note', report.note));
+  card.append(
+    el('div', 'ticket-report-actor', actorText(report.actor))
+  );
+  return card;
+}
+
+function renderReports(ticket, hostId, limit = 0) {
+  const host = document.getElementById(hostId);
+  if (!host) return;
+  clear(host);
+  const reports = Array.isArray(ticket.reports)
+    ? ticket.reports.slice().reverse()
+    : [];
+  const items = limit > 0 ? reports.slice(0, limit) : reports;
+  if (items.length === 0) {
+    host.append(el('div', 'tickets-empty', '还没有报告。'));
+    return;
+  }
+  for (const report of items) host.append(reportCard(report));
+}
+
+function renderTaskOverview(ticket) {
+  const host = document.getElementById('ticket-task-overview');
+  const count = document.getElementById('ticket-task-count');
+  if (!host) return;
+  clear(host);
+  const tasks = Array.isArray(ticket.tasks) ? ticket.tasks : [];
+  if (count) count.textContent = `${tasks.length} 个任务`;
+  if (tasks.length === 0) {
+    host.append(
+      el(
+        'div',
+        'tickets-empty',
+        '还没有任务。架构师会在专属对话里决定直接执行还是拆成多个任务。'
+      )
+    );
+    return;
+  }
+  const grid = el('div', 'ticket-task-overview-grid');
+  for (const task of tasks) {
+    const card = el('button', 'ticket-task-overview-card');
+    card.type = 'button';
+    card.classList.add(`tone-${statusTone(task.status)}`);
+    card.addEventListener('click', () => {
+      activeTaskId = task.id;
+      setTab('tasks');
+    });
+    const head = el('div', 'ticket-task-overview-head');
+    head.append(el('span', 'ticket-task-overview-title', task.title));
+    head.append(
+      el(
+        'span',
+        `ticket-status tone-${statusTone(task.status)}`,
+        statusLabel(task.status)
+      )
+    );
+    card.append(head);
+    card.append(
+      el(
+        'div',
+        'ticket-task-overview-meta',
+        `${task.agentName || task.agentId || '未分配'} · ${
+          (task.runs || []).length
+        } 轮对话`
+      )
+    );
+    if (task.result) {
+      card.append(
+        el('div', 'ticket-task-overview-result', task.result)
+      );
+    }
+    grid.append(card);
+  }
+  host.append(grid);
+}
+
 function renderTicket(ticket) {
+  currentTicket = ticket;
   document.title = `YAH - ${ticket.key} ${ticket.title}`;
   const key = document.getElementById('ticket-key');
   if (key) key.textContent = ticket.key;
@@ -509,10 +513,14 @@ function renderTicket(ticket) {
     renderMeta(meta, [
       { label: '优先级', value: String(ticket.priority || 'normal') },
       {
-        label: '负责人',
-        value: ticket.assignee?.title
-          ? `${ticket.assignee.title} · ${ticket.assignee.roleName || ''}`
-          : '未派发',
+        label: '架构师',
+        value: ticket.architect?.title || (ticket.status === 'draft' ? '待提交' : '未创建'),
+      },
+      {
+        label: '任务',
+        value: `${(ticket.tasks || []).filter((task) => task.status === 'done').length}/${
+          (ticket.tasks || []).length
+        }`,
       },
       { label: '创建', value: dateText(ticket.createdAt) },
       { label: '更新', value: dateText(ticket.updatedAt) },
@@ -527,23 +535,460 @@ function renderTicket(ticket) {
   if (description) description.textContent = text(ticket.description, '无');
   const acceptance = document.getElementById('ticket-acceptance');
   if (acceptance) acceptance.textContent = text(ticket.acceptance, '无');
-  const plan = document.getElementById('ticket-plan');
-  if (plan) plan.textContent = text(ticket.plan, '调度器尚未填写计划');
   const result = document.getElementById('ticket-result');
   if (result) result.textContent = text(ticket.result, '尚未完成');
+  const architectMeta = document.getElementById('ticket-architect-meta');
+  if (architectMeta) {
+    architectMeta.textContent = ticket.architect?.sessionId
+      ? `${ticket.architect.title || '架构师'} · ${ticket.architect.agentId || ''}`
+      : ticket.status === 'draft'
+        ? '需求确认后由项目经理提交，系统会为这张工单创建专属架构师会话。'
+        : '未创建架构师会话';
+  }
+  const architectAgent = document.getElementById('ticket-architect-agent');
+  if (architectAgent) {
+    architectAgent.textContent = ticket.architect?.sessionId
+      ? `${ticket.architect.title || '架构师'} · ${ticket.architect.agentId || ''}`
+      : '尚未创建';
+  }
+  renderTaskOverview(ticket);
+  renderReports(ticket, 'ticket-recent-reports', 3);
+  renderReports(ticket, 'ticket-reports');
   renderFlow(ticket);
-  renderSubtasks(ticket);
-  renderTimeline(ticket);
+  renderTaskList(ticket);
   const retry = document.getElementById('ticket-retry');
   if (retry) {
     retry.classList.toggle(
       'hidden',
-      !['blocked', 'submitted', 'dispatched', 'review'].includes(ticket.status)
+      !['blocked', 'review'].includes(ticket.status)
     );
+  }
+  const manager = document.getElementById('ticket-manager');
+  if (manager) {
+    manager.textContent = '工单列表';
+  }
+  if (activeTab === 'architect') void loadArchitectPanel(ticket);
+  if (activeTab === 'tasks') void renderTaskDetail(ticket);
+}
+
+function setTab(tab) {
+  activeTab = tab;
+  for (const button of document.querySelectorAll('.ticket-tab')) {
+    button.classList.toggle('active', button.dataset.tab === tab);
+  }
+  for (const panel of document.querySelectorAll('.ticket-panel-view')) {
+    panel.classList.toggle(
+      'active',
+      panel.id === `ticket-panel-${tab}`
+    );
+  }
+  if (!currentTicket) return;
+  if (tab === 'architect') void loadArchitectPanel(currentTicket);
+  if (tab === 'tasks') void renderTaskDetail(currentTicket);
+}
+
+/* ------------------------------ conversations ---------------------- */
+
+function prettyArgs(value) {
+  const raw = String(value ?? '');
+  if (!raw.trim()) return '';
+  try {
+    return JSON.stringify(JSON.parse(raw), null, 2);
+  } catch {
+    return raw;
   }
 }
 
-let detailSignature = '';
+function stepBlock(step) {
+  if (!step || step.placeholder === true) return null;
+  if (step.kind === 'thinking') {
+    const body = String(step.text || '').trim();
+    if (!body) return null;
+    const details = document.createElement('details');
+    details.className = 'convo-thinking';
+    const summary = document.createElement('summary');
+    summary.append(
+      el('span', 'convo-step-label', '思考'),
+      el('span', 'convo-step-meta', `${body.length} 字`)
+    );
+    details.append(summary);
+    details.append(el('pre', 'convo-pre', body));
+    return details;
+  }
+  if (step.kind === 'text') {
+    const body = String(step.text || '').trim();
+    if (!body) return null;
+    return el('div', 'convo-text', body);
+  }
+  if (step.kind === 'call') {
+    const wrap = el('div', 'convo-tool');
+    const head = el('div', 'convo-tool-head');
+    head.append(el('span', 'convo-step-label', '工具调用'));
+    head.append(el('span', 'convo-tool-name', step.name || ''));
+    wrap.append(head);
+    const args = prettyArgs(step.arguments);
+    if (args) wrap.append(el('pre', 'convo-pre convo-args', args));
+    return wrap;
+  }
+  if (step.kind === 'result') {
+    const details = document.createElement('details');
+    details.className = step.ok === false ? 'convo-result error' : 'convo-result';
+    const summary = document.createElement('summary');
+    summary.append(
+      el('span', 'convo-step-label', '工具结果'),
+      el('span', 'convo-tool-name', step.name || ''),
+      el('span', 'convo-step-meta', step.ok === false ? '失败' : '完成')
+    );
+    details.append(summary);
+    details.append(el('pre', 'convo-pre', String(step.output || '')));
+    return details;
+  }
+  if (step.kind === 'status') {
+    return el(
+      'div',
+      step.ok === false ? 'convo-status error' : 'convo-status',
+      step.label || ''
+    );
+  }
+  if (step.kind === 'goal' || step.kind === 'compact') {
+    return el(
+      'div',
+      'convo-status',
+      `${step.kind === 'goal' ? '目标' : '上下文压缩'}：${String(
+        step.text || ''
+      ).slice(0, 4000)}`
+    );
+  }
+  return null;
+}
+
+function renderTranscript(host, session) {
+  if (!host) return;
+  const messages = Array.isArray(session?.msgs) ? session.msgs : [];
+  const size = messages.reduce(
+    (sum, msg) =>
+      sum +
+      String(msg.text || '').length +
+      (Array.isArray(msg.steps)
+        ? msg.steps.reduce(
+            (stepSum, step) =>
+              stepSum +
+              String(step.text || '').length +
+              String(step.arguments || '').length +
+              String(step.output || '').length,
+            0
+          )
+        : 0),
+    0
+  );
+  const signature = `${session?.id || ''}:${messages.length}:${size}`;
+  if (host.dataset.signature === signature) return;
+  const atBottom =
+    host.scrollHeight - host.scrollTop - host.clientHeight < 48;
+  host.dataset.signature = signature;
+  clear(host);
+  if (messages.length === 0) {
+    host.append(
+      el('div', 'tickets-empty', '这个会话还没有消息。发送第一条消息后，完整的系统提示词、思考和工具调用会显示在这里。')
+    );
+    return;
+  }
+  messages.forEach((msg, index) => {
+    const role = String(msg.role || 'User');
+    if (role === 'User') {
+      const card = el('article', 'convo-msg user');
+      card.append(el('div', 'convo-role', '用户'));
+      const body = el('div', 'convo-user-text', msg.text || '');
+      card.append(body);
+      host.append(card);
+      return;
+    }
+    if (role === 'Compact') {
+      host.append(
+        el('article', 'convo-msg system', `上下文压缩：${msg.text || ''}`)
+      );
+      return;
+    }
+    const card = el('article', 'convo-msg agent');
+    const head = el('div', 'convo-head');
+    head.append(el('span', 'convo-role', 'Agent'));
+    head.append(el('span', 'convo-index', `#${index + 1}`));
+    card.append(head);
+    const steps = Array.isArray(msg.steps) ? msg.steps : [];
+    const textSteps = new Set();
+    for (const step of steps) {
+      if (step.kind === 'text') textSteps.add(String(step.text || '').trim());
+      const block = stepBlock(step);
+      if (block) card.append(block);
+    }
+    const finalText = String(msg.text || '').trim();
+    if (finalText && !textSteps.has(finalText)) {
+      card.append(el('div', 'convo-text', finalText));
+    }
+    if (steps.length === 0 && !finalText) {
+      card.append(el('div', 'convo-status', '等待输出…'));
+    }
+    host.append(card);
+  });
+  if (atBottom) host.scrollTop = host.scrollHeight;
+}
+
+async function fetchSession(sessionId) {
+  const data = await requestJson(
+    `/api/sessions/${encodeURIComponent(sessionId)}`
+  );
+  return data?.session || null;
+}
+
+async function mountConversation(host, sessionId) {
+  if (!host || !sessionId) return;
+  try {
+    const session = await fetchSession(sessionId);
+    if (session) renderTranscript(host, session);
+  } catch (error) {
+    host.dataset.signature = '';
+    clear(host);
+    host.append(el('div', 'tickets-empty', `对话加载失败：${error.message}`));
+  }
+}
+
+async function renderSystemPrompt(host, sessionId, agentId = '') {
+  if (!host || !sessionId) return;
+  const key = `${sessionId}:${agentId}`;
+  if (host.dataset.key === key && host.dataset.ready === '1') return;
+  host.dataset.key = key;
+  host.dataset.ready = '0';
+  clear(host);
+  host.append(el('div', 'tickets-empty', '正在读取系统提示词…'));
+  try {
+    const query = agentId ? `?agentId=${encodeURIComponent(agentId)}` : '';
+    const data = await requestJson(
+      `/api/sessions/${encodeURIComponent(sessionId)}/system${query}`
+    );
+    clear(host);
+    const details = document.createElement('details');
+    details.className = 'convo-system';
+    const summary = document.createElement('summary');
+    summary.append(
+      el('span', 'convo-step-label', '系统提示词'),
+      el(
+        'span',
+        'convo-step-meta',
+        `${data.agent?.name || data.agent?.id || 'Agent'} · ${
+          (data.tools || []).length
+        } 个工具 · ${String(data.system || '').length} 字`
+      )
+    );
+    details.append(summary);
+    const tools = el('div', 'convo-tools');
+    for (const tool of data.tools || []) {
+      tools.append(el('span', 'convo-tool-chip', tool));
+    }
+    details.append(tools);
+    details.append(el('pre', 'convo-pre convo-system-text', data.system || ''));
+    host.append(details);
+    host.dataset.ready = '1';
+  } catch (error) {
+    clear(host);
+    host.append(
+      el('div', 'tickets-empty', `系统提示词加载失败：${error.message}`)
+    );
+    host.dataset.ready = '0';
+  }
+}
+
+async function loadArchitectPanel(ticket) {
+  const sessionId = ticket?.architect?.sessionId;
+  const convo = document.getElementById('ticket-architect-convo');
+  const system = document.getElementById('ticket-architect-system');
+  if (!sessionId) {
+    if (convo) {
+      clear(convo);
+      convo.append(
+        el(
+          'div',
+          'tickets-empty',
+          '这张工单还没有架构师。项目经理提交需求后会自动创建。'
+        )
+      );
+    }
+    if (system) clear(system);
+    return;
+  }
+  if (system) void renderSystemPrompt(system, sessionId);
+  await mountConversation(convo, sessionId);
+}
+
+function renderTaskList(ticket) {
+  const host = document.getElementById('ticket-task-list');
+  if (!host) return;
+  clear(host);
+  const tasks = Array.isArray(ticket.tasks) ? ticket.tasks : [];
+  if (tasks.length === 0) {
+    host.append(el('div', 'tickets-empty', '还没有任务'));
+    return;
+  }
+  if (!activeTaskId || !tasks.some((task) => task.id === activeTaskId)) {
+    activeTaskId = tasks[0].id;
+  }
+  for (const task of tasks) {
+    const button = el('button', 'ticket-task-tab');
+    button.type = 'button';
+    button.classList.toggle('active', task.id === activeTaskId);
+    button.classList.add(`tone-${statusTone(task.status)}`);
+    button.append(el('span', 'ticket-task-tab-title', task.title));
+    button.append(
+      el(
+        'span',
+        'ticket-task-tab-meta',
+        `${task.agentName || task.agentId || '未分配'} · ${statusLabel(task.status)}`
+      )
+    );
+    button.addEventListener('click', () => {
+      activeTaskId = task.id;
+      renderTaskList(ticket);
+      void renderTaskDetail(ticket);
+    });
+    host.append(button);
+  }
+}
+
+async function renderTaskDetail(ticket) {
+  const host = document.getElementById('ticket-task-detail');
+  if (!host) return;
+  const tasks = Array.isArray(ticket.tasks) ? ticket.tasks : [];
+  const task = tasks.find((item) => item.id === activeTaskId) || tasks[0] || null;
+  if (!task) {
+    clear(host);
+    host.append(el('div', 'tickets-empty', '选择一个任务查看对话和系统提示词'));
+    return;
+  }
+  const sessionId = task.sessionId;
+  const signature = `${task.id}:${task.status}:${task.updatedAt}:${
+    (task.runs || []).length
+  }`;
+  if (host.dataset.signature !== signature) {
+    host.dataset.signature = signature;
+    clear(host);
+    const head = el('div', 'ticket-task-detail-head');
+    const titleWrap = el('div', 'ticket-task-detail-title-wrap');
+    titleWrap.append(el('span', 'ticket-task-detail-title', task.title));
+    titleWrap.append(
+      el(
+        'span',
+        `ticket-status tone-${statusTone(task.status)}`,
+        statusLabel(task.status)
+      )
+    );
+    head.append(titleWrap);
+    const actions = el('div', 'ticket-convo-actions');
+    const open = el('button', 'tickets-button', '打开任务对话');
+    open.type = 'button';
+    open.addEventListener('click', () => openSessionWindow(sessionId));
+    actions.append(open);
+    head.append(actions);
+    host.append(head);
+
+    const meta = el('div', 'ticket-task-detail-meta');
+    meta.append(
+      el('span', 'ticket-chip', `Agent：${task.agentName || task.agentId || '—'}`)
+    );
+    meta.append(el('span', 'ticket-chip', `轮次：${(task.runs || []).length}`));
+    if (Array.isArray(task.branches) && task.branches.length > 0) {
+      const branches = task.branches
+        .map((branch) => branch?.branch || '')
+        .filter(Boolean)
+        .join(' · ');
+      if (branches) meta.append(el('span', 'ticket-chip', `分支：${branches}`));
+    }
+    host.append(meta);
+
+    const grid = el('div', 'ticket-task-fields');
+    const fields = [
+      ['Prompt', task.prompt],
+      ['验收标准', task.acceptance],
+      ['分配原因', task.reason],
+      ['结果', task.result],
+    ];
+    for (const [label, value] of fields) {
+      if (!value) continue;
+      const field = el('div', 'ticket-task-field');
+      field.append(el('span', 'ticket-task-label', label));
+      field.append(el('div', 'ticket-copy', value));
+      grid.append(field);
+    }
+    host.append(grid);
+
+    const runs = Array.isArray(task.runs) ? task.runs : [];
+    if (runs.length > 0) {
+      const runsWrap = el('div', 'ticket-task-runs');
+      runsWrap.append(el('span', 'ticket-task-label', '运行记录'));
+      for (const run of runs.slice().reverse()) {
+        const row = el('div', 'ticket-task-run');
+        row.append(
+          el(
+            'span',
+            'ticket-task-run-agent',
+            `${run.agentName || run.agentId || '—'}`
+          )
+        );
+        row.append(
+          el(
+            'span',
+            `ticket-status tone-${statusTone(run.status)}`,
+            statusLabel(run.status)
+          )
+        );
+        row.append(el('span', 'ticket-task-run-time', dateText(run.at)));
+        runsWrap.append(row);
+      }
+      host.append(runsWrap);
+    }
+
+    const systemHost = el('div', 'ticket-system-host');
+    const agentIds = [];
+    for (const item of [
+      { agentId: task.agentId, agentName: task.agentName },
+      ...(task.runs || []),
+    ]) {
+      if (item.agentId && !agentIds.some((entry) => entry.agentId === item.agentId)) {
+        agentIds.push({
+          agentId: item.agentId,
+          agentName: item.agentName || item.agentId,
+        });
+      }
+    }
+    let selectedAgentId = task.agentId || '';
+    if (agentIds.length > 1) {
+      const tools = el('div', 'ticket-task-system-tools');
+      const label = el('span', 'ticket-task-label', '系统提示词 Agent');
+      const select = document.createElement('select');
+      select.className = 'ticket-agent-select';
+      for (const entry of agentIds) {
+        const option = document.createElement('option');
+        option.value = entry.agentId;
+        option.textContent = entry.agentName;
+        option.selected = entry.agentId === selectedAgentId;
+        select.append(option);
+      }
+      select.addEventListener('change', () => {
+        selectedAgentId = select.value;
+        void renderSystemPrompt(systemHost, sessionId, selectedAgentId);
+      });
+      tools.append(label, select);
+      host.append(tools);
+    }
+    host.append(systemHost);
+    void renderSystemPrompt(systemHost, sessionId, selectedAgentId);
+
+    const convo = el('div', 'ticket-convo');
+    host.append(convo);
+    void mountConversation(convo, sessionId);
+    return;
+  }
+  const convo = host.querySelector('.ticket-convo');
+  await mountConversation(convo, sessionId);
+}
 
 async function loadTicket() {
   try {
@@ -563,10 +1008,9 @@ async function loadTicket() {
 }
 
 function retryTicket() {
-  const note = '从工单窗口重新开始';
   requestJson('/api/tickets/retry', {
     method: 'POST',
-    body: JSON.stringify({ ticketId, note }),
+    body: JSON.stringify({ ticketId, note: '从工单窗口重新开始' }),
   })
     .then(() => {
       detailSignature = '';
@@ -589,13 +1033,51 @@ function initManager() {
 function initTicket() {
   bindTitlebar();
   document.getElementById('ticket-retry')?.addEventListener('click', retryTicket);
+  document.getElementById('ticket-manager')?.addEventListener('click', () => {
+    if (api?.openTicketManager) {
+      void api.openTicketManager(managerId);
+      return;
+    }
+    const url = new URL('/tickets.html', location.href);
+    if (managerId) url.searchParams.set('managerId', managerId);
+    window.open(url.toString(), '_blank');
+  });
+  document
+    .getElementById('ticket-architect-open')
+    ?.addEventListener('click', () => {
+      openSessionWindow(currentTicket?.architect?.sessionId);
+    });
+  document
+    .getElementById('ticket-architect-refresh')
+    ?.addEventListener('click', () => {
+      detailSignature = '';
+      void loadTicket();
+      if (currentTicket) void loadArchitectPanel(currentTicket);
+    });
+  for (const button of document.querySelectorAll('.ticket-tab')) {
+    button.addEventListener('click', () => setTab(button.dataset.tab));
+  }
   if (!ticketId) {
     const title = document.getElementById('ticket-title');
     if (title) title.textContent = '缺少 ticketId';
     return;
   }
   void loadTicket();
-  setInterval(() => void loadTicket(), 1500);
+  setInterval(() => void loadTicket(), 2000);
+  setInterval(() => {
+    if (!currentTicket) return;
+    if (activeTab === 'architect') {
+      void loadArchitectPanel(currentTicket);
+    } else if (activeTab === 'tasks') {
+      const convo = document.querySelector(
+        '#ticket-task-detail .ticket-convo'
+      );
+      const task = (currentTicket.tasks || []).find(
+        (item) => item.id === activeTaskId
+      );
+      if (convo && task) void mountConversation(convo, task.sessionId);
+    }
+  }, 2500);
 }
 
 if (document.body.classList.contains('tickets-window')) initManager();

@@ -212,51 +212,52 @@ const TOOL_I18N = {
   monitor_stop: t('停止后台服务', '按 ID 停止项目后台服务。'),
   monitor_list: t('后台服务列表', '列出当前项目的后台服务。'),
 
-  ticket_submit: t('提交工单', '项目经理专用。把已确认的需求提交成工单，调度器会分析并决定交给架构师还是工程师。', {
+  ticket_submit: t('提交工单', '项目经理专用。把当前对话绑定的临时工单转正，需求确定后交给这张工单专属的架构师。', {
     title: '工单标题',
     description: '目标、范围、上下文和明确需求',
     acceptance: '验收标准与完成定义',
     priority: '优先级：low / normal / high / urgent',
   }),
-  ticket_list: t('工单列表', '列出当前项目的工单、状态、进度、负责人和子任务数量。'),
-  ticket_get: t('查看工单', '读取一张工单的完整流转、负责人、子任务和执行步骤。'),
-  ticket_dispatch: t('派发工单', '调度器专用。分析工单后派给架构师或工程师；reason 说明为什么选这个人，plan 说明准备怎么做。', {
-    ticketId: '工单 ID',
-    assigneeId: '负责人会话 ID、名字或角色',
-    assignee: '备用负责人名字或角色',
-    size: 'small 或 large',
-    reason: '为什么选择这个负责人',
-    plan: '准备如何处理',
+  ticket_list: t('工单列表', '列出当前项目的工单、状态、进度和任务数量。'),
+  ticket_get: t('查看工单', '读取一张工单的架构师、任务、报告、流转和结果；省略 ticketId 时读取当前会话绑定的工单。'),
+  ticket_report: t('写入进展报告', '把项目进展、决策、验证结果或阻塞写入工单报告，首页会显示这些报告。', {
+    ticketId: '工单 ID；省略时使用当前绑定的工单',
+    title: '报告标题',
+    summary: '发生了什么、改了什么、验证了什么、还剩什么',
+    note: '可选补充说明',
   }),
-  ticket_split: t('拆分工单', '架构师专用。把工单拆成可独立验收的子任务，并给每个子任务指定工程师、原因和计划。', {
-    ticketId: '工单 ID',
-    reason: '为什么需要拆分',
-    subtasks: '子任务列表',
+  ticket_task_create: t('创建任务', '架构师专用。创建一个独立任务对话，指定 Agent、完整 prompt 和验收标准。', {
+    title: '任务标题',
+    prompt: '给任务对话的完整 prompt',
+    agentId: '任务 Agent：程序员、测试员、文档写作、代码审查、信息收集或知识管理',
+    acceptance: '任务验收标准',
+    reason: '为什么创建这个任务、为什么选这个 Agent',
+    start: '是否立即开始，默认 true',
   }),
-  ticket_assign_subtask: t('重新分配子任务', '架构师或调度器把子任务重新分配给另一位工程师，并记录原因。', {
-    ticketId: '工单 ID',
-    subtaskId: '子任务 ID',
-    assigneeId: '工程师会话 ID、名字或角色',
-    assignee: '备用工程师名字或角色',
-    reason: '为什么重新分配',
+  ticket_task_update: t('修改任务', '架构师专用。修改任务下一次运行的 prompt、验收标准、标题或 Agent；任务对话保持不变。', {
+    taskId: '任务 ID',
+    title: '新任务标题',
+    prompt: '下一次运行的新 prompt',
+    acceptance: '新的验收标准',
+    agentId: '下一次运行使用的 Agent',
+    reason: '为什么修改',
+    reopen: '重新打开已验收的任务',
   }),
-  ticket_progress: t('更新工单进度', '记录工单或子任务的进度，以及做了什么、还剩什么。', {
-    ticketId: '工单 ID',
-    subtaskId: '可选子任务 ID',
-    percent: '进度百分比 0-100',
-    note: '做了什么、还剩什么',
+  ticket_task_run: t('继续任务', '架构师专用。用新的 prompt 或 Agent 继续同一个任务对话。', {
+    taskId: '任务 ID',
+    prompt: '本次运行的 prompt；默认使用任务保存的 prompt',
+    agentId: '本次运行使用的 Agent；默认使用当前 Agent',
   }),
-  ticket_complete_subtask: t('完成子任务', '标记子任务完成，并记录结果、改动和验证证据。', {
-    ticketId: '工单 ID',
-    subtaskId: '子任务 ID',
-    result: '结果、改动和验证情况',
+  ticket_task_complete: t('验收任务', '架构师专用。检查任务结果后验收并标记完成。', {
+    taskId: '任务 ID',
+    result: '验收结果和验证情况',
   }),
-  ticket_complete: t('完成工单', '架构师或调度器在检查验收标准后完成工单，记录最终结果和验证。', {
-    ticketId: '工单 ID',
+  ticket_complete: t('完成工单', '架构师专用。所有任务验收、分支合并并检查验收标准后完成工单。', {
+    ticketId: '工单 ID；省略时使用当前绑定的工单',
     result: '最终结果和验证',
   }),
   ticket_comment: t('工单备注', '给工单流转记录添加说明、阻塞原因或决策。', {
-    ticketId: '工单 ID',
+    ticketId: '工单 ID；省略时使用当前绑定的工单',
     text: '备注内容',
   }),
   knowledge_get: t('读取项目知识', '读取项目知识 JSON；省略 key 时返回全部条目，传入 key 时返回单个值。', {
@@ -280,7 +281,6 @@ const PARAM_I18N = {
   arguments: '参数',
   artifacts: '产物路径或链接',
   assignee: '负责人',
-  autoDispatch: '允许调度器自动分发（默认 true）',
   awaitPromise: '等待 Promise 返回（默认 true）',
   background: '在后台运行',
   blockers: '仍然存在的阻塞',

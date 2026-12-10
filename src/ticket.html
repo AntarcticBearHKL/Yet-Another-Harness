@@ -29,7 +29,10 @@
         </div>
         <div class="ticket-top-side">
           <span id="ticket-status" class="ticket-status">-</span>
-          <button id="ticket-retry" class="tickets-button hidden" type="button">重新开始</button>
+          <div class="ticket-top-buttons">
+            <button id="ticket-manager" class="tickets-button" type="button">工单列表</button>
+            <button id="ticket-retry" class="tickets-button hidden" type="button">重新开始</button>
+          </div>
         </div>
       </header>
       <div class="ticket-progress-wrap">
@@ -39,33 +42,73 @@
         </div>
         <div class="ticket-progress"><span id="ticket-progress-bar"></span></div>
       </div>
-      <section id="ticket-flow" class="ticket-flow"></section>
-      <section class="ticket-panels">
+
+      <nav id="ticket-tabs" class="ticket-tabs">
+        <button class="ticket-tab active" type="button" data-tab="overview">概览</button>
+        <button class="ticket-tab" type="button" data-tab="architect">架构师对话</button>
+        <button class="ticket-tab" type="button" data-tab="tasks">任务</button>
+        <button class="ticket-tab" type="button" data-tab="reports">报告</button>
+        <button class="ticket-tab" type="button" data-tab="flow">流转</button>
+      </nav>
+
+      <section id="ticket-panel-overview" class="ticket-panel-view active">
+        <div class="ticket-overview-grid">
+          <article class="ticket-panel">
+            <h2>目标</h2>
+            <div id="ticket-description" class="ticket-copy"></div>
+            <h2>验收标准</h2>
+            <div id="ticket-acceptance" class="ticket-copy"></div>
+          </article>
+          <article class="ticket-panel">
+            <h2>最终结果</h2>
+            <div id="ticket-result" class="ticket-copy"></div>
+            <h2>架构师</h2>
+            <div id="ticket-architect-meta" class="ticket-copy"></div>
+          </article>
+        </div>
         <article class="ticket-panel">
-          <h2>目标</h2>
-          <div id="ticket-description" class="ticket-copy"></div>
-          <h2>验收标准</h2>
-          <div id="ticket-acceptance" class="ticket-copy"></div>
+          <div class="ticket-section-head">
+            <h2>任务概览</h2>
+            <span id="ticket-task-count" class="tickets-summary"></span>
+          </div>
+          <div id="ticket-task-overview" class="ticket-task-overview"></div>
         </article>
         <article class="ticket-panel">
-          <h2>调度计划</h2>
-          <div id="ticket-plan" class="ticket-copy"></div>
-          <h2>最终结果</h2>
-          <div id="ticket-result" class="ticket-copy"></div>
+          <div class="ticket-section-head">
+            <h2>最近报告</h2>
+            <span class="tickets-summary">项目的每一点进展都会同步到这里</span>
+          </div>
+          <div id="ticket-recent-reports" class="ticket-report-list"></div>
         </article>
       </section>
-      <section class="ticket-section">
-        <div class="ticket-section-head">
-          <h2>子任务与分配</h2>
-          <span id="ticket-subtask-count" class="tickets-summary"></span>
+
+      <section id="ticket-panel-architect" class="ticket-panel-view">
+        <div class="ticket-convo-head">
+          <div class="ticket-convo-title">
+            <span class="ticket-convo-label">架构师会话</span>
+            <span id="ticket-architect-agent" class="ticket-chip">—</span>
+          </div>
+          <div class="ticket-convo-actions">
+            <button id="ticket-architect-open" class="tickets-button" type="button">打开对话窗口</button>
+            <button id="ticket-architect-refresh" class="tickets-button" type="button">刷新</button>
+          </div>
         </div>
-        <div id="ticket-subtasks" class="ticket-subtasks"></div>
+        <div id="ticket-architect-system" class="ticket-system-host"></div>
+        <div id="ticket-architect-convo" class="ticket-convo"></div>
       </section>
-      <section class="ticket-section">
-        <div class="ticket-section-head">
-          <h2>实际流转</h2>
-          <span class="tickets-summary">谁 · 为什么 · 做了什么 · 结果</span>
+
+      <section id="ticket-panel-tasks" class="ticket-panel-view">
+        <div class="ticket-task-layout">
+          <aside id="ticket-task-list" class="ticket-task-list"></aside>
+          <div id="ticket-task-detail" class="ticket-task-detail"></div>
         </div>
+      </section>
+
+      <section id="ticket-panel-reports" class="ticket-panel-view">
+        <div id="ticket-reports" class="ticket-report-list"></div>
+      </section>
+
+      <section id="ticket-panel-flow" class="ticket-panel-view">
         <div id="ticket-timeline" class="ticket-timeline"></div>
       </section>
     </main>

@@ -337,6 +337,59 @@ function createSystemNodeService({
     }
   }
 
+  function createQuestionNode(session, payload = {}) {
+    if (!session?.managerId) return null;
+    const manager = managerSession(session.managerId);
+    if (!manager) return null;
+    const questionId = String(payload.id || '').trim();
+    if (!questionId) return null;
+    const existing = findNode(
+      manager.id,
+      'questionnaire',
+      (node) => node.payload?.questionId === questionId
+    );
+    if (existing) return existing;
+    const questions = Array.isArray(payload.questions) ? payload.questions : [];
+    const header = String(questions[0]?.header || session.title || '询问').trim();
+    return createNode({
+      managerId: manager.id,
+      type: 'questionnaire',
+      status: 'pending',
+      title: `询问 · ${header}`,
+      taskId: session.nodeConfig?.taskId || null,
+      sessionId: session.id,
+      payload: {
+        questionId,
+        questions,
+        mode: String(payload.mode || 'blocking'),
+        timeoutSeconds: Number(payload.timeoutSeconds) || 0,
+        sourceTitle: session.title || '',
+        requestedAt: Date.now(),
+      },
+    });
+  }
+
+  function updateQuestionNode(payload = {}) {
+    const questionId = String(payload.id || '').trim();
+    if (!questionId) return;
+    for (const node of store.listSystemNodes()) {
+      if (node.type !== 'questionnaire') continue;
+      if (node.payload?.questionId !== questionId) continue;
+      updateNode(node.id, {
+        status: 'resolved',
+        payload: {
+          ...(node.payload || {}),
+          resolvedAt: Date.now(),
+          answers: payload.answers || null,
+          cancelled: payload.cancelled === true,
+        },
+      });
+      appendStep(store.getSystemNode(node.id), '询问已处理', {
+        kind: 'decision',
+      });
+    }
+  }
+
   function watchWorkNode(session) {
     if (!session?.id || watched.has(session.id)) return;
     const unsubscribe = runner.subscribe(session.id, (event) => {
@@ -346,6 +399,10 @@ function createSystemNodeService({
         createApprovalNode(current, event.payload);
       } else if (event.type === 'tool.approval.resolved') {
         updateApprovalNode(event.payload);
+      } else if (event.type === 'tool.question') {
+        createQuestionNode(current, event.payload);
+      } else if (event.type === 'tool.question.resolved') {
+        updateQuestionNode(event.payload);
       }
     });
     watched.set(session.id, unsubscribe);
@@ -435,7 +492,7 @@ function createSystemNodeService({
 
   function removeLegacyNodes() {
     for (const node of store.listSystemNodes()) {
-      if (!['agile', 'orchestrator', 'report', 'questionnaire'].includes(node.type)) {
+      if (!['agile', 'orchestrator'].includes(node.type)) {
         continue;
       }
       try {
@@ -453,11 +510,6 @@ function createSystemNodeService({
       const managers = store.listManagerSessions();
       for (const manager of managers) {
         refreshBackgroundNode(manager);
-        try {
-          await ensureManagerEngineers(manager);
-        } catch (error) {
-          console.error('ensure engineers failed', error);
-        }
       }
     } finally {
       ticking = false;

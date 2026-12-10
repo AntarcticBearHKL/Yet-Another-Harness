@@ -580,6 +580,161 @@ async function compactSession(sessionId, options = {}) {
   };
 }
 
+function composeSystem(session, resolvedAgentConfig, skillsText = '') {
+  const agentsMd = ensureAgentsMd(session, store.getProject(session.projectId));
+  const agentsMdBlock = agentsMd ? `# AGENTS.md\n${agentsMd}` : '';
+  const skillBlock = String(skillsText || '').trim();
+  const agentPrompt = String(resolvedAgentConfig?.prompt || '').trim();
+  const agentBlock = agentPrompt
+    ? `# Agent Context${resolvedAgentConfig?.name ? ` · ${resolvedAgentConfig.name}` : ''}\n${agentPrompt}`
+    : '';
+  const goal = session.goal;
+  // Keep the system prefix stable for prompt caching: the live token/turn
+  // counters live in the goal strip and goal audit, not in this block.
+  const goalBlock =
+    goal && (goal.status === 'active' || goal.status === 'paused')
+      ? [
+          '# Goal Mode',
+          `Objective: ${goal.objective}`,
+          `Status: ${goal.status}`,
+          'Keep working toward the objective. End every turn with what is done, what was verified, and what remains.',
+        ].join('\n')
+      : '';
+  const nodeConfig = session.nodeConfig || {};
+  const nodeRoleBlock =
+    session.nodeConfig?.ticketArchitect === true
+      ? [
+          '# 工单架构师节点',
+          `工单: ${nodeConfig.ticketId || 'none'}`,
+          `项目经理: ${session.managerId || 'none'}`,
+          `Workspace: ${
+            Array.isArray(nodeConfig.directories) && nodeConfig.directories.length
+              ? nodeConfig.directories.join(' · ')
+              : 'none'
+          }`,
+          '这个会话只属于这一张工单。把工单拆成独立任务，每个任务是一个单独对话；给任务写清 prompt，选择合适 Agent，检查结果，换 Agent / prompt 继续，验收任务，合并分支，最后完成工单。',
+          '用 ticket_task_create / ticket_task_update / ticket_task_run / ticket_task_complete 管理任务，用 ticket_report 同步进展，用 knowledge_update 维护项目知识。不要直接实现产品代码。',
+        ].join('\n')
+      : session.nodeConfig?.ticketTask === true
+        ? [
+            '# 工单任务节点',
+            `工单: ${nodeConfig.ticketId || 'none'}`,
+            `任务: ${nodeConfig.taskId || 'none'}`,
+            `项目经理: ${session.managerId || 'none'}`,
+            `Workspace: ${
+              Array.isArray(nodeConfig.directories) && nodeConfig.directories.length
+                ? nodeConfig.directories.join(' · ')
+                : 'none'
+            }`,
+            `Branches: ${
+              Array.isArray(nodeConfig.branches) && nodeConfig.branches.length
+                ? nodeConfig.branches
+                    .map((branch) => branch?.branch || '')
+                    .filter(Boolean)
+                    .join(' · ')
+                : 'none'
+            }`,
+            '这个会话只属于一个任务。只处理这个任务，不要处理其他任务。改动留在自己的 worktree 分支，不要合并或 push。',
+            '用 ticket_get 读取任务上下文，用 ticket_report 记录进度、改动、验证和阻塞。架构师会检查结果，可能换一个 Agent 或 prompt 继续同一个任务。',
+          ].join('\n')
+        : session.nodeRole === 'manager'
+          ? [
+              '# 项目经理节点',
+              `Directories: ${
+                Array.isArray(nodeConfig.directories) && nodeConfig.directories.length
+                  ? nodeConfig.directories.join(' · ')
+                  : 'none'
+              }`,
+              `Files: ${
+                Array.isArray(nodeConfig.files) && nodeConfig.files.length
+                  ? nodeConfig.files.join(' · ')
+                  : 'none'
+              }`,
+              '你的对话绑定一张临时工单：收集需求、反问缺失信息，需求确定后调用 ticket_submit 把当前这一段对话转成正式工单并交给专属架构师。之后用 ticket_get / ticket_list 查看任务与报告，把结果整理给用户。不要自己实现或拆解任务。',
+            ].join('\n')
+          : session.nodeRole === 'work'
+            ? [
+                '# Work Node',
+                `项目经理: ${session.managerId || 'none'}`,
+                `Task: ${nodeConfig.task || 'not set'}`,
+                `Tools: ${
+                  Array.isArray(nodeConfig.tools)
+                    ? nodeConfig.tools.length
+                    : 'Agent default'
+                }`,
+                `Skills: ${
+                  Array.isArray(nodeConfig.skills)
+                    ? nodeConfig.skills.length
+                    : 'Agent default'
+                }`,
+                `Workspace: ${
+                  Array.isArray(nodeConfig.directories) && nodeConfig.directories.length
+                    ? nodeConfig.directories.join(' · ')
+                    : 'none'
+                }`,
+                `Branches: ${
+                  Array.isArray(nodeConfig.branches) && nodeConfig.branches.length
+                    ? nodeConfig.branches
+                        .map((branch) => branch?.branch || '')
+                        .filter(Boolean)
+                        .join(' · ')
+                    : 'none'
+                }`,
+                'Inspect the entire project and its development conventions before starting. Keep all changes on your own engineer branch; never merge it yourself.',
+                'Use ticket_get to read the current ticket and task. Use ticket_report to record progress and results. The architect reviews the work and merges the branch.',
+              ].join('\n')
+            : '';
+  return [
+    session.system || '',
+    agentsMdBlock,
+    goalBlock,
+    agentBlock,
+    nodeRoleBlock,
+    skillBlock ? `# Active Skills\n${skillBlock}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+}
+
+function describeSession(sessionId, options = {}) {
+  const session = store.getSession(sessionId);
+  if (!session) return null;
+  const agentConfig =
+    getAgent(options.agentId || session.agentId) ||
+    getAgent(DEFAULT_WORKER_AGENT_ID);
+  const sessionToolOverride =
+    session.nodeRole !== 'work' &&
+    Array.isArray(session.nodeConfig?.tools)
+      ? session.nodeConfig.tools.map(String).filter(Boolean)
+      : null;
+  return {
+    sessionId: session.id,
+    title: session.title,
+    nodeRole: session.nodeRole,
+    agent: agentConfig
+      ? {
+          id: agentConfig.id,
+          name: agentConfig.name,
+          kind: agentConfig.kind,
+          tools: Array.isArray(agentConfig.tools)
+            ? agentConfig.tools.map(String)
+            : [],
+        }
+      : null,
+    tools: sessionToolOverride ||
+      (Array.isArray(agentConfig?.tools) ? agentConfig.tools.map(String) : []),
+    system: composeSystem(session, agentConfig, ''),
+    baseSystem: session.system,
+    directories: Array.isArray(session.nodeConfig?.directories)
+      ? session.nodeConfig.directories
+      : [],
+    branches: Array.isArray(session.nodeConfig?.branches)
+      ? session.nodeConfig.branches
+      : [],
+    nodeConfig: session.nodeConfig,
+  };
+}
+
 function startRun({
   sessionId,
   text,
@@ -672,85 +827,7 @@ function startRun({
       requests: [],
     },
   ];
-  const agentsMd = ensureAgentsMd(session, store.getProject(session.projectId));
-  const agentsMdBlock = agentsMd ? `# AGENTS.md\n${agentsMd}` : '';
-  const skillBlock = String(skillsText || '').trim();
-  const agentPrompt = String(resolvedAgentConfig?.prompt || '').trim();
-  const agentBlock = agentPrompt
-    ? `# Agent Context${resolvedAgentConfig?.name ? ` · ${resolvedAgentConfig.name}` : ''}\n${agentPrompt}`
-    : '';
-  const goal = session.goal;
-  // Keep the system prefix stable for prompt caching: the live token/turn
-  // counters live in the goal strip and goal audit, not in this block.
-  const goalBlock =
-    goal && (goal.status === 'active' || goal.status === 'paused')
-      ? [
-          '# Goal Mode',
-          `Objective: ${goal.objective}`,
-          `Status: ${goal.status}`,
-          'Keep working toward the objective. End every turn with what is done, what was verified, and what remains.',
-        ].join('\n')
-      : '';
-  const nodeConfig = session.nodeConfig || {};
-  const nodeRoleBlock =
-    session.nodeRole === 'manager'
-      ? [
-          '# 项目经理节点',
-          `Directories: ${
-            Array.isArray(nodeConfig.directories) && nodeConfig.directories.length
-              ? nodeConfig.directories.join(' · ')
-              : 'none'
-          }`,
-          `Files: ${
-            Array.isArray(nodeConfig.files) && nodeConfig.files.length
-              ? nodeConfig.files.join(' · ')
-              : 'none'
-          }`,
-          '你的职责是理解用户目标，先问清只有用户才能提供且会改变交付结果的信息，然后用 ticket_submit 提交工单。调度器会分析工单并派给架构师或工程师。默认问清关键缺口后提交工单，不要自己实现或拆解。用 ticket_list / ticket_get 查看工单状态、子任务和结果，并把结论返回用户。',
-        ].join('\n')
-      : session.nodeRole === 'work'
-        ? [
-            '# Work Node',
-            `项目经理: ${session.managerId || 'none'}`,
-            `Task: ${nodeConfig.task || 'not set'}`,
-            `Tools: ${
-              Array.isArray(nodeConfig.tools)
-                ? nodeConfig.tools.length
-                : 'Agent default'
-            }`,
-            `Skills: ${
-              Array.isArray(nodeConfig.skills)
-                ? nodeConfig.skills.length
-                : 'Agent default'
-            }`,
-            `Workspace: ${
-              Array.isArray(nodeConfig.directories) && nodeConfig.directories.length
-                ? nodeConfig.directories.join(' · ')
-                : 'none'
-            }`,
-            `Branches: ${
-              Array.isArray(nodeConfig.branches) && nodeConfig.branches.length
-                ? nodeConfig.branches
-                    .map((branch) => branch?.branch || '')
-                    .filter(Boolean)
-                    .join(' · ')
-                : 'none'
-            }`,
-            'Inspect the entire project and its development conventions before starting. Keep all changes on your own engineer branch; never merge it yourself.',
-            'Use ticket_get to read the current ticket and subtask. Use ticket_progress to record what you are doing, ticket_complete_subtask when a subtask is finished, and ticket_complete for direct small tickets.',
-            'When you need an approval or an answer, call question. The architect reviews the ticket and merges the branch.',
-          ].join('\n')
-        : '';
-  const system = [
-    session.system || '',
-    agentsMdBlock,
-    goalBlock,
-    agentBlock,
-    nodeRoleBlock,
-    skillBlock ? `# Active Skills\n${skillBlock}` : '',
-  ]
-    .filter(Boolean)
-    .join('\n\n');
+  const system = composeSystem(session, resolvedAgentConfig, skillsText);
 
   const project = store.getProject(session.projectId);
   const projectDirs = Array.isArray(project?.directories)
@@ -1044,5 +1121,6 @@ module.exports = {
   resolveQuestions,
   setQuestionnaireHandler,
   heartbeatQuestion,
+  describeSession,
   activeRunForSession: (sessionId) => sessionRuns.get(sessionId) || null,
 };

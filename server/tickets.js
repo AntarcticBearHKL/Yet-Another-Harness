@@ -5,21 +5,28 @@ const fs = require('node:fs');
 const path = require('node:path');
 const store = require('../src/store');
 const {
-  SCHEDULER_AGENT_ID,
-  MANAGER_AGENT_ID,
   LEAD_ENGINEER_AGENT_ID,
+  KNOWLEDGE_AGENT_ID,
+  MANAGER_AGENT_ID,
+  DEFAULT_WORKER_AGENT_ID,
 } = require('../src/agent-defaults');
 
-const ACTIVE_STATUSES = new Set([
-  'submitted',
+const TASK_AGENT_IDS = [
+  'sub-programmer',
+  'sub-tester',
+  'sub-writer',
+  'sub-reviewer',
+  'sub-research',
+  KNOWLEDGE_AGENT_ID,
+];
+
+const OPEN_STATUSES = new Set([
+  'draft',
   'analyzing',
-  'dispatched',
-  'planning',
   'in_progress',
   'review',
+  'blocked',
 ]);
-const FINAL_STATUSES = new Set(['done', 'cancelled']);
-const SUBTASK_DONE = new Set(['done', 'review']);
 
 function text(value, limit = 8000) {
   return String(value ?? '').trim().slice(0, limit);
@@ -36,38 +43,46 @@ function id(prefix) {
 }
 
 function actorFor(session) {
-  if (!session) return { sessionId: '', title: '', agentId: '', role: '' };
-  const index = Number(session.nodeConfig?.engineerIndex) || 0;
-  const role = session.nodeConfig?.scheduler
-    ? 'scheduler'
-    : session.nodeRole === 'manager'
-      ? 'manager'
-      : index === 1
-        ? 'architect'
-        : index >= 2
-          ? 'engineer'
-          : 'worker';
+  if (!session) {
+    return {
+      sessionId: '',
+      title: '',
+      agentId: '',
+      agentName: '',
+      role: '',
+    };
+  }
+  const role = session.nodeConfig?.ticketArchitect
+    ? 'architect'
+    : session.nodeConfig?.ticketTask
+      ? 'task'
+      : session.nodeRole === 'manager'
+        ? 'manager'
+        : 'worker';
   return {
     sessionId: session.id,
     title: session.title || '未命名',
     agentId: session.agentId || '',
+    agentName: session.agentName || '',
     role,
   };
 }
 
 function roleName(role) {
   if (role === 'manager') return '项目经理';
-  if (role === 'scheduler') return '调度器';
   if (role === 'architect') return '架构师';
-  if (role === 'engineer') return '工程师';
-  return '执行员';
+  if (role === 'task') return '任务 Agent';
+  if (role === 'worker') return '执行 Agent';
+  return '系统';
 }
 
 function createTicketService({
   store: sessionStore = store,
   runner,
   getAgent,
-  ensureEngineers,
+  prepareWorktree,
+  commitWorktree,
+  watchSession: watchTicketSession,
   dataDir,
   notify,
 } = {}) {
@@ -77,8 +92,7 @@ function createTicketService({
 
   function readState() {
     try {
-      const raw = fs.readFileSync(file, 'utf8');
-      const parsed = JSON.parse(raw);
+      const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
       return {
         seq: Math.max(0, Number(parsed?.seq) || 0),
         tickets: Array.isArray(parsed?.tickets) ? parsed.tickets : [],
@@ -112,20 +126,33 @@ function createTicketService({
     }
   }
 
-  function getManager(managerId) {
+  function notifyWorknodes(managerId) {
+    if (!managerId) return;
+    try {
+      notify?.({ type: 'worknodes.changed', managerId });
+    } catch {
+      /* ignore notifications */
+    }
+  }
+
+  function managerFor(managerId) {
     const manager = sessionStore.getSession(String(managerId || ''));
     return manager && manager.nodeRole === 'manager' ? manager : null;
   }
 
   function getManagerForTicket(ticket) {
-    return getManager(ticket?.managerId);
+    return managerFor(ticket?.managerId);
+  }
+
+  function projectDirectories(manager) {
+    const project = sessionStore.getProject(manager?.projectId);
+    return Array.isArray(project?.directories) ? project.directories : [];
   }
 
   function list(managerId = '') {
     const wanted = String(managerId || '').trim();
-    const state = readState();
-    return state.tickets
-      .filter((ticket) => !wanted || ticket.managerId === wanted)
+    return readState()
+      .tickets.filter((ticket) => !wanted || ticket.managerId === wanted)
       .sort((left, right) => (right.updatedAt || 0) - (left.updatedAt || 0));
   }
 
@@ -152,19 +179,23 @@ function createTicketService({
   }
 
   function ticketProgress(ticket) {
-    const subtasks = Array.isArray(ticket?.subtasks) ? ticket.subtasks : [];
-    if (subtasks.length > 0) {
-      const total = subtasks.reduce(
-        (sum, subtask) =>
-          sum +
-          (subtask.status === 'done'
-            ? 100
-            : Math.max(0, Math.min(100, Number(subtask.progress) || 0))),
-        0
-      );
-      return Math.round(total / subtasks.length);
+    const status = String(ticket?.status || '');
+    if (status === 'draft') return 0;
+    if (status === 'done') return 100;
+    const tasks = Array.isArray(ticket?.tasks) ? ticket.tasks : [];
+    if (tasks.length === 0) {
+      if (status === 'review') return 80;
+      if (status === 'blocked') return 10;
+      return status === 'analyzing' ? 5 : 0;
     }
-    return Math.max(0, Math.min(100, Number(ticket?.progress) || 0));
+    const score = tasks.reduce((sum, task) => {
+      if (task.status === 'done') return sum + 100;
+      if (task.status === 'review') return sum + 80;
+      if (task.status === 'running') return sum + 50;
+      if (task.status === 'blocked') return sum + 20;
+      return sum + 10;
+    }, 0);
+    return Math.max(5, Math.min(99, Math.round(score / tasks.length)));
   }
 
   function pushFlow(ticket, stage, actor, action, extra = {}) {
@@ -173,296 +204,130 @@ function createTicketService({
       id: id('flow'),
       at: Date.now(),
       stage: String(stage || ''),
-      actor: actor || { sessionId: '', title: '', role: '', agentId: '' },
+      actor: actor || actorFor(null),
       action: String(action || ''),
       note: clip(extra.note || '', 3000),
-      result: clip(extra.result || '', 4000),
+      result: clip(extra.result || '', 5000),
     });
-    ticket.flow = ticket.flow.slice(-300);
+    ticket.flow = ticket.flow.slice(-500);
   }
 
-  function pushSubtaskStep(ticket, subtask, action, extra = {}) {
-    subtask.steps = Array.isArray(subtask.steps) ? subtask.steps : [];
-    subtask.steps.push({
-      id: id('substep'),
+  function pushReport(ticket, actor, title, summary, note = '') {
+    ticket.reports = Array.isArray(ticket.reports) ? ticket.reports : [];
+    ticket.reports.push({
+      id: id('report'),
+      at: Date.now(),
+      actor: actor || actorFor(null),
+      title: clip(title || '进展报告', 300),
+      summary: clip(summary || '', 6000),
+      note: clip(note || '', 6000),
+    });
+    ticket.reports = ticket.reports.slice(-300);
+  }
+
+  function pushTaskStep(ticket, task, action, extra = {}) {
+    task.steps = Array.isArray(task.steps) ? task.steps : [];
+    task.steps.push({
+      id: id('taskstep'),
       at: Date.now(),
       action: String(action || ''),
       actor: extra.actor || null,
       note: clip(extra.note || '', 3000),
       result: clip(extra.result || '', 4000),
     });
-    subtask.steps = subtask.steps.slice(-120);
-    subtask.updatedAt = Date.now();
-    return ticket;
-  }
-
-  function schedulerSession(manager) {
-    const candidates = sessionStore
-      .listWorkNodesMeta(manager.id)
-      .filter(
-        (session) =>
-          !session?.archivedAt &&
-          (session.nodeConfig?.scheduler === true ||
-            session.agentId === SCHEDULER_AGENT_ID)
-      );
-    const existing = candidates[0] || null;
-    for (const extra of candidates.slice(1)) {
-      try {
-        if ((extra.msgs?.length || 0) === 0) {
-          sessionStore.deleteSession(extra.id);
-          continue;
-        }
-        sessionStore.updateSessionNode(extra.id, {
-          title: '调度器',
-          nodeConfig: {
-            ...(extra.nodeConfig || {}),
-            kind: 'work',
-            scheduler: true,
-          },
-        });
-      } catch {
-        /* best effort */
-      }
-    }
-    if (existing) {
-      if (
-        existing.nodeConfig?.scheduler === true &&
-        existing.title === '调度器'
-      ) {
-        return existing;
-      }
-      const updated = sessionStore.updateSessionNode(existing.id, {
-        title: '调度器',
-        nodeConfig: {
-          ...(existing.nodeConfig || {}),
-          kind: 'work',
-          scheduler: true,
-        },
-      });
-      return updated || existing;
-    }
-    const project = sessionStore.getProject(manager.projectId);
-    const directories = Array.isArray(project?.directories)
-      ? project.directories
-      : [];
-    const sessionId = crypto.randomUUID();
-    sessionStore.createSession({
-      id: sessionId,
-      title: '调度器',
-      system: store.DEFAULT_SYSTEM_PROMPT,
-      agentId: SCHEDULER_AGENT_ID,
-      projectId: manager.projectId,
-      nodeRole: 'work',
-      managerId: manager.id,
-      nodeConfig: {
-        kind: 'work',
-        scheduler: true,
-        directories,
-      },
-      mcpDisabled: [],
-      pendingQueue: [],
-    });
-    notifyTicket({ id: null, managerId: manager.id });
-    return sessionStore.getSession(sessionId);
-  }
-
-  async function teamSessions(manager) {
-    if (typeof ensureEngineers === 'function') {
-      try {
-        await ensureEngineers(manager);
-      } catch (error) {
-        console.error('ensure ticket engineers failed', error);
-      }
-    }
-    return sessionStore
-      .listWorkNodesMeta(manager.id)
-      .filter(
-        (session) =>
-          session &&
-          !session.archivedAt &&
-          session.nodeConfig?.engineer === true &&
-          session.nodeConfig?.scheduler !== true
-      )
-      .sort(
-        (left, right) =>
-          (Number(left.nodeConfig?.engineerIndex) || 0) -
-          (Number(right.nodeConfig?.engineerIndex) || 0)
-      );
-  }
-
-  function isArchitect(session) {
-    return (
-      session?.nodeRole === 'work' &&
-      session?.nodeConfig?.engineer === true &&
-      Number(session.nodeConfig?.engineerIndex) === 1
-    );
-  }
-
-  function isEngineer(session) {
-    return (
-      session?.nodeRole === 'work' &&
-      session?.nodeConfig?.engineer === true &&
-      Number(session.nodeConfig?.engineerIndex) >= 2
-    );
-  }
-
-  function isScheduler(session) {
-    return session?.nodeConfig?.scheduler === true;
-  }
-
-  function actorIsArchitect(session) {
-    return isArchitect(session);
-  }
-
-  function actorIsScheduler(session) {
-    return isScheduler(session);
-  }
-
-  function resolveAssignee(sessions, raw, fallbackRole = 'engineer') {
-    const value = text(raw, 200).toLowerCase();
-    const find = (predicate) => sessions.find(predicate) || null;
-    if (value) {
-      const match = find(
-        (session) =>
-          session.id.toLowerCase() === value ||
-          String(session.title || '').toLowerCase() === value ||
-          String(session.agentId || '').toLowerCase() === value
-      );
-      if (match) return match;
-      if (/架构|architect|lead/.test(value)) {
-        return find((session) => isArchitect(session));
-      }
-      if (/调度|scheduler/.test(value)) {
-        return null;
-      }
-      const engineerMatch = value.match(/工程师\s*(\d+)/);
-      if (engineerMatch) {
-        const index = Number(engineerMatch[1]) + 1;
-        return find(
-          (session) =>
-            Number(session.nodeConfig?.engineerIndex) === index
-        );
-      }
-    }
-    if (fallbackRole === 'architect') {
-      return find((session) => isArchitect(session));
-    }
-    return (
-      find(
-        (session) =>
-          isEngineer(session) &&
-          !runner.activeRunForSession?.(session.id)
-      ) ||
-      find((session) => isEngineer(session)) ||
-      find((session) => isArchitect(session))
-    );
-  }
-
-  function assigneeView(session, reason = '') {
-    const actor = actorFor(session);
-    return {
-      sessionId: actor.sessionId,
-      title: actor.title,
-      agentId: actor.agentId,
-      role: actor.role,
-      roleName: roleName(actor.role),
-      reason: text(reason, 2000),
-    };
+    task.steps = task.steps.slice(-200);
+    task.updatedAt = Date.now();
   }
 
   function ticketBlock(ticket) {
+    const tasks = Array.isArray(ticket.tasks) ? ticket.tasks : [];
+    const reports = Array.isArray(ticket.reports) ? ticket.reports.slice(-4) : [];
     return [
       `工单：${ticket.key} ${ticket.title}`,
       `状态：${ticket.status} · 进度 ${ticket.progress || 0}%`,
       `目标：${ticket.description || '（未填写）'}`,
       `验收标准：${ticket.acceptance || '（未填写）'}`,
-      `优先级：${ticket.priority || 'normal'}`,
-      ticket.plan ? `调度计划：${ticket.plan}` : '',
-      ticket.assignee
-        ? `当前负责人：${ticket.assignee.title}（${ticket.assignee.roleName}）`
-        : '',
-      Array.isArray(ticket.subtasks) && ticket.subtasks.length
+      tasks.length
         ? [
-            '子任务：',
-            ...ticket.subtasks.map(
-              (subtask, index) =>
-                `${index + 1}. ${subtask.title} → ${
-                  subtask.assignee?.title || '未分配'
-                } · ${subtask.status} · ${subtask.progress || 0}%`
+            '任务：',
+            ...tasks.map(
+              (task, index) =>
+                `${index + 1}. ${task.id} · ${task.title} · ${task.status} · ${
+                  task.agentName || task.agentId
+                }${
+                  Array.isArray(task.branches) && task.branches.length
+                    ? ` · branch ${task.branches
+                        .map((branch) => branch?.branch || '')
+                        .filter(Boolean)
+                        .join(', ')}`
+                    : ''
+                }`
             ),
           ].join('\n')
+        : '任务：还没有创建',
+      reports.length
+        ? `最近报告：${reports
+            .map((report) => `${report.title}（${report.summary}）`)
+            .join(' · ')}`
         : '',
     ]
       .filter(Boolean)
       .join('\n');
   }
 
-  function buildSchedulerPrompt(ticket) {
+  function buildTaskPrompt(ticket, task, prompt) {
     return [
-      '你收到一张新工单。请先分析目标和验收标准，然后决定由谁执行。',
-      ticketBlock(ticket),
+      `你是工单 ${ticket.key} 的任务执行 Agent。这个任务有自己的独立对话，只处理这个任务。`,
+      `工单目标：${ticket.description || '（未填写）'}`,
+      `任务：${task.title}`,
+      task.acceptance ? `任务验收标准：${task.acceptance}` : '',
+      task.reason ? `任务来源：${task.reason}` : '',
+      '',
+      '本轮指令：',
+      prompt || task.prompt || '',
       '',
       '规则：',
-      '- 如果工单包含架构设计、跨模块改动、多个步骤或多个子任务，派给架构师。',
-      '- 如果工单是单点、小范围、可直接完成的任务，派给空闲工程师。',
-      '- 必须调用 ticket_dispatch，填写 assigneeId（或 assignee）和 reason、plan。',
-      '- reason 说明为什么选这个人；plan 说明准备怎么做。',
-      '- 不要自己实现代码；分析完成并派发后结束本轮。',
-    ].join('\n');
+      '- 只处理这个任务，不要处理其他工单或其他任务。',
+      '- 你的工作目录就是这个任务的独立 worktree。用相对路径修改文件，不要写主工作区的绝对路径；不要合并、不要 push。架构师负责合并分支。',
+      '- 用 ticket_report 把进度、改动、验证和阻塞写入工单报告。',
+      '- 需要用户确认时调用 question。',
+      '- 完成本轮后结束并给出清晰结果；架构师会检查输出，必要时换一个 Agent 或 prompt 继续同一个任务。',
+      '- 如果你有 knowledge_update 工具，修改项目后按需更新项目知识（知识是项目说明书 / TDD）；没有该工具时在报告里说明需要更新哪些知识。',
+    ]
+      .filter(Boolean)
+      .join('\n');
   }
 
-  function buildArchitectPrompt(ticket) {
+  function buildArchitectPrompt(ticket, mode = 'initial', task = null) {
+    const taskText = task
+      ? [
+          `刚结束的任务：${task.id} · ${task.title}`,
+          `任务状态：${task.status}`,
+          `执行 Agent：${task.agentName || task.agentId}`,
+          `结果：${clip(task.result || '（无结果）', 8000)}`,
+        ].join('\n')
+      : '';
     return [
-      '你是架构师，负责分析并拆分这张工单。',
+      `你是工单 ${ticket.key} 的专属架构师。这个上下文只属于这一张工单。`,
       ticketBlock(ticket),
+      mode === 'initial'
+        ? '请先分析需求，然后决定如何执行：可以直接创建一个任务完成全部工作，也可以拆成多个独立任务。'
+        : '请检查刚结束的任务结果，决定下一步：接受任务、修改 prompt / Agent 后继续同一个任务，或完成工单。',
+      taskText,
       '',
-      '规则：',
-      '- 先阅读项目和相关代码，确认技术边界。',
-      '- 如果任务需要多个步骤或多个执行者，调用 ticket_split，把工单拆成可独立验收的子任务。',
-      '- 每个子任务必须填写 title、description、acceptance、assigneeId（或 assignee）、reason、plan。',
-      '- 子任务分配给具体工程师；reason 说明为什么分配给他/她。',
-      '- 如果你认为不需要拆分，调用 ticket_complete 并说明处理结果，或调用 ticket_comment 说明。',
-      '- 你不直接修改产品代码。',
-    ].join('\n');
-  }
-
-  function buildEngineerPrompt(ticket, subtask) {
-    const target = subtask || ticket;
-    return [
-      `你是执行工程师，负责工单 ${ticket.key}。`,
-      ticketBlock(ticket),
-      subtask
-        ? [
-            '',
-            `当前子任务：${subtask.title}`,
-            `子任务目标：${subtask.description || '（未填写）'}`,
-            `子任务验收：${subtask.acceptance || '（未填写）'}`,
-            `分配原因：${subtask.reason || '（未填写）'}`,
-          ].join('\n')
-        : '',
-      '',
-      '规则：',
-      '- 阅读项目和相关代码后直接完成这项工作。',
-      '- 工作中用 ticket_progress 更新进度，并写清楚做了什么。',
-      subtask
-        ? '- 完成后调用 ticket_complete_subtask，填写 result。'
-        : '- 完成后调用 ticket_complete，填写 result。',
-      '- 如果需要用户确认，调用 question。',
-      `- 当前对象 ID：${target.id}`,
-    ].join('\n');
-  }
-
-  function buildReviewPrompt(ticket) {
-    return [
-      '所有执行工作已完成，请对这张工单做最终检查。',
-      ticketBlock(ticket),
-      '',
-      '检查要求：',
-      '- 对照验收标准检查每个子任务的结果。',
-      '- 如果某个子任务不合格，调用 ticket_assign_subtask 重新分配，并说明原因。',
-      '- 如果全部完成，调用 ticket_complete，写清楚验证了什么和最终结果。',
-      '- 你可以使用 shell、Git 和测试命令验证，但不要直接修改产品代码。',
-    ].join('\n');
+      '你的职责：',
+      '- 把工单拆成边界清晰、可独立验收的任务；每个任务是一个单独对话，不要混入无关任务。',
+      '- 用 ticket_task_create 创建任务。必须填写 title、prompt、agentId；prompt 要足以让任务 Agent 独立完成工作。',
+      '- 不同 Agent 的工具不同：sub-programmer 写代码、sub-tester 测试、sub-writer 写文档、sub-reviewer 审查、sub-research 只读收集、knowledge 维护项目知识。',
+      '- 任务结束后用 ticket_task_update 修改下一次使用的 prompt 或 agentId，再用 ticket_task_run 继续同一个任务；验收通过后 ticket_task_complete。',
+      '- 所有任务完成后检查代码和结果，用 git_merge 合并任务分支并处理冲突，然后 ticket_complete。',
+      '- 每一点进展都用 ticket_report 写入报告；修改项目后用 knowledge_update 更新项目知识。',
+      '- 创建任务后结束本轮，不要反复 ticket_get 轮询等待；任务对话结束后系统会自动启动你的下一轮检查。',
+      '- 不要直接实现产品代码；你负责拆分、提示词、检查、重试、合并和收尾。',
+      `可用任务 Agent：${TASK_AGENT_IDS.join(', ')}`,
+    ]
+      .filter(Boolean)
+      .join('\n');
   }
 
   function watchSession(sessionId) {
@@ -506,8 +371,7 @@ function createTicketService({
         runId,
         skillsText: '',
         agentConfig,
-        reasoningEffort:
-          sessionStore.loadSettings().reasoningEffort || 'high',
+        reasoningEffort: sessionStore.loadSettings().reasoningEffort || 'high',
       });
       return { ok: true, runId };
     } catch (error) {
@@ -516,104 +380,235 @@ function createTicketService({
     }
   }
 
-  function ticketWithManager(ticket) {
-    const manager = getManagerForTicket(ticket);
-    return { ticket, manager };
+  function createDraft(manager) {
+    const state = readState();
+    state.seq = Math.max(0, Number(state.seq) || 0) + 1;
+    const key = `T-${String(state.seq).padStart(3, '0')}`;
+    const ticket = {
+      id: id('ticket'),
+      key,
+      seq: state.seq,
+      managerId: manager.id,
+      projectId: manager.projectId,
+      title: '新需求',
+      description: '',
+      acceptance: '',
+      priority: 'normal',
+      status: 'draft',
+      progress: 0,
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+      createdBy: actorFor(manager),
+      architect: null,
+      draftStartSeq: null,
+      result: '',
+      flow: [],
+      reports: [],
+      tasks: [],
+      pendingReview: false,
+    };
+    pushFlow(ticket, 'draft', actorFor(manager), '建立临时工单', {
+      note: '项目经理对话绑定的临时工单，提交后转正。',
+    });
+    state.tickets.push(ticket);
+    writeState(state);
+    notifyTicket(ticket);
+    return ticket;
   }
 
-  function updateTicketStatus(ticket, status) {
-    ticket.status = status;
-    ticket.updatedAt = Date.now();
+  function ensureDraft(managerId) {
+    const manager = managerFor(managerId);
+    if (!manager) return null;
+    const existing = readState().tickets.find(
+      (ticket) => ticket.managerId === manager.id && ticket.status === 'draft'
+    );
+    if (existing) return existing;
+    return createDraft(manager);
   }
 
-  function startScheduler(ticketId) {
+  function beginManagerTurn(managerSessionId) {
+    const manager = managerFor(managerSessionId);
+    if (!manager) return null;
+    const draft = ensureDraft(manager.id);
+    if (!draft) return null;
+    const current = get(draft.id);
+    if (!current) return null;
+    if (
+      current.draftStartSeq === null ||
+      current.draftStartSeq === undefined
+    ) {
+      const start = Array.isArray(manager.msgs) ? manager.msgs.length : 0;
+      return updateTicket(current.id, (ticket) => {
+        ticket.draftStartSeq = start;
+      });
+    }
+    return current;
+  }
+
+  function createArchitectSession(ticket, manager) {
+    const directories = projectDirectories(manager);
+    const sessionId = crypto.randomUUID();
+    sessionStore.createSession({
+      id: sessionId,
+      title: `架构师 · ${ticket.key}`,
+      system: manager.system || store.DEFAULT_SYSTEM_PROMPT,
+      agentId: LEAD_ENGINEER_AGENT_ID,
+      projectId: manager.projectId,
+      nodeRole: 'work',
+      managerId: manager.id,
+      nodeConfig: {
+        kind: 'work',
+        ticketArchitect: true,
+        ticketId: ticket.id,
+        directories,
+      },
+      mcpDisabled: [],
+      pendingQueue: [],
+    });
+    const start = Math.max(0, Number(ticket.draftStartSeq) || 0);
+    const source = sessionStore.getSession(manager.id);
+    const messages = Array.isArray(source?.msgs) ? source.msgs.slice(start) : [];
+    let last = messages.length - 1;
+    while (
+      last >= 0 &&
+      messages[last]?.role === 'Agent' &&
+      !String(messages[last]?.text || '').trim()
+    ) {
+      last -= 1;
+    }
+    for (let index = 0; index <= last; index += 1) {
+      const message = messages[index];
+      const seq = sessionStore.appendMessage(
+        sessionId,
+        message.role,
+        message.text,
+        message.request,
+        message.usage
+      );
+      sessionStore.updateMessage(sessionId, seq, message);
+    }
+    const session = sessionStore.getSession(sessionId);
+    if (session) watchTicketSession?.(session);
+    notifyWorknodes(manager.id);
+    return session || { id: sessionId, title: `架构师 · ${ticket.key}` };
+  }
+
+  async function submitForManager(managerId, input = {}) {
+    const manager = managerFor(managerId);
+    if (!manager) throw new Error('manager not found');
+    const draft = ensureDraft(manager.id);
+    if (!draft) throw new Error('ticket draft is unavailable');
+    const title = text(input.title || input.goal, 300);
+    const description = text(input.description || input.goal, 16000);
+    if (!title) throw new Error('ticket title is required');
+    if (!description) throw new Error('ticket description is required');
+    const ticket = updateTicket(draft.id, (entry) => {
+      entry.title = title;
+      entry.description = description;
+      entry.acceptance = text(input.acceptance, 8000);
+      entry.priority = ['low', 'normal', 'high', 'urgent'].includes(
+        input.priority
+      )
+        ? input.priority
+        : 'normal';
+      entry.status = 'analyzing';
+      entry.submittedAt = Date.now();
+      entry.draftStartSeq = Number.isFinite(Number(entry.draftStartSeq))
+        ? Number(entry.draftStartSeq)
+        : 0;
+      pushFlow(entry, 'submitted', actorFor(manager), '提交工单', {
+        note: description,
+      });
+      pushReport(
+        entry,
+        actorFor(manager),
+        '工单提交',
+        `${title}\n\n${description}`,
+        entry.acceptance
+      );
+    });
+    let session = null;
+    try {
+      session = createArchitectSession(ticket, manager);
+    } catch (error) {
+      updateTicket(ticket.id, (entry) => {
+        entry.status = 'blocked';
+        pushFlow(entry, 'blocked', actorFor(manager), '创建架构师失败', {
+          note: error.message || String(error),
+        });
+      });
+      throw error;
+    }
+    updateTicket(ticket.id, (entry) => {
+      entry.architect = {
+        sessionId: session.id,
+        title: session.title || `架构师 · ${ticket.key}`,
+        agentId: LEAD_ENGINEER_AGENT_ID,
+        agentName: '架构师',
+        startedAt: Date.now(),
+      };
+      pushFlow(entry, 'architecture', actorFor(manager), '创建专属架构师', {
+        note: session.id,
+      });
+    });
+    ensureDraft(manager.id);
+    startArchitect(ticket.id, 'initial');
+    return get(ticket.id);
+  }
+
+  function architectSession(ticket) {
+    if (!ticket?.architect?.sessionId) return null;
+    return sessionStore.getSession(ticket.architect.sessionId);
+  }
+
+  function startArchitect(ticketId, mode = 'initial', task = null) {
     const ticket = get(ticketId);
     if (!ticket) return { ok: false, error: 'ticket not found' };
+    if (ticket.status === 'done' || ticket.status === 'cancelled') {
+      return { ok: false, error: 'ticket is closed' };
+    }
+    if (ticket.status === 'draft') {
+      return { ok: false, error: 'ticket is still a draft' };
+    }
     const manager = getManagerForTicket(ticket);
     if (!manager) return { ok: false, error: 'manager not found' };
-    const scheduler = schedulerSession(manager);
-    if (!scheduler) return { ok: false, error: 'scheduler session unavailable' };
-    if (runner.activeRunForSession?.(scheduler.id)) {
+    const session = architectSession(ticket);
+    if (!session) return { ok: false, error: 'architect session unavailable' };
+    if (runner.activeRunForSession?.(session.id)) {
       return { ok: false, busy: true };
     }
-    const updated = updateTicket(ticket.id, (current) => {
-      if (!current.assignee) updateTicketStatus(current, 'analyzing');
-      pushFlow(current, 'scheduling', actorFor(scheduler), '调度器开始分析工单', {
-        note: current.description || '',
-      });
-    });
-    const started = startSessionRun(scheduler, buildSchedulerPrompt(updated), {
-      ticketId: ticket.id,
-      kind: 'scheduler',
-    });
-    if (!started.ok) {
-      updateTicket(ticket.id, (current) => {
-        if (!current.assignee && current.status === 'analyzing') {
-          updateTicketStatus(current, 'blocked');
-          pushFlow(
-            current,
-            'blocked',
-            actorFor(scheduler),
-            '调度器启动失败',
-            { note: started.error || 'unknown error' }
-          );
-        }
-      });
-    }
-    return started;
-  }
-
-  function startSubtask(ticket, subtask) {
-    const assignee = sessionStore.getSession(subtask.assignee?.sessionId || '');
-    if (!assignee) {
-      updateTicket(ticket.id, (current) => {
-        const item = current.subtasks.find((entry) => entry.id === subtask.id);
-        if (item) item.status = 'blocked';
-        pushFlow(
-          current,
-          'blocked',
-          { sessionId: '', title: '系统', role: 'system', agentId: '' },
-          `子任务无法开始：${subtask.title}`,
-          { note: '没有找到执行会话' }
-        );
-      });
-      return { ok: false, error: 'assignee session not found' };
-    }
-    if (runner.activeRunForSession?.(assignee.id)) {
-      return { ok: false, busy: true };
-    }
-    const current = get(ticket.id);
-    const item = current?.subtasks.find((entry) => entry.id === subtask.id);
-    if (!item || item.status === 'done' || item.status === 'cancelled') {
-      return { ok: false, error: 'subtask is not open' };
-    }
+    const tasks = Array.isArray(ticket.tasks) ? ticket.tasks : [];
+    const nextStatus =
+      mode === 'initial'
+        ? 'analyzing'
+        : tasks.some((item) => item.status === 'running')
+          ? 'in_progress'
+          : 'review';
     const updated = updateTicket(ticket.id, (entry) => {
-      const target = entry.subtasks.find((sub) => sub.id === subtask.id);
-      if (!target) return;
-      target.status = 'in_progress';
-      target.startedAt = target.startedAt || Date.now();
-      target.updatedAt = Date.now();
-      pushSubtaskStep(entry, target, '开始执行', {
-        actor: actorFor(assignee),
-        note: target.plan || '',
-      });
-      updateTicketStatus(entry, 'in_progress');
-      pushFlow(entry, 'executing', actorFor(assignee), `开始子任务：${target.title}`, {
-        note: target.reason || '',
-      });
+      if (!entry.result) entry.status = nextStatus;
+      entry.pendingReview = false;
+      entry.architectRounds = Number(entry.architectRounds) || 0;
+      entry.architectRounds += 1;
+      pushFlow(
+        entry,
+        mode === 'initial' ? 'architecture' : 'review',
+        actorFor(session),
+        mode === 'initial' ? '架构师开始分析工单' : '架构师开始检查任务结果',
+        { note: task ? `${task.title}` : '' }
+      );
     });
-    const target = updated?.subtasks.find((sub) => sub.id === subtask.id);
-    const started = startSessionRun(
-      assignee,
-      buildEngineerPrompt(updated, target),
-      { ticketId: updated.id, kind: 'subtask', subtaskId: target.id }
-    );
+    const prompt = buildArchitectPrompt(updated, mode, task);
+    const started = startSessionRun(session, prompt, {
+      ticketId: ticket.id,
+      kind: 'architect',
+      mode,
+      taskId: task?.id || null,
+    });
     if (!started.ok && !started.busy) {
       updateTicket(ticket.id, (entry) => {
-        const targetSub = entry.subtasks.find((sub) => sub.id === subtask.id);
-        if (targetSub) targetSub.status = 'assigned';
-        pushSubtaskStep(entry, targetSub || {}, '启动失败', {
-          actor: actorFor(assignee),
+        entry.status = 'blocked';
+        entry.pendingReview = false;
+        pushFlow(entry, 'blocked', actorFor(session), '架构师启动失败', {
           note: started.error || 'unknown error',
         });
       });
@@ -621,63 +616,515 @@ function createTicketService({
     return started;
   }
 
-  function startAssignedTicket(ticket) {
-    const assignee = sessionStore.getSession(ticket.assignee?.sessionId || '');
-    if (!assignee) return { ok: false, error: 'assignee session not found' };
-    if (runner.activeRunForSession?.(assignee.id)) {
+  function taskAgentFor(value) {
+    const raw = text(value, 200);
+    const agent = getAgent?.(raw) || null;
+    if (!agent) return null;
+    if (
+      agent.id === MANAGER_AGENT_ID ||
+      agent.id === LEAD_ENGINEER_AGENT_ID ||
+      agent.kind === 'manager'
+    ) {
+      return null;
+    }
+    return agent;
+  }
+
+  function createTask(ticketId, actorSessionId, input = {}) {
+    const ticket = get(ticketId);
+    if (!ticket) throw new Error('ticket not found');
+    const actor = sessionStore.getSession(actorSessionId);
+    if (!actor || actor.nodeConfig?.ticketArchitect !== true) {
+      throw new Error('only this ticket architect can create tasks');
+    }
+    const manager = getManagerForTicket(ticket);
+    if (!manager) throw new Error('manager not found');
+    const title = text(input.title, 300);
+    const prompt = text(input.prompt, 16000);
+    if (!title) throw new Error('task title is required');
+    if (!prompt) throw new Error('task prompt is required');
+    const agent = taskAgentFor(input.agentId || input.agent);
+    if (!agent) throw new Error('task agent not found or not allowed');
+    const taskId = id('task');
+    const sessionId = crypto.randomUUID();
+    let worktree = null;
+    if (typeof prepareWorktree === 'function') {
+      try {
+        worktree = prepareWorktree({
+          baseDirectories: projectDirectories(manager),
+          sessionId: taskId,
+          label: `${ticket.key}-${title}`,
+        });
+      } catch (error) {
+        console.error('prepare ticket task worktree failed', error);
+      }
+    }
+    const directories =
+      Array.isArray(worktree?.directories) && worktree.directories.length > 0
+        ? worktree.directories
+        : projectDirectories(manager);
+    sessionStore.createSession({
+      id: sessionId,
+      title: `${ticket.key} · ${title}`,
+      system: manager.system || store.DEFAULT_SYSTEM_PROMPT,
+      agentId: agent.id,
+      projectId: manager.projectId,
+      nodeRole: 'work',
+      managerId: manager.id,
+      nodeConfig: {
+        kind: 'work',
+        ticketTask: true,
+        ticketId: ticket.id,
+        taskId,
+        directories,
+        branches: Array.isArray(worktree?.branches) ? worktree.branches : [],
+      },
+      mcpDisabled: [],
+      pendingQueue: [],
+    });
+    watchTicketSession?.(sessionStore.getSession(sessionId));
+    notifyWorknodes(manager.id);
+    const task = {
+      id: taskId,
+      title,
+      prompt,
+      acceptance: text(input.acceptance, 8000),
+      reason: text(input.reason, 5000),
+      agentId: agent.id,
+      agentName: agent.name,
+      sessionId,
+      status: 'created',
+      autoStart: input.start !== false,
+      directories,
+      branches: Array.isArray(worktree?.branches) ? worktree.branches : [],
+      result: '',
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+      startedAt: null,
+      doneAt: null,
+      runs: [],
+      steps: [
+        {
+          id: id('taskstep'),
+          at: Date.now(),
+          action: '架构师创建任务',
+          actor: actorFor(actor),
+          note: text(input.reason, 5000),
+          result: prompt,
+        },
+      ],
+    };
+    const updated = updateTicket(ticket.id, (entry) => {
+      entry.tasks = Array.isArray(entry.tasks) ? entry.tasks : [];
+      entry.tasks.push(task);
+      entry.status = 'in_progress';
+      entry.architect = {
+        sessionId: actor.id,
+        title: actor.title,
+        agentId: actor.agentId,
+        agentName: '架构师',
+      };
+      pushFlow(entry, 'planning', actorFor(actor), `创建任务：${title}`, {
+        note: `Agent：${agent.name} · ${task.reason}`,
+        result: prompt,
+      });
+      pushReport(
+        entry,
+        actorFor(actor),
+        `创建任务：${title}`,
+        `分配 Agent：${agent.name}`,
+        task.reason
+      );
+    });
+    if (input.start !== false) {
+      startTask(updated.id, taskId, { prompt });
+    }
+    return get(ticket.id)?.tasks.find((item) => item.id === taskId) || task;
+  }
+
+  function startTask(ticketId, taskId, input = {}) {
+    const ticket = get(ticketId);
+    if (!ticket) return { ok: false, error: 'ticket not found' };
+    const task = (ticket.tasks || []).find((item) => item.id === taskId);
+    if (!task) return { ok: false, error: 'task not found' };
+    if (task.status === 'done') return { ok: false, error: 'task is done' };
+    const session = sessionStore.getSession(task.sessionId);
+    if (!session) return { ok: false, error: 'task session not found' };
+    if (runner.activeRunForSession?.(session.id)) {
       return { ok: false, busy: true };
     }
+    const prompt = text(input.prompt, 16000) || task.prompt;
+    if (!prompt) return { ok: false, error: 'task prompt is required' };
+    const agent = input.agentId || input.agent
+      ? taskAgentFor(input.agentId || input.agent)
+      : getAgent?.(task.agentId) || getAgent?.(DEFAULT_WORKER_AGENT_ID);
+    if (!agent) return { ok: false, error: 'task agent not found or not allowed' };
+    let activeSession = session;
+    if (session.agentId !== agent.id) {
+      activeSession = sessionStore.updateSessionNode(session.id, {
+        agentId: agent.id,
+      }) || session;
+    }
     const updated = updateTicket(ticket.id, (entry) => {
-      updateTicketStatus(entry, 'in_progress');
-      pushFlow(entry, 'executing', actorFor(assignee), '负责人开始处理工单', {
-        note: entry.plan || '',
+      const target = entry.tasks.find((item) => item.id === taskId);
+      if (!target) return;
+      target.prompt = prompt;
+      target.agentId = agent.id;
+      target.agentName = agent.name;
+      target.status = 'running';
+      target.startedAt = target.startedAt || Date.now();
+      target.updatedAt = Date.now();
+      target.runs = Array.isArray(target.runs) ? target.runs : [];
+      target.runs.push({
+        id: id('taskrun'),
+        at: Date.now(),
+        agentId: agent.id,
+        agentName: agent.name,
+        prompt,
+        status: 'running',
+        result: '',
+      });
+      pushTaskStep(entry, target, '开始对话', {
+        actor: actorFor(activeSession),
+        note: `Agent：${agent.name}`,
+      });
+      entry.status = 'in_progress';
+      entry.pendingReview = false;
+      pushFlow(entry, 'executing', actorFor(activeSession), `任务开始：${target.title}`, {
+        note: `Agent：${agent.name}`,
       });
     });
-    const prompt = isArchitect(assignee)
-      ? buildArchitectPrompt(updated)
-      : buildEngineerPrompt(updated, null);
-    const started = startSessionRun(assignee, prompt, {
-      ticketId: ticket.id,
-      kind: isArchitect(assignee) ? 'architect' : 'direct',
-    });
+    const fresh = get(ticket.id);
+    const target = fresh.tasks.find((item) => item.id === taskId);
+    if (!target) return { ok: false, error: 'task not found after update' };
+    const started = startSessionRun(
+      activeSession,
+      buildTaskPrompt(fresh, target, prompt),
+      { ticketId: ticket.id, kind: 'task', taskId }
+    );
     if (!started.ok && !started.busy) {
       updateTicket(ticket.id, (entry) => {
-        updateTicketStatus(entry, 'blocked');
-        pushFlow(
-          entry,
-          'blocked',
-          actorFor(assignee),
-          '负责人启动失败',
-          { note: started.error || 'unknown error' }
-        );
+        const item = entry.tasks.find((task) => task.id === taskId);
+        if (item) {
+          item.status = 'blocked';
+          pushTaskStep(entry, item, '启动失败', {
+            note: started.error || 'unknown error',
+          });
+        }
       });
     }
     return started;
   }
 
-  function startReview(ticket) {
-    const manager = getManagerForTicket(ticket);
-    if (!manager) return { ok: false, error: 'manager not found' };
-    const sessions = sessionStore
-      .listWorkNodesMeta(manager.id)
-      .filter(
-        (session) =>
-          !session.archivedAt && session.nodeConfig?.engineer === true
-      );
-    const architect = sessions.find((session) => isArchitect(session));
-    if (!architect) return { ok: false, error: 'architect not found' };
-    if (runner.activeRunForSession?.(architect.id)) {
-      return { ok: false, busy: true };
+  function updateTask(ticketId, actorSessionId, input = {}) {
+    const ticket = get(ticketId);
+    if (!ticket) throw new Error('ticket not found');
+    const actor = sessionStore.getSession(actorSessionId);
+    if (!actor || actor.nodeConfig?.ticketArchitect !== true) {
+      throw new Error('only this ticket architect can update tasks');
+    }
+    const taskId = text(input.taskId, 200);
+    const task = (ticket.tasks || []).find((item) => item.id === taskId);
+    if (!task) throw new Error('task not found');
+    if (task.status === 'running') {
+      throw new Error('task is running; wait for it to finish first');
+    }
+    const session = sessionStore.getSession(task.sessionId);
+    const agent = input.agentId || input.agent
+      ? taskAgentFor(input.agentId || input.agent)
+      : null;
+    if ((input.agentId || input.agent) && !agent) {
+      throw new Error('task agent not found or not allowed');
+    }
+    if (agent && session && session.agentId !== agent.id) {
+      sessionStore.updateSessionNode(session.id, { agentId: agent.id });
     }
     const updated = updateTicket(ticket.id, (entry) => {
-      updateTicketStatus(entry, 'review');
-      pushFlow(entry, 'review', actorFor(architect), '进入最终检查', {
-        note: '所有子任务已完成',
+      const target = entry.tasks.find((item) => item.id === taskId);
+      if (!target) return;
+      if (input.title !== undefined) target.title = text(input.title, 300);
+      if (input.prompt !== undefined) target.prompt = text(input.prompt, 16000);
+      if (input.acceptance !== undefined) {
+        target.acceptance = text(input.acceptance, 8000);
+      }
+      if (agent) {
+        target.agentId = agent.id;
+        target.agentName = agent.name;
+      }
+      if (target.status === 'done' && input.reopen === true) {
+        target.status = 'created';
+        target.autoStart = false;
+        target.doneAt = null;
+        target.result = '';
+        entry.status = 'in_progress';
+        entry.pendingReview = false;
+      }
+      target.updatedAt = Date.now();
+      pushTaskStep(entry, target, '架构师更新任务', {
+        actor: actorFor(actor),
+        note: text(input.reason, 4000),
+        result: `Agent：${target.agentName} · ${target.prompt}`,
+      });
+      pushFlow(entry, 'planning', actorFor(actor), `更新任务：${target.title}`, {
+        note: text(input.reason, 4000),
+        result: `Agent：${target.agentName}`,
       });
     });
-    return startSessionRun(architect, buildReviewPrompt(updated), {
-      ticketId: ticket.id,
-      kind: 'review',
+    return updated;
+  }
+
+  function runTask(ticketId, actorSessionId, input = {}) {
+    const ticket = get(ticketId);
+    if (!ticket) throw new Error('ticket not found');
+    const actor = sessionStore.getSession(actorSessionId);
+    if (!actor || actor.nodeConfig?.ticketArchitect !== true) {
+      throw new Error('only this ticket architect can run tasks');
+    }
+    const taskId = text(input.taskId, 200);
+    const task = (ticket.tasks || []).find((item) => item.id === taskId);
+    if (!task) throw new Error('task not found');
+    if (input.prompt !== undefined || input.agentId || input.agent) {
+      updateTask(ticket.id, actorSessionId, {
+        taskId,
+        prompt: input.prompt,
+        agentId: input.agentId || input.agent,
+      });
+    }
+    const started = startTask(ticket.id, taskId, {
+      prompt: input.prompt,
+      agentId: input.agentId || input.agent,
+    });
+    return { taskId, ...started };
+  }
+
+  function completeTask(ticketId, actorSessionId, input = {}) {
+    const ticket = get(ticketId);
+    if (!ticket) throw new Error('ticket not found');
+    const actor = sessionStore.getSession(actorSessionId);
+    if (!actor || actor.nodeConfig?.ticketArchitect !== true) {
+      throw new Error('only this ticket architect can complete tasks');
+    }
+    const taskId = text(input.taskId, 200);
+    const result = text(input.result, 12000);
+    const targetTask = (ticket.tasks || []).find((item) => item.id === taskId);
+    if (!targetTask) throw new Error('task not found');
+    if (targetTask.status === 'running') {
+      throw new Error('task is running; wait for the conversation to finish');
+    }
+    const updated = updateTicket(ticket.id, (entry) => {
+      const task = (entry.tasks || []).find((item) => item.id === taskId);
+      if (!task) throw new Error('task not found');
+      task.status = 'done';
+      task.result = result || task.result || '已验收';
+      task.doneAt = Date.now();
+      task.updatedAt = Date.now();
+      const run = (task.runs || []).slice(-1)[0];
+      if (run) {
+        run.status = 'done';
+        run.result = task.result;
+        run.endedAt = Date.now();
+      }
+      pushTaskStep(entry, task, '任务验收通过', {
+        actor: actorFor(actor),
+        result: task.result,
+      });
+      pushFlow(entry, 'executing', actorFor(actor), `任务验收：${task.title}`, {
+        result: task.result,
+      });
+      pushReport(
+        entry,
+        actorFor(actor),
+        `任务验收：${task.title}`,
+        task.result
+      );
+      const tasks = entry.tasks || [];
+      const allDone = tasks.length > 0 && tasks.every((item) => item.status === 'done');
+      entry.status = allDone ? 'review' : 'in_progress';
+    });
+    return updated;
+  }
+
+  function complete(ticketId, actorSessionId, input = {}) {
+    const ticket = get(ticketId);
+    if (!ticket) throw new Error('ticket not found');
+    const actor = sessionStore.getSession(actorSessionId);
+    if (!actor || actor.nodeConfig?.ticketArchitect !== true) {
+      throw new Error('only this ticket architect can complete the ticket');
+    }
+    const remaining = (ticket.tasks || []).filter(
+      (task) => task.status !== 'done'
+    );
+    if (remaining.length > 0) {
+      throw new Error(
+        `还有 ${remaining.length} 个任务没有验收：${remaining
+          .map((task) => task.title)
+          .join('、')}`
+      );
+    }
+    const result = text(input.result, 20000);
+    return updateTicket(ticket.id, (entry) => {
+      entry.status = 'done';
+      entry.result = result || entry.result || '已完成';
+      entry.progress = 100;
+      entry.doneAt = Date.now();
+      pushFlow(entry, 'done', actorFor(actor), '完成工单', {
+        result: entry.result,
+      });
+      pushReport(entry, actorFor(actor), '工单完成', entry.result);
+    });
+  }
+
+  function report(ticketId, actorSessionId, input = {}) {
+    const ticket = get(ticketId);
+    if (!ticket) throw new Error('ticket not found');
+    const actor = sessionStore.getSession(actorSessionId);
+    if (!actor) throw new Error('actor session not found');
+    if (
+      actor.nodeRole === 'manager' &&
+      actor.id !== ticket.managerId
+    ) {
+      throw new Error('ticket belongs to another manager');
+    }
+    if (
+      actor.nodeRole !== 'manager' &&
+      actor.nodeConfig?.ticketId !== ticket.id
+    ) {
+      throw new Error('session is not bound to this ticket');
+    }
+    const title = text(input.title, 300) || '进展报告';
+    const summary = text(input.summary || input.text, 16000);
+    if (!summary) throw new Error('report summary is required');
+    return updateTicket(ticket.id, (entry) => {
+      pushReport(entry, actorFor(actor), title, summary, input.note);
+      pushFlow(entry, 'report', actorFor(actor), title, {
+        note: input.note,
+        result: summary,
+      });
+    });
+  }
+
+  function comment(ticketId, actorSessionId, input = {}) {
+    const ticket = get(ticketId);
+    if (!ticket) throw new Error('ticket not found');
+    const actor = sessionStore.getSession(actorSessionId);
+    if (!actor) throw new Error('actor session not found');
+    if (
+      actor.nodeRole === 'manager' &&
+      actor.id !== ticket.managerId
+    ) {
+      throw new Error('ticket belongs to another manager');
+    }
+    if (
+      actor.nodeRole !== 'manager' &&
+      actor.nodeConfig?.ticketId !== ticket.id
+    ) {
+      throw new Error('session is not bound to this ticket');
+    }
+    const note = text(input.text || input.note, 8000);
+    if (!note) throw new Error('comment text is required');
+    return updateTicket(ticket.id, (entry) => {
+      pushFlow(entry, 'note', actorFor(actor), '补充说明', { note });
+    });
+  }
+
+  function scheduleArchitectReview(ticketId, task) {
+    let attempts = 0;
+    const attempt = () => {
+      attempts += 1;
+      if (attempts > 40) return;
+      const ticket = get(ticketId);
+      if (!ticket || ticket.status === 'done' || ticket.status === 'cancelled') {
+        return;
+      }
+      const session = architectSession(ticket);
+      if (!session) return;
+      if (runner.activeRunForSession?.(session.id)) {
+        setTimeout(attempt, 1500).unref?.();
+        return;
+      }
+      startArchitect(ticketId, 'review', task);
+    };
+    setTimeout(attempt, 700).unref?.();
+  }
+
+  function handleTaskDone(meta, ticket, task, session, event) {
+    const finalText = clip(event?.payload?.text || '', 16000);
+    if (typeof commitWorktree === 'function') {
+      try {
+        commitWorktree(
+          Array.isArray(task.directories) ? task.directories : [],
+          `${ticket.key}: ${task.title}`
+        );
+      } catch (error) {
+        console.error('commit ticket task worktree failed', error);
+      }
+    }
+    updateTicket(ticket.id, (entry) => {
+      const target = (entry.tasks || []).find((item) => item.id === task.id);
+      if (!target) return;
+      target.status = 'review';
+      target.result = finalText || target.result || '';
+      target.updatedAt = Date.now();
+      const run = (target.runs || []).slice(-1)[0];
+      if (run) {
+        run.status = 'done';
+        run.result = target.result;
+        run.endedAt = Date.now();
+      }
+      pushTaskStep(entry, target, '对话结束，等待架构师检查', {
+        actor: actorFor(session),
+        result: finalText,
+      });
+      pushFlow(entry, 'executing', actorFor(session), `任务对话结束：${target.title}`, {
+        result: finalText,
+      });
+      pushReport(
+        entry,
+        actorFor(session),
+        `任务完成：${target.title}`,
+        finalText
+      );
+      entry.status = 'review';
+      entry.pendingReview = true;
+    });
+    scheduleArchitectReview(ticket.id, {
+      ...task,
+      status: 'review',
+      result: finalText,
+    });
+  }
+
+  function handleArchitectDone(meta, session, event) {
+    const ticket = get(meta.ticketId);
+    if (!ticket) return;
+    const actor = actorFor(session);
+    updateTicket(ticket.id, (entry) => {
+      if (entry.status === 'done' || entry.status === 'cancelled') return;
+      const tasks = Array.isArray(entry.tasks) ? entry.tasks : [];
+      if (tasks.length === 0) {
+        entry.status = 'blocked';
+        pushFlow(entry, 'blocked', actor, '架构师没有创建任务', {
+          note: clip(event?.payload?.text || '', 3000),
+        });
+        pushReport(
+          entry,
+          actor,
+          '架构师没有创建任务',
+          clip(event?.payload?.text || '本轮没有创建任务，需要重新开始。', 6000)
+        );
+        return;
+      }
+      if (
+        tasks.every((task) => task.status === 'done') &&
+        entry.status !== 'done'
+      ) {
+        entry.status = 'review';
+      } else if (tasks.some((task) => task.status === 'running')) {
+        entry.status = 'in_progress';
+      }
+      pushFlow(entry, 'architecture', actor, '架构师本轮结束', {
+        note: clip(event?.payload?.text || '', 5000),
+      });
     });
   }
 
@@ -685,92 +1132,13 @@ function createTicketService({
     const ticket = get(meta.ticketId);
     if (!ticket) return;
     const session = sessionStore.getSession(sessionId);
-    const actor = actorFor(session);
-    const finalText = clip(event?.payload?.text || '', 4000);
-    if (meta.kind === 'scheduler') {
-      updateTicket(ticket.id, (entry) => {
-        pushFlow(entry, 'scheduling', actor, '调度器分析结束', {
-          note: finalText,
-        });
-        if (
-          !entry.assignee &&
-          entry.status === 'analyzing' &&
-          (!entry.subtasks || entry.subtasks.length === 0)
-        ) {
-          updateTicketStatus(entry, 'blocked');
-          pushFlow(entry, 'blocked', actor, '工单未被派发', {
-            note: '调度器结束本轮但没有调用 ticket_dispatch。',
-          });
-        }
-      });
-      return;
-    }
     if (meta.kind === 'architect') {
-      updateTicket(ticket.id, (entry) => {
-        if (
-          entry.status !== 'done' &&
-          entry.status !== 'cancelled' &&
-          (!entry.subtasks || entry.subtasks.length === 0)
-        ) {
-          updateTicketStatus(entry, 'planning');
-        }
-        pushFlow(entry, 'planning', actor, '架构师分析结束', {
-          note: finalText,
-        });
-      });
+      handleArchitectDone(meta, session, event);
       return;
     }
-    if (meta.kind === 'review') {
-      updateTicket(ticket.id, (entry) => {
-        if (entry.status !== 'done' && entry.status !== 'cancelled') {
-          updateTicketStatus(entry, 'blocked');
-          pushFlow(entry, 'blocked', actor, '检查未完成', {
-            note: finalText || '架构师结束本轮但没有完成工单。',
-          });
-          return;
-        }
-        pushFlow(entry, 'review', actor, '架构师检查结束', {
-          note: finalText,
-        });
-      });
-      return;
-    }
-    if (meta.kind === 'subtask') {
-      updateTicket(ticket.id, (entry) => {
-        const subtask = entry.subtasks.find(
-          (item) => item.id === meta.subtaskId
-        );
-        if (!subtask) return;
-        if (subtask.status !== 'done') {
-          subtask.status = 'review';
-          subtask.progress = 100;
-          subtask.result = finalText || subtask.result || '';
-          subtask.updatedAt = Date.now();
-          pushSubtaskStep(entry, subtask, '执行结束，等待架构师确认', {
-            actor,
-            result: finalText,
-          });
-          pushFlow(entry, 'executing', actor, `子任务完成：${subtask.title}`, {
-            result: finalText,
-          });
-        }
-      });
-      const fresh = get(ticket.id);
-      maybeStartReview(fresh);
-      return;
-    }
-    if (meta.kind === 'direct') {
-      updateTicket(ticket.id, (entry) => {
-        if (entry.status !== 'done' && entry.status !== 'cancelled') {
-          updateTicketStatus(entry, 'review');
-          entry.result = entry.result || finalText;
-          pushFlow(entry, 'review', actor, '执行结束，等待检查', {
-            result: finalText,
-          });
-        }
-      });
-      const fresh = get(ticket.id);
-      if (fresh?.status === 'review') startReview(fresh);
+    if (meta.kind === 'task') {
+      const task = (ticket.tasks || []).find((item) => item.id === meta.taskId);
+      if (task) handleTaskDone(meta, ticket, task, session, event);
     }
   }
 
@@ -779,429 +1147,102 @@ function createTicketService({
     if (!ticket) return;
     const session = sessionStore.getSession(sessionId);
     const actor = actorFor(session);
-    const message = clip(event?.payload?.error || 'request failed', 2000);
+    const message = clip(event?.payload?.error || 'request failed', 4000);
     updateTicket(ticket.id, (entry) => {
-      if (meta.kind === 'subtask') {
-        const subtask = entry.subtasks.find(
-          (item) => item.id === meta.subtaskId
-        );
-        if (subtask) {
-          subtask.status = 'blocked';
-          subtask.updatedAt = Date.now();
-          pushSubtaskStep(entry, subtask, '执行失败', {
+      if (meta.kind === 'task') {
+        const task = (entry.tasks || []).find((item) => item.id === meta.taskId);
+        if (task) {
+          task.status = 'blocked';
+          task.updatedAt = Date.now();
+          const run = (task.runs || []).slice(-1)[0];
+          if (run) {
+            run.status = 'error';
+            run.result = message;
+            run.endedAt = Date.now();
+          }
+          pushTaskStep(entry, task, '任务对话出错', {
             actor,
             note: message,
           });
         }
       } else {
-        updateTicketStatus(entry, 'blocked');
+        entry.status = 'blocked';
       }
       pushFlow(entry, 'blocked', actor, '执行出错', { note: message });
+      pushReport(entry, actor, '执行出错', message);
     });
-  }
-
-  function maybeStartReview(ticket) {
-    if (!ticket || ticket.status === 'done' || ticket.status === 'cancelled') {
-      return;
-    }
-    const subtasks = Array.isArray(ticket.subtasks) ? ticket.subtasks : [];
-    if (subtasks.length === 0) return;
-    if (!subtasks.every((subtask) => SUBTASK_DONE.has(subtask.status))) {
-      return;
-    }
-    if (ticket.status === 'review') return;
-    startReview(ticket);
-  }
-
-  function createTicket(managerId, actorSessionId, input = {}) {
-    const manager = getManager(managerId);
-    if (!manager) throw new Error('manager not found');
-    const actor = sessionStore.getSession(actorSessionId);
-    if (!actor || actor.id !== manager.id) {
-      throw new Error('only the project manager can submit a ticket');
-    }
-    const title = text(input.title || input.goal, 300);
-    if (!title) throw new Error('ticket title is required');
-    const description = text(input.description || input.goal, 12000);
-    const acceptance = text(input.acceptance, 6000);
-    const state = readState();
-    state.seq = Math.max(0, Number(state.seq) || 0) + 1;
-    const ticket = {
-      id: id('ticket'),
-      key: `T-${String(state.seq).padStart(3, '0')}`,
-      seq: state.seq,
-      managerId: manager.id,
-      projectId: manager.projectId,
-      title,
-      description,
-      acceptance,
-      priority: ['low', 'normal', 'high', 'urgent'].includes(input.priority)
-        ? input.priority
-        : 'normal',
-      status: 'submitted',
-      progress: 0,
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
-      createdBy: actorFor(actor),
-      assignee: null,
-      plan: '',
-      result: '',
-      flow: [],
-      subtasks: [],
-    };
-    pushFlow(ticket, 'submitted', actorFor(actor), '提交工单', {
-      note: description,
-    });
-    state.tickets.push(ticket);
-    writeState(state);
-    notifyTicket(ticket);
-    startScheduler(ticket.id);
-    return get(ticket.id);
-  }
-
-  function dispatch(ticketId, actorSessionId, input = {}) {
-    const ticket = get(ticketId);
-    if (!ticket) throw new Error('ticket not found');
-    const actor = sessionStore.getSession(actorSessionId);
-    if (!actor || !isScheduler(actor)) {
-      throw new Error('only the scheduler can dispatch tickets');
-    }
-    if (ticket.status === 'done' || ticket.status === 'cancelled') {
-      throw new Error('ticket is already closed');
-    }
-    const manager = getManagerForTicket(ticket);
-    if (!manager) throw new Error('manager not found');
-    return (async () => {
-      const sessions = await teamSessions(manager);
-      const assignee = resolveAssignee(
-        sessions,
-        input.assigneeId || input.assignee,
-        input.size === 'large' ? 'architect' : 'engineer'
-      );
-      if (!assignee) throw new Error('assignee not found');
-      const reason = text(input.reason, 3000);
-      if (!reason) throw new Error('reason is required');
-      const plan = text(input.plan, 6000);
-      const updated = updateTicket(ticket.id, (entry) => {
-        entry.assignee = assigneeView(assignee, reason);
-        entry.plan = plan;
-        updateTicketStatus(entry, 'dispatched');
-        pushFlow(entry, 'dispatched', actorFor(actor), '调度器派发工单', {
-          note: reason,
-          result: plan,
-        });
-      });
-      const started = startAssignedTicket(updated);
-      return { ticket: get(ticket.id), started };
-    })();
-  }
-
-  function normalizeSubtasks(raw) {
-    if (!Array.isArray(raw)) return [];
-    return raw
-      .map((item) => {
-        if (!item || typeof item !== 'object') return null;
-        const title = text(item.title, 300);
-        if (!title) return null;
-        return {
-          title,
-          description: text(item.description, 8000),
-          acceptance: text(item.acceptance, 5000),
-          assigneeId: text(item.assigneeId || item.assignee, 200),
-          reason: text(item.reason, 3000),
-          plan: text(item.plan, 4000),
-        };
-      })
-      .filter(Boolean);
-  }
-
-  function split(ticketId, actorSessionId, input = {}) {
-    const ticket = get(ticketId);
-    if (!ticket) throw new Error('ticket not found');
-    const actor = sessionStore.getSession(actorSessionId);
-    if (!actor || (!isArchitect(actor) && !isScheduler(actor))) {
-      throw new Error('only the architect or scheduler can split a ticket');
-    }
-    const manager = getManagerForTicket(ticket);
-    if (!manager) throw new Error('manager not found');
-    const items = normalizeSubtasks(input.subtasks);
-    if (items.length === 0) throw new Error('at least one subtask is required');
-    return (async () => {
-      const sessions = await teamSessions(manager);
-      const created = [];
-      const updated = updateTicket(ticket.id, (entry) => {
-        if (!entry.assignee && actorIsArchitect(actor)) {
-          entry.assignee = assigneeView(actor);
-        }
-        updateTicketStatus(entry, 'planning');
-        pushFlow(entry, 'planning', actorFor(actor), '架构师拆分工单', {
-          note: text(input.reason, 3000),
-          result: `${items.length} 个子任务`,
-        });
-        for (const item of items) {
-          const assignee = resolveAssignee(
-            sessions,
-            item.assigneeId,
-            'engineer'
-          );
-          if (!assignee) continue;
-          const subtask = {
-            id: id('subtask'),
-            title: item.title,
-            description: item.description,
-            acceptance: item.acceptance,
-            reason: item.reason || '按架构拆分分配给对应工程师',
-            plan: item.plan,
-            status: 'assigned',
-            progress: 0,
-            result: '',
-            assignee: assigneeView(assignee, item.reason),
-            createdAt: Date.now(),
-            updatedAt: Date.now(),
-            startedAt: null,
-            doneAt: null,
-            steps: [
-              {
-                id: id('substep'),
-                at: Date.now(),
-                action: '创建子任务并分配',
-                actor: actorFor(actor),
-                note: item.reason,
-                result: item.plan,
-              },
-            ],
-          };
-          entry.subtasks.push(subtask);
-          created.push(subtask);
-          pushFlow(
-            entry,
-            'planning',
-            actorFor(actor),
-            `分配子任务：${subtask.title}`,
-            {
-              note: `负责人：${assignee.title} · ${subtask.reason}`,
-              result: subtask.plan,
-            }
-          );
-        }
-      });
-      for (const subtask of created) {
-        startSubtask(updated, subtask);
-      }
-      return { ticket: get(ticket.id), subtasks: created };
-    })();
-  }
-
-  function assignSubtask(ticketId, actorSessionId, input = {}) {
-    const ticket = get(ticketId);
-    if (!ticket) throw new Error('ticket not found');
-    const actor = sessionStore.getSession(actorSessionId);
-    if (!actor || (!isArchitect(actor) && !isScheduler(actor))) {
-      throw new Error('only the architect or scheduler can assign subtasks');
-    }
-    const subtaskId = text(input.subtaskId, 200);
-    const manager = getManagerForTicket(ticket);
-    if (!manager) throw new Error('manager not found');
-    return (async () => {
-      const sessions = await teamSessions(manager);
-      const assignee = resolveAssignee(
-        sessions,
-        input.assigneeId || input.assignee,
-        'engineer'
-      );
-      if (!assignee) throw new Error('assignee not found');
-      const updated = updateTicket(ticket.id, (entry) => {
-        const subtask = entry.subtasks.find((item) => item.id === subtaskId);
-        if (!subtask) throw new Error('subtask not found');
-        subtask.assignee = assigneeView(
-          assignee,
-          text(input.reason, 2000)
-        );
-        subtask.status = 'assigned';
-        subtask.progress = 0;
-        subtask.result = '';
-        subtask.updatedAt = Date.now();
-        pushSubtaskStep(entry, subtask, '重新分配', {
-          actor: actorFor(actor),
-          note: text(input.reason, 2000),
-        });
-        pushFlow(entry, 'executing', actorFor(actor), `重新分配：${subtask.title}`, {
-          note: `负责人：${assignee.title} · ${text(input.reason, 2000)}`,
-        });
-      });
-      const subtask = updated.subtasks.find((item) => item.id === subtaskId);
-      if (subtask) startSubtask(updated, subtask);
-      return get(ticket.id);
-    })();
-  }
-
-  function progress(ticketId, actorSessionId, input = {}) {
-    const ticket = get(ticketId);
-    if (!ticket) throw new Error('ticket not found');
-    const actor = sessionStore.getSession(actorSessionId);
-    if (!actor) throw new Error('actor session not found');
-    const subtaskId = text(input.subtaskId, 200);
-    const percent = Math.max(0, Math.min(100, Math.round(Number(input.percent) || 0)));
-    const note = text(input.note || input.progress, 3000);
-    const updated = updateTicket(ticket.id, (entry) => {
-      if (subtaskId) {
-        const subtask = entry.subtasks.find((item) => item.id === subtaskId);
-        if (!subtask) throw new Error('subtask not found');
-        subtask.progress = percent;
-        subtask.updatedAt = Date.now();
-        pushSubtaskStep(entry, subtask, '更新进度', {
-          actor: actorFor(actor),
-          note,
-        });
-      } else {
-        entry.progress = percent;
-      }
-      pushFlow(entry, subtaskId ? 'executing' : 'scheduling', actorFor(actor), '更新进度', {
-        note: subtaskId
-          ? `${entry.subtasks.find((item) => item.id === subtaskId)?.title || ''} · ${percent}% · ${note}`
-          : `${percent}% · ${note}`,
-      });
-    });
-    return updated;
-  }
-
-  function completeSubtask(ticketId, actorSessionId, input = {}) {
-    const ticket = get(ticketId);
-    if (!ticket) throw new Error('ticket not found');
-    const actor = sessionStore.getSession(actorSessionId);
-    if (!actor) throw new Error('actor session not found');
-    const subtaskId = text(input.subtaskId, 200);
-    const result = text(input.result, 6000);
-    const updated = updateTicket(ticket.id, (entry) => {
-      const subtask = entry.subtasks.find((item) => item.id === subtaskId);
-      if (!subtask) throw new Error('subtask not found');
-      subtask.status = 'done';
-      subtask.progress = 100;
-      subtask.result = result || subtask.result || '已完成';
-      subtask.doneAt = Date.now();
-      subtask.updatedAt = Date.now();
-      pushSubtaskStep(entry, subtask, '完成任务', {
-        actor: actorFor(actor),
-        result: subtask.result,
-      });
-      pushFlow(entry, 'executing', actorFor(actor), `完成子任务：${subtask.title}`, {
-        result: subtask.result,
-      });
-      const allDone = entry.subtasks.every(
-        (item) => item.status === 'done' || item.status === 'review'
-      );
-      if (allDone) updateTicketStatus(entry, 'review');
-      else updateTicketStatus(entry, 'in_progress');
-    });
-    if (updated?.status === 'review') {
-      const fresh = get(updated.id);
-      startReview(fresh);
-    }
-    return get(ticket.id);
-  }
-
-  function complete(ticketId, actorSessionId, input = {}) {
-    const ticket = get(ticketId);
-    if (!ticket) throw new Error('ticket not found');
-    const actor = sessionStore.getSession(actorSessionId);
-    if (!actor) throw new Error('actor session not found');
-    const result = text(input.result, 12000);
-    const updated = updateTicket(ticket.id, (entry) => {
-      updateTicketStatus(entry, 'done');
-      entry.progress = 100;
-      entry.result = result || entry.result || '已完成';
-      pushFlow(entry, 'done', actorFor(actor), '完成工单', {
-        result: entry.result,
-      });
-    });
-    return updated;
-  }
-
-  function comment(ticketId, actorSessionId, input = {}) {
-    const ticket = get(ticketId);
-    if (!ticket) throw new Error('ticket not found');
-    const actor = sessionStore.getSession(actorSessionId);
-    if (!actor) throw new Error('actor session not found');
-    const note = text(input.text || input.note, 6000);
-    if (!note) throw new Error('comment text is required');
-    const updated = updateTicket(ticket.id, (entry) => {
-      pushFlow(entry, 'executing', actorFor(actor), '补充说明', { note });
-    });
-    return updated;
   }
 
   function retry(ticketId, actorSessionId = '', input = {}) {
     const ticket = get(ticketId);
     if (!ticket) throw new Error('ticket not found');
-    const actor = sessionStore.getSession(actorSessionId);
     if (ticket.status === 'done' || ticket.status === 'cancelled') {
       throw new Error('ticket is already closed');
     }
-    const updated = updateTicket(ticket.id, (entry) => {
-      if (entry.assignee) updateTicketStatus(entry, 'dispatched');
-      else updateTicketStatus(entry, 'submitted');
-      pushFlow(
-        entry,
-        entry.assignee ? 'dispatched' : 'submitted',
-        actorFor(actor),
-        '重新开始',
-        { note: text(input.note, 1000) }
-      );
+    if (ticket.status === 'draft') {
+      throw new Error('draft ticket is waiting for the manager to submit it');
+    }
+    const actor = sessionStore.getSession(actorSessionId);
+    const manager = getManagerForTicket(ticket);
+    if (!manager) throw new Error('manager not found');
+    if (!ticket.architect?.sessionId) {
+      const session = createArchitectSession(ticket, manager);
+      updateTicket(ticket.id, (entry) => {
+        entry.architect = {
+          sessionId: session.id,
+          title: session.title || `架构师 · ${ticket.key}`,
+          agentId: LEAD_ENGINEER_AGENT_ID,
+          agentName: '架构师',
+        };
+      });
+    }
+    const tasks = Array.isArray(ticket.tasks) ? ticket.tasks : [];
+    updateTicket(ticket.id, (entry) => {
+      entry.status = tasks.length > 0 ? 'review' : 'analyzing';
+      pushFlow(entry, 'retry', actorFor(actor || manager), '重新开始', {
+        note: text(input.note, 1000),
+      });
     });
-    if (updated.assignee) startAssignedTicket(updated);
-    else startScheduler(updated.id);
+    startArchitect(ticket.id, tasks.length > 0 ? 'review' : 'initial');
     return get(ticket.id);
   }
 
   function tick() {
     const state = readState();
-    let changed = false;
     for (const ticket of state.tickets) {
-      if (!ACTIVE_STATUSES.has(ticket.status)) continue;
-      if (
-        ticket.status === 'submitted' &&
-        !ticket.assignee &&
-        (!ticket.subtasks || ticket.subtasks.length === 0)
-      ) {
-        const result = startScheduler(ticket.id);
-        if (result?.ok) changed = true;
-        continue;
-      }
-      if (ticket.subtasks?.length) {
-        for (const subtask of ticket.subtasks) {
-          if (subtask.status !== 'assigned') continue;
-          const assignee = sessionStore.getSession(subtask.assignee?.sessionId);
-          if (assignee && !runner.activeRunForSession?.(assignee.id)) {
-            startSubtask(ticket, subtask);
-            changed = true;
-          }
-        }
-      } else if (ticket.assignee && ticket.status === 'dispatched') {
-        const assignee = sessionStore.getSession(ticket.assignee.sessionId);
-        if (assignee && !runner.activeRunForSession?.(assignee.id)) {
-          startAssignedTicket(ticket);
-          changed = true;
+      if (!OPEN_STATUSES.has(ticket.status)) continue;
+      if (ticket.status === 'draft') continue;
+      const tasks = Array.isArray(ticket.tasks) ? ticket.tasks : [];
+      for (const task of tasks) {
+        if (task.status !== 'created' || task.autoStart === false) continue;
+        const session = sessionStore.getSession(task.sessionId);
+        if (session && !runner.activeRunForSession?.(session.id)) {
+          startTask(ticket.id, task.id, { prompt: task.prompt });
         }
       }
-      if (ticket.status === 'review') {
-        const manager = getManagerForTicket(ticket);
-        if (!manager) continue;
-        const architect = sessionStore
-          .listWorkNodesMeta(manager.id)
-          .find((session) => isArchitect(session));
-        if (architect && !runner.activeRunForSession?.(architect.id)) {
-          startReview(ticket);
-          changed = true;
+      if (ticket.pendingReview) {
+        const session = architectSession(ticket);
+        if (session && !runner.activeRunForSession?.(session.id)) {
+          startArchitect(ticket.id, 'review');
         }
       }
-      if (changed) notifyTicket(ticket);
-      changed = false;
     }
   }
 
   function start() {
     if (timer) return;
     fs.mkdirSync(path.dirname(file), { recursive: true });
+    for (const ticket of readState().tickets) {
+      if (ticket.status === 'done' || ticket.status === 'cancelled') continue;
+      if (ticket.architect?.sessionId) {
+        const session = sessionStore.getSession(ticket.architect.sessionId);
+        if (session) watchTicketSession?.(session);
+      }
+      for (const task of ticket.tasks || []) {
+        const session = sessionStore.getSession(task.sessionId);
+        if (session) watchTicketSession?.(session);
+      }
+    }
     timer = setInterval(() => {
       try {
         tick();
@@ -1225,28 +1266,38 @@ function createTicketService({
     watchers.clear();
   }
 
+  function removeForManager(managerId) {
+    const id = String(managerId || '').trim();
+    if (!id) return 0;
+    const state = readState();
+    const before = state.tickets.length;
+    state.tickets = state.tickets.filter((ticket) => ticket.managerId !== id);
+    if (state.tickets.length !== before) {
+      writeState(state);
+      notifyTicket({ id: null, managerId: id });
+      notifyWorknodes(id);
+    }
+    return before - state.tickets.length;
+  }
+
   return {
     list,
     get,
-    createTicket,
-    dispatch,
-    split,
-    assignSubtask,
-    progress,
-    completeSubtask,
+    ensureDraft,
+    beginManagerTurn,
+    submitForManager,
+    createTask,
+    updateTask,
+    runTask,
+    completeTask,
     complete,
+    report,
     comment,
     retry,
-    ensureScheduler: (managerId) => {
-      const manager = getManager(managerId);
-      if (!manager) return null;
-      return schedulerSession(manager);
-    },
-    teamSessions,
-    startScheduler,
+    removeForManager,
     start,
     stop,
   };
 }
 
-module.exports = { createTicketService };
+module.exports = { createTicketService, roleName, TASK_AGENT_IDS };

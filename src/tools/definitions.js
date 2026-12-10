@@ -664,7 +664,7 @@ const GIT_TOOLS = [
 
 const QUESTION = fn(
   'question',
-  'Ask the user one or more questions. For the product manager (项目经理), this sends a questionnaire to the Interaction column and ends the current turn; the scheduler resumes the manager with the answers after the user fills it in. Other agents wait for answers in place. Use this when a decision or missing detail cannot be inferred safely. Up to five questions; options are optional.',
+  'Ask the user one or more questions. For the product manager (项目经理), this sends a questionnaire to the home page and ends the current turn; the answer resumes the manager. Other agents wait for answers in place. Use this when a decision or missing detail cannot be inferred safely. Up to five questions; options are optional.',
   {
     questions: arr('Questions to ask', {
       type: 'object',
@@ -720,7 +720,7 @@ const OMO = [
 const TICKET_TOOLS = [
   fn(
     'ticket_submit',
-    'Product manager (项目经理) only. Submit a work order after the missing user-only information has been clarified. The scheduler analyzes the ticket and dispatches it. Include a clear title, description, acceptance criteria and priority.',
+    'Product manager (项目经理) only. Promote the temporary ticket bound to this conversation into a real ticket after the requirements are clear. The current requirement segment is handed to a dedicated architect session. Include a clear title, description, acceptance criteria and priority.',
     {
       title: str('Ticket title'),
       description: str('Goal, scope, known context and explicit requirements'),
@@ -731,100 +731,88 @@ const TICKET_TOOLS = [
   ),
   fn(
     'ticket_list',
-    'List tickets for the current project with status, progress, assignee and subtask count.',
+    'List tickets for the current project with status, progress and task counts. Draft tickets are the temporary tickets of manager conversations.',
     {}
   ),
   fn(
     'ticket_get',
-    'Read one ticket, including its flow, assignee, subtasks and recent execution steps.',
-    { ticketId: str('Ticket id') },
-    ['ticketId']
+    'Read one ticket with its architect session, tasks, reports, flow and results. Omit ticketId to read the ticket bound to this conversation.',
+    { ticketId: str('Ticket id; omit to use the bound ticket') }
   ),
   fn(
-    'ticket_dispatch',
-    'Scheduler only. Analyze a ticket and dispatch it to the architect or an engineer. The reason explains why this person was chosen; the plan explains how the work will be handled.',
+    'ticket_report',
+    'Record a progress report on a ticket so the user can follow the project from the home page. Use it for meaningful progress, decisions, verification and blockers. Omit ticketId to use the bound ticket.',
     {
-      ticketId: str('Ticket id'),
-      assigneeId: str('Assignee session id, name or role label'),
-      assignee: str('Fallback assignee name or role label'),
-      size: str('small or large'),
-      reason: str('Why this assignee was chosen'),
-      plan: str('How the assignee should approach the work'),
+      ticketId: str('Ticket id; omit to use the bound ticket'),
+      title: str('Short report title'),
+      summary: str('What happened, what changed, what was verified and what remains'),
+      note: str('Optional extra detail'),
     },
-    ['ticketId', 'reason']
+    ['summary']
   ),
   fn(
-    'ticket_split',
-    'Architect only. Split a ticket into independently verifiable subtasks, assign each subtask to an engineer, and record why and how it will be handled.',
+    'ticket_task_create',
+    'Architect only. Create one task as its own conversation with its own agent, worktree and history. Give the task conversation a complete prompt and acceptance criteria. Set start to false only when you want to prepare it without running.',
     {
-      ticketId: str('Ticket id'),
-      reason: str('Why the ticket needs to be split'),
-      subtasks: arr('Subtasks', {
-        type: 'object',
-        properties: {
-          title: str('Subtask title'),
-          description: str('Subtask goal and context'),
-          acceptance: str('Subtask acceptance criteria'),
-          assigneeId: str('Engineer session id, name or role label'),
-          assignee: str('Fallback engineer name or role label'),
-          reason: str('Why this engineer was chosen'),
-          plan: str('How the engineer should handle it'),
-        },
-        required: ['title', 'description', 'acceptance'],
-      }),
+      title: str('Task title'),
+      prompt: str('Complete prompt for this task conversation'),
+      agentId: str('sub-programmer, sub-tester, sub-writer, sub-reviewer, sub-research or knowledge'),
+      acceptance: str('Task acceptance criteria'),
+      reason: str('Why this task exists and why this agent was chosen'),
+      start: bool('Start the task conversation immediately; default true'),
     },
-    ['ticketId', 'subtasks']
+    ['title', 'prompt', 'agentId']
   ),
   fn(
-    'ticket_assign_subtask',
-    'Architect or scheduler. Reassign a subtask to another engineer with a concrete reason. The subtask returns to the assigned state and starts when the engineer is free.',
+    'ticket_task_update',
+    'Architect only. Change the next run of a task: prompt, acceptance, title or agent. The same task conversation is kept. Use reopen to return an accepted task to the queue.',
     {
-      ticketId: str('Ticket id'),
-      subtaskId: str('Subtask id'),
-      assigneeId: str('Engineer session id, name or role label'),
-      assignee: str('Fallback engineer name or role label'),
-      reason: str('Why this subtask is reassigned'),
+      taskId: str('Task id'),
+      title: str('New task title'),
+      prompt: str('New prompt for the next run'),
+      acceptance: str('New acceptance criteria'),
+      agentId: str('Agent for the next run'),
+      reason: str('Why the task is changed'),
+      reopen: bool('Reopen an accepted task'),
     },
-    ['ticketId', 'subtaskId', 'reason']
+    ['taskId']
   ),
   fn(
-    'ticket_progress',
-    'Worker or architect. Record progress for a ticket or subtask, including what was done and how far it is.',
+    'ticket_task_run',
+    'Architect only. Run a task conversation again, optionally with a new prompt and/or a different agent. Previous messages stay in the same task conversation.',
     {
-      ticketId: str('Ticket id'),
-      subtaskId: str('Optional subtask id'),
-      percent: num('Progress percentage 0-100'),
-      note: str('What was done and what remains'),
+      taskId: str('Task id'),
+      prompt: str('Prompt for this run; defaults to the stored task prompt'),
+      agentId: str('Agent for this run; defaults to the current task agent'),
     },
-    ['ticketId', 'percent', 'note']
+    ['taskId']
   ),
   fn(
-    'ticket_complete_subtask',
-    'Worker or architect. Mark a subtask complete and record the result, files, commands and verification evidence.',
+    'ticket_task_complete',
+    'Architect only. Accept a task after reviewing its result and mark it done.',
     {
-      ticketId: str('Ticket id'),
-      subtaskId: str('Subtask id'),
-      result: str('Result, what changed and how it was verified'),
+      taskId: str('Task id'),
+      result: str('Accepted result and verification'),
     },
-    ['ticketId', 'subtaskId', 'result']
+    ['taskId', 'result']
   ),
   fn(
     'ticket_complete',
-    'Architect or scheduler. Finish a ticket after checking acceptance criteria. Record the final result and verification.',
+    'Architect only. Finish a ticket after every task is accepted, branches are merged and the acceptance criteria are checked. Record the final result and verification.',
     {
-      ticketId: str('Ticket id'),
+      ticketId: str('Ticket id; omit to use the bound ticket'),
       result: str('Final result and verification'),
     },
-    ['ticketId', 'result']
+    ['result']
   ),
   fn(
     'ticket_comment',
-    'Add a note to a ticket flow, such as a blocker, decision or explanation.',
+    'Add a note to a ticket flow, such as a blocker, decision or explanation. Omit ticketId to use the bound ticket.',
     {
-      ticketId: str('Ticket id'),
+      ticketId: str('Ticket id; omit to use the bound ticket'),
       text: str('Comment text'),
     },
-    ['ticketId', 'text']
+    ['text']
   ),
 ];
 

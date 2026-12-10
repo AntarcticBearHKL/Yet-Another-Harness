@@ -102,7 +102,9 @@ const ticketService = createTicketService({
   store,
   runner,
   getAgent: (agentId) => getAgent(agentId),
-  ensureEngineers: (manager) => systemNodeService.ensureManagerEngineers(manager),
+  prepareWorktree: gitWorktrees.prepareWorktree,
+  commitWorktree: gitWorktrees.commitWorktree,
+  watchSession: (session) => systemNodeService.watchWorkNode(session),
   dataDir: DATA_DIR,
   notify: (event) => runner.publishGlobal(event),
 });
@@ -595,6 +597,26 @@ function handleApi(req, res, url) {
     return true;
   }
 
+  if (
+    req.method === 'GET' &&
+    pathname.startsWith('/api/sessions/') &&
+    pathname.endsWith('/system')
+  ) {
+    const sessionId = decodeURIComponent(
+      pathname.slice('/api/sessions/'.length, -'/system'.length)
+    ).replace(/\/+$/, '');
+    const agentId = String(url.searchParams.get('agentId') || '').trim();
+    const description = sessionId
+      ? runner.describeSession(sessionId, { agentId })
+      : null;
+    if (!description) {
+      sendJson(res, 404, { error: 'session not found' });
+      return true;
+    }
+    sendJson(res, 200, { ok: true, ...description });
+    return true;
+  }
+
   if (req.method === 'GET' && pathname.startsWith('/api/sessions/')) {
     const sessionId = decodeURIComponent(
       pathname.slice('/api/sessions/'.length)
@@ -677,6 +699,7 @@ function handleApi(req, res, url) {
       systemNodeService.unwatchWorkNode?.(sessionId);
     }
     const reset = store.resetManagerGroup(managerId);
+    ticketService.removeForManager(managerId);
 
     try {
       const state = canvasStore.state();
@@ -721,6 +744,7 @@ function handleApi(req, res, url) {
       systemNodeService.unwatchWorkNode?.(sessionId);
     }
     store.deleteManagerGroup(managerId);
+    ticketService.removeForManager(managerId);
 
     try {
       const state = canvasStore.state();
@@ -813,6 +837,13 @@ function handleApi(req, res, url) {
           sessionMcpDisabled(sessionId)
         );
         const session = store.getSession(sessionId);
+        if (session?.nodeRole === 'manager') {
+          try {
+            ticketService.beginManagerTurn(session.id);
+          } catch (error) {
+            console.error('begin manager ticket turn failed', error);
+          }
+        }
         const agent =
           getAgent(body?.agentId || session?.agentId) ||
           getAgent(DEFAULT_AGENT_ID);
@@ -1217,17 +1248,19 @@ function handleApi(req, res, url) {
 
   if (req.method === 'POST' && pathname === '/api/tickets') {
     readJson(req)
-      .then((body) => {
+      .then(async (body) => {
         const managerId = String(body?.managerId || '').trim();
         if (!managerId) {
           sendJson(res, 400, { error: 'managerId is required' });
           return;
         }
-        const ticket = ticketService.createTicket(
-          managerId,
-          managerId,
-          body || {}
-        );
+        const ticket = body?.title
+          ? await ticketService.submitForManager(managerId, body || {})
+          : ticketService.ensureDraft(managerId);
+        if (!ticket) {
+          sendJson(res, 404, { error: 'manager not found' });
+          return;
+        }
         sendJson(res, 200, { ok: true, ticket });
       })
       .catch((error) => sendJson(res, 400, { error: error.message }));
@@ -1236,24 +1269,50 @@ function handleApi(req, res, url) {
 
   if (req.method === 'GET' && pathname === '/api/tickets') {
     const managerId = String(url.searchParams.get('managerId') || '');
+    if (managerId) ticketService.ensureDraft(managerId);
     const tickets = ticketService.list(managerId).map((ticket) => ({
       id: ticket.id,
       key: ticket.key,
       title: ticket.title,
+      description: ticket.description,
+      acceptance: ticket.acceptance,
       status: ticket.status,
       progress: ticket.progress,
       priority: ticket.priority,
-      assignee: ticket.assignee || null,
-      subtaskCount: Array.isArray(ticket.subtasks)
-        ? ticket.subtasks.length
+      architect: ticket.architect || null,
+      taskCount: Array.isArray(ticket.tasks) ? ticket.tasks.length : 0,
+      doneTasks: Array.isArray(ticket.tasks)
+        ? ticket.tasks.filter((task) => task.status === 'done').length
         : 0,
-      doneSubtasks: Array.isArray(ticket.subtasks)
-        ? ticket.subtasks.filter((subtask) => subtask.status === 'done').length
-        : 0,
+      pendingReview: ticket.pendingReview === true,
       createdAt: ticket.createdAt,
       updatedAt: ticket.updatedAt,
     }));
     sendJson(res, 200, { ok: true, tickets });
+    return true;
+  }
+
+  if (req.method === 'GET' && pathname === '/api/reports') {
+    const managerId = String(url.searchParams.get('managerId') || '');
+    const limit = Math.max(
+      1,
+      Math.min(200, Number(url.searchParams.get('limit')) || 60)
+    );
+    const reports = [];
+    for (const ticket of ticketService.list(managerId)) {
+      for (const report of ticket.reports || []) {
+        reports.push({
+          ...report,
+          managerId: ticket.managerId,
+          ticketId: ticket.id,
+          ticketKey: ticket.key,
+          ticketTitle: ticket.title,
+          ticketStatus: ticket.status,
+        });
+      }
+    }
+    reports.sort((left, right) => (right.at || 0) - (left.at || 0));
+    sendJson(res, 200, { ok: true, reports: reports.slice(0, limit) });
     return true;
   }
 
@@ -1270,21 +1329,6 @@ function handleApi(req, res, url) {
       return true;
     }
     sendJson(res, 200, { ok: true, ticket });
-    return true;
-  }
-
-  if (req.method === 'POST' && pathname === '/api/tickets/scheduler') {
-    readJson(req)
-      .then((body) => {
-        const managerId = String(body?.managerId || '').trim();
-        const session = ticketService.ensureScheduler(managerId);
-        if (!session) {
-          sendJson(res, 404, { error: 'manager not found' });
-          return;
-        }
-        sendJson(res, 200, { ok: true, session });
-      })
-      .catch((error) => sendJson(res, 400, { error: error.message }));
     return true;
   }
 

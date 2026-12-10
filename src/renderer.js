@@ -742,9 +742,6 @@ function openManagerComposer(managerId = null, options = {}) {
       managerComposerState.engineerCount
     );
   }
-  if (dom.managerEngineerField) {
-    dom.managerEngineerField.classList.remove('hidden');
-  }
   if (dom.managerFixedAgent) {
     dom.managerFixedAgent.textContent = `${managerAgentDisplayName()} · 管理类`;
   }

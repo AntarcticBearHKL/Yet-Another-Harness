@@ -318,8 +318,11 @@ function normalizeNodeConfig(raw) {
     taskId: text(raw.taskId, 120) || null,
     reportId: text(raw.reportId, 120) || null,
     branches,
-    scheduler: raw.scheduler === true,
     knowledge: raw.knowledge === true,
+    ticketArchitect: raw.ticketArchitect === true,
+    ticketTask: raw.ticketTask === true,
+    ticketId: text(raw.ticketId, 120) || null,
+    taskId: text(raw.taskId, 120) || null,
     engineer: raw.engineer === true,
     engineerIndex: Number.isFinite(Number(raw.engineerIndex))
       ? Math.max(0, Number(raw.engineerIndex))
