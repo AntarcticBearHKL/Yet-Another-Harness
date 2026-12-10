@@ -585,20 +585,29 @@ body:has(#agile:not(.hidden)) #confirm-overlay {
   }
 }
 
-/* Standalone Agile window: the page is the window, so the shell owns the frame. */
+/* Standalone Agile window: the titlebar owns the frame, the board fills below. */
 body.agile-window {
-  --window-inset: 22px;
-  background: transparent;
+  --window-inset: 0px;
+  background: var(--solid);
+}
+
+body.agile-window .app-titlebar {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 80;
 }
 
 body.agile-window .agile {
-  border: 1px solid rgba(74, 54, 40, 0.16);
-  border-radius: 18px;
+  inset: var(--titlebar-height) 0 0 0;
+  border: 0;
+  border-radius: 0;
   background: var(--solid);
-  box-shadow:
-    var(--window-shadow),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.28);
+  box-shadow: none;
   overflow: hidden;
+}
+
+body.agile-window #agile-task-modal {
+  inset: var(--titlebar-height) 0 0 0;
 }
 
 body.embed-chat.agile-window {

@@ -5,6 +5,20 @@ const embedded =
 const api = embedded ? null : window.yah;
 if (embedded) document.body.classList.add('embed-chat');
 
+document
+  .getElementById('titlebar-min')
+  ?.addEventListener('click', () => api?.minimize?.());
+document
+  .getElementById('titlebar-max')
+  ?.addEventListener('click', () => api?.maximize?.());
+document
+  .getElementById('titlebar-close')
+  ?.addEventListener('click', () => api?.close?.());
+document.getElementById('app-titlebar')?.addEventListener('dblclick', (event) => {
+  if (event.target instanceof Element && event.target.closest('button')) return;
+  api?.maximize?.();
+});
+
 function el(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -89,7 +103,9 @@ function onWindowDragStart(event) {
   const target = event.target;
   if (!(target instanceof Element)) return;
   if (target.closest(DRAG_EXCLUDE)) return;
-  if (!target.closest('.agile-sidebar')) return;
+  if (!target.closest('.agile-sidebar') && !target.closest('.app-titlebar')) {
+    return;
+  }
   const iterations = target.closest('.agile-iterations');
   if (iterations) {
     const rect = iterations.getBoundingClientRect();

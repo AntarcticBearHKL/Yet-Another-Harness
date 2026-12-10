@@ -833,15 +833,34 @@ body.canvas-space .canvas-stage.panning {
 }
 
 body.system-node-window {
+  --window-inset: 0px;
   background: transparent;
 }
 
 body.system-node-window #app {
+  display: flex;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+body.system-node-window #shell {
   display: none;
+}
+
+body.system-node-window .app-menubar {
+  display: none !important;
 }
 
 body.system-node-window .mobile-compose {
   display: none !important;
+}
+
+body.system-node-window .system-node-page {
+  inset: var(--titlebar-height) 0 0 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
 }
 
 .system-node-page {
