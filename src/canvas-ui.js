@@ -2181,19 +2181,6 @@ function workspaceSelectProject(projectId) {
   renderCanvas();
 }
 
-function workspaceReturnHome() {
-  if (
-    canvasState.workspaceLevel === 1 &&
-    !canvasState.inlineDetailOpen
-  ) {
-    return;
-  }
-  canvasState.workspaceLevel = 1;
-  canvasState.workspaceTeamId = null;
-  closeInlineChat();
-  renderCanvas();
-}
-
 function workspaceEnterTeam(manager) {
   if (!manager) return;
   const team = workspaceTeamSorted(manager);
@@ -2209,20 +2196,6 @@ function workspaceEnterTeam(manager) {
 function workspaceToggleSidebar() {
   document.body.classList.toggle('workspace-sidebar-collapsed');
   requestAnimationFrame(placeInlineChatHost);
-}
-
-function workspaceActiveManager() {
-  const managers = state.sessions.filter(
-    (session) =>
-      session &&
-      session.nodeRole === 'manager' &&
-      !session.archivedAt
-  );
-  const projectId = String(state.activeProjectId || '').trim();
-  if (projectId) {
-    return managers.find((manager) => manager.projectId === projectId) || null;
-  }
-  return managers[0] || null;
 }
 
 function workspaceCard(title, meta, action, key = '') {
@@ -2497,69 +2470,6 @@ function openWorkspaceProjectActions(projectId, x, y) {
       },
     ],
   });
-}
-
-function openWorkspaceProjectMenu(x, y) {
-  const manager = workspaceActiveManager();
-  const activeProject = workspaceProjects().find(
-    (project) => project.id === state.activeProjectId
-  );
-  const items = [
-    {
-      label: '新建项目',
-      icon: ACTION_ICONS.folder,
-      action: () => window.openManagerComposer?.(null, { new: true }),
-    },
-  ];
-  if (activeProject) {
-    items.push(
-      {
-        label: '重命名项目',
-        icon: ACTION_ICONS.rename,
-        action: () => window.openProjectRename?.(activeProject.id),
-      },
-      {
-        label: '删除项目',
-        icon: ACTION_ICONS.trash,
-        danger: true,
-        action: () => window.confirmDeleteProject?.(activeProject.id),
-      }
-    );
-  }
-  if (manager) {
-    const engineerCount = Math.max(
-      3,
-      Math.min(
-        12,
-        Math.round(Number(manager.nodeConfig?.engineerCount) || 3)
-      )
-    );
-    items.push({
-      label: '项目设置',
-      icon: ACTION_ICONS.settings,
-      action: () => window.openManagerComposer?.(manager.id),
-    });
-    if (engineerCount < 12) {
-      items.push({
-        label: '新增工程师',
-        icon: '<path d="M12 5v14M5 12h14"/>',
-        action: () => void addManagerEngineer(manager.id),
-      });
-    }
-    items.push({
-      label: '停止全部',
-      icon: ACTION_ICONS.close,
-      action: () => void stopManagerTeam(manager.id),
-    });
-    items.push({
-      label: '清空记录',
-      icon: ACTION_ICONS.trash,
-      confirm: true,
-      confirmText: '清空当前项目的全部对话和任务记录？项目与目录会保留。',
-      action: () => resetManagerWorkspace(manager.id),
-    });
-  }
-  openActionMenu({ x, y, items });
 }
 
 function renderWorkspaceNodes(index) {
@@ -3881,9 +3791,7 @@ window.reloadCanvas = reloadCanvas;
 window.openInlineChat = openInlineChat;
 window.openInlineNode = openInlineNode;
 window.openInlineAgile = openInlineAgile;
-window.workspaceReturnHome = workspaceReturnHome;
 window.toggleWorkspaceSidebar = workspaceToggleSidebar;
-window.openWorkspaceProjectMenu = openWorkspaceProjectMenu;
 window.createCanvasManagerNode = createCanvasManagerNode;
 window.openCanvasNodeMenu = openCanvasNodeMenu;
 window.openSystemNodePage = openSystemNodePage;

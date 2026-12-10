@@ -3864,7 +3864,6 @@ async function deleteProject(projectId) {
     Math.max(0, state.sessions.length - 1)
   );
   await saveChatsNow();
-  window.workspaceReturnHome?.();
   window.refreshCanvas?.();
   await window.reloadCanvas?.();
 }
@@ -9500,16 +9499,7 @@ function bindEvents() {
         ? event.target.closest('[data-menubar]')
         : null;
     if (!button) return;
-    const rect = button.getBoundingClientRect();
-    const x = Math.round(rect.left);
-    const y = Math.round(rect.bottom + 4);
     switch (button.dataset.menubar) {
-      case 'workspace':
-        window.workspaceReturnHome?.();
-        break;
-      case 'project':
-        window.openWorkspaceProjectMenu?.(x, y);
-        break;
       case 'sidebar':
         window.toggleWorkspaceSidebar?.();
         break;
