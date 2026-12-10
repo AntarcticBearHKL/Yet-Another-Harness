@@ -67,7 +67,7 @@ YAH 是 `D:\Dev\Harness\yah` 里的 Electron 聊天 harness，保留原来 minih
 - Agile 工作区：从工作台 Agile 卡片或系统 node 打开；桌面端打开一个独立窗口（网页端回退为全屏页面），窗口位置和大小会记住。固定七列 需求清单 / Backlog / In Progress / Blocked / Testing / Verified / Merged；左侧分组和迭代，支持折叠、改名、新建、删除；卡片可以打开任务表单，标题和描述只读，备注仍可添加，备注在 In Progress 期间锁定；Testing / Verified 任务被加备注会自动回到 Backlog 并标记返工。支持任务搜索、WIP 上限、迭代日期/目标、显示更新时间和默认 OpenAgile Skill。看板数据存在 `%APPDATA%\yah\agile.json`。项目经理写需求清单，架构师发技术方案并拆成 Backlog，worker 完成后进入 Testing，独立测试员通过后进入 Verified，架构师检查合并后进入 Merged
 - 任务工具：工具面板的「Agile」分类包含 `question`、`design_write`、`architecture_write`、`backlog_list`、`backlog_add`、`iteration_add`、`task_block`、`task_finish`、`test_report`、`task_merge`、`task_reject`、`report_write`；旧的 `agile_*`、`mission_*`、`worknode_result` 工具已删除
 - 系统 node：项目经理启动后自动创建 Agile、调度器和后台；发布需求清单后出现 Report Hub，审批和问卷在 `task_block` / `question` 时出现。第一级工作台的交互区显示所有批准、报告和询问，点击卡片打开统一风格的详情页，显示状态、执行步骤和该类型的专属内容。调度器每 1.5 秒扫描需求清单、Backlog、Testing、Verified 和阻塞队列：把需求清单派给架构师，把 Backlog 派给 worker 工程师，把 Testing 派给不同于实现者的测试员，把 Verified 重新交给架构师检查合并；测试员用 `test_report` 给出通过 / 失败，Report Hub 更新 Agile 并在全部结束后生成人话报告
-- 第二级团队页左侧固定显示架构师和工程师（当前默认架构师 + 两位工程师），右侧显示所选成员的内嵌对话；没有第三列。编号 1 是架构师，负责需求确认、架构、拆解和合并检查；编号 2 起是执行任务的 worker，界面从「工程师 1」开始显示
+- 第二级团队页左侧固定显示架构师和工程师（当前默认架构师 + 两位工程师），右侧显示所选成员的内嵌对话；没有第三列。列表第一行固定为带返回图标的「返回」，点击回到第一级项目工作台。编号 1 是架构师，负责需求确认、架构、拆解和合并检查；编号 2 起是执行任务的 worker，界面从「工程师 1」开始显示
 - 每个对话顶部只显示一个 MCP 摘要按钮（如 `MCP 5/12`）；点击打开居中的磨砂玻璃配置页，以 grid 按钮墙列出所有服务器，点击按钮切换该对话的开启 / 关闭；开关按会话持久化，关闭的服务器不会出现在该对话的工具列表里（会让 prompt cache 失效）
 - 输入框（Space）里：新对话（还没有任何消息）上方只显示 MCP 摘要按钮；已有消息的对话上方只显示排队消息框。生成中仍可继续输入，消息按顺序排队、一行一条，左侧拖动排序，行尾是编辑 / 立即发送 / 删除三个纯图标按钮；当前生成结束后自动按顺序处理队列；这两块都是和输入框同宽的圆角矩形
 - 新建对话默认关闭所有 MCP 服务器：MCP 摘要显示 `0/总数`，需要时在对话顶部的 MCP 配置页里手动打开；开关按会话持久化

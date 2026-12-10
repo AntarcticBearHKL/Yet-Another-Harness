@@ -7525,6 +7525,7 @@ const ACTION_MENU_ITEMS = [
 ];
 
 const ACTION_ICONS = {
+  back: '<path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/>',
   rename:
     '<path d="M4 20h4L19 9l-4-4L4 16v4ZM14 6l4 4"/>',
   trash:

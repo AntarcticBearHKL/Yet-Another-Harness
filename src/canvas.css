@@ -2397,6 +2397,31 @@ body.workspace-home .workspace-main {
   font-size: 10px;
 }
 
+.workspace-back-row {
+  margin-bottom: 6px;
+  color: var(--dim);
+}
+
+.workspace-row-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  margin-right: 8px;
+}
+
+.workspace-row-icon svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 .workspace-add-row {
   justify-content: center;
   color: var(--faint);

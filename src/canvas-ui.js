@@ -71,7 +71,8 @@ const canvasState = {
   inlineChatSessionId: null,
   inlineDetailOpen: false,
   inlineHost: null,
-  inlineFrame: null,
+  inlineFrames: [],
+  inlineActiveFrame: null,
   inlineEmpty: null,
 };
 
@@ -2193,6 +2194,13 @@ function workspaceEnterTeam(manager) {
   if (team[0]) openInlineChat(team[0].id);
 }
 
+function workspaceLeaveTeam() {
+  canvasState.workspaceLevel = 1;
+  canvasState.workspaceTeamId = null;
+  closeInlineChat();
+  renderCanvas();
+}
+
 function workspaceToggleSidebar() {
   document.body.classList.toggle('workspace-sidebar-collapsed');
   requestAnimationFrame(placeInlineChatHost);
@@ -2313,6 +2321,13 @@ function workspaceSidebar(manager, projectId, projects, team) {
     'canvas-manager-column-list workspace-sidebar-list'
   );
   if (level === 2) {
+    const back = el('button', 'workspace-row workspace-back-row');
+    back.type = 'button';
+    const backIcon = el('span', 'workspace-row-icon');
+    backIcon.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ACTION_ICONS.back}</svg>`;
+    back.append(backIcon, el('span', 'workspace-row-title', '返回'));
+    back.addEventListener('click', workspaceLeaveTeam);
+    list.append(back);
     if (team.length === 0) {
       list.append(
         el('div', 'workspace-dashboard-empty', '还没有团队成员')
@@ -3063,6 +3078,40 @@ function onCanvasPointerUp() {
 
 /* ------------------------------- 会话与开关 ------------------------------- */
 
+function activateInlineChatFrame(frame) {
+  if (!frame || !canvasState.inlineFrames.includes(frame)) return;
+  canvasState.inlineActiveFrame = frame;
+  for (const item of canvasState.inlineFrames) item.hidden = item !== frame;
+  canvasState.inlineEmpty?.classList.add('hidden');
+  canvasState.inlineDetailOpen = true;
+  placeInlineChatHost();
+}
+
+function createInlineChatFrame() {
+  const frame = document.createElement('iframe');
+  frame.className = 'canvas-inline-chat-frame';
+  frame.title = '对话';
+  frame.hidden = true;
+  frame.dataset.src = '';
+  frame.dataset.readySrc = '';
+  frame.dataset.pendingSrc = '';
+  frame.addEventListener('load', () => {
+    const pending = frame.dataset.pendingSrc || '';
+    if (!pending) return;
+    let loaded = '';
+    try {
+      loaded = frame.contentWindow?.location?.href || '';
+    } catch {
+      return;
+    }
+    if (loaded !== new URL(pending, window.location.href).href) return;
+    frame.dataset.pendingSrc = '';
+    frame.dataset.readySrc = pending;
+    activateInlineChatFrame(frame);
+  });
+  return frame;
+}
+
 function ensureInlineChatHost() {
   if (canvasState.inlineHost) return canvasState.inlineHost;
   const host = el('div', 'canvas-inline-chat hidden');
@@ -3072,15 +3121,13 @@ function ensureInlineChatHost() {
     'canvas-inline-chat-empty',
     '选择左侧的角色，对话会显示在这里'
   );
-  const frame = document.createElement('iframe');
-  frame.className = 'canvas-inline-chat-frame';
-  frame.title = '对话';
-  frame.hidden = true;
-  body.append(empty, frame);
+  const first = createInlineChatFrame();
+  const second = createInlineChatFrame();
+  body.append(empty, first, second);
   host.append(body);
   canvasDom.stage?.append(host);
   canvasState.inlineHost = host;
-  canvasState.inlineFrame = frame;
+  canvasState.inlineFrames = [first, second];
   canvasState.inlineEmpty = empty;
   return host;
 }
@@ -3101,12 +3148,31 @@ function showInlineFrame(src) {
   canvasDom.nodes?.querySelector('.workspace-main-list')?.classList.add('has-inline');
   host.classList.remove('hidden');
   host.classList.add('has-chat');
-  if (canvasState.inlineFrame.dataset.src !== src) {
-    canvasState.inlineFrame.dataset.src = src;
-    canvasState.inlineFrame.src = src;
+  const active = canvasState.inlineActiveFrame;
+  if (active && active.dataset.readySrc === src) {
+    activateInlineChatFrame(active);
+    return;
   }
-  canvasState.inlineFrame.hidden = false;
-  canvasState.inlineEmpty.classList.add('hidden');
+  const cached = canvasState.inlineFrames.find(
+    (frame) => frame !== active && frame.dataset.readySrc === src
+  );
+  if (cached) {
+    activateInlineChatFrame(cached);
+    return;
+  }
+  const target =
+    canvasState.inlineFrames.find((frame) => frame !== active) ||
+    canvasState.inlineFrames[0];
+  if (!target) return;
+  if (target.dataset.pendingSrc === src) {
+    placeInlineChatHost();
+    return;
+  }
+  target.hidden = true;
+  target.dataset.readySrc = '';
+  target.dataset.pendingSrc = src;
+  target.dataset.src = src;
+  target.src = src;
   placeInlineChatHost();
 }
 
@@ -3170,11 +3236,14 @@ function closeInlineChat() {
   if (!host) return;
   host.classList.remove('has-chat');
   host.classList.add('hidden');
-  if (canvasState.inlineFrame) {
-    canvasState.inlineFrame.hidden = true;
-    canvasState.inlineFrame.removeAttribute('src');
-    canvasState.inlineFrame.dataset.src = '';
+  for (const frame of canvasState.inlineFrames) {
+    frame.hidden = true;
+    frame.dataset.readySrc = '';
+    frame.dataset.pendingSrc = '';
+    frame.dataset.src = '';
+    frame.removeAttribute('src');
   }
+  canvasState.inlineActiveFrame = null;
   canvasState.inlineEmpty?.classList.add('hidden');
   canvasState.selectedIds = new Set();
   canvasState.selectedId = null;
