@@ -2389,6 +2389,15 @@ function workspaceSidebar(manager, projectId, projects, team) {
       row.addEventListener('click', () =>
         workspaceSelectProject(project.id)
       );
+      row.addEventListener('contextmenu', (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        openWorkspaceProjectActions(
+          project.id,
+          event.clientX,
+          event.clientY
+        );
+      });
       list.append(row);
     }
     const addRow = el('button', 'workspace-row workspace-add-row');
@@ -2468,8 +2477,33 @@ function workspaceEmptyMain(project) {
   return column;
 }
 
+function openWorkspaceProjectActions(projectId, x, y) {
+  const project = workspaceProjects().find((item) => item.id === projectId);
+  if (!project) return;
+  openActionMenu({
+    x,
+    y,
+    items: [
+      {
+        label: '重命名',
+        icon: ACTION_ICONS.rename,
+        action: () => window.openProjectRename?.(project.id),
+      },
+      {
+        label: '删除',
+        icon: ACTION_ICONS.trash,
+        danger: true,
+        action: () => window.confirmDeleteProject?.(project.id),
+      },
+    ],
+  });
+}
+
 function openWorkspaceProjectMenu(x, y) {
   const manager = workspaceActiveManager();
+  const activeProject = workspaceProjects().find(
+    (project) => project.id === state.activeProjectId
+  );
   const items = [
     {
       label: '新建项目',
@@ -2477,6 +2511,21 @@ function openWorkspaceProjectMenu(x, y) {
       action: () => window.openManagerComposer?.(null, { new: true }),
     },
   ];
+  if (activeProject) {
+    items.push(
+      {
+        label: '重命名项目',
+        icon: ACTION_ICONS.rename,
+        action: () => window.openProjectRename?.(activeProject.id),
+      },
+      {
+        label: '删除项目',
+        icon: ACTION_ICONS.trash,
+        danger: true,
+        action: () => window.confirmDeleteProject?.(activeProject.id),
+      }
+    );
+  }
   if (manager) {
     const engineerCount = Math.max(
       3,

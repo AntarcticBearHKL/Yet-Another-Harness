@@ -3812,13 +3812,73 @@ function closeComposer() {
 function openRename(sessionId) {
   const session = state.sessions.find((item) => item.id === sessionId);
   if (!session || session.nodeRole === 'manager') return;
-  renameTarget = { id: session.id };
+  renameTarget = { kind: 'session', id: session.id };
   dom.renameInput.value = session.title;
   dom.renameOverlay.classList.remove('hidden');
   dom.renameOverlay.setAttribute('aria-hidden', 'false');
   requestAnimationFrame(() => {
     dom.renameInput.focus();
     dom.renameInput.select();
+  });
+}
+
+function openProjectRename(projectId) {
+  const project = state.projects.find((item) => item.id === projectId);
+  if (!project) return;
+  renameTarget = { kind: 'project', id: project.id };
+  dom.renameInput.value = project.name || '';
+  dom.renameOverlay.classList.remove('hidden');
+  dom.renameOverlay.setAttribute('aria-hidden', 'false');
+  requestAnimationFrame(() => {
+    dom.renameInput.focus();
+    dom.renameInput.select();
+  });
+}
+
+async function deleteProject(projectId) {
+  const id = String(projectId || '').trim();
+  if (!id) return;
+  const managers = state.sessions.filter(
+    (session) => session.projectId === id && session.nodeRole === 'manager'
+  );
+  for (const manager of managers) {
+    try {
+      await requestJson(`/api/managers/${encodeURIComponent(manager.id)}`, {
+        method: 'DELETE',
+      });
+    } catch (error) {
+      console.error('delete manager group failed', error);
+    }
+  }
+  state.projects = state.projects.filter((project) => project.id !== id);
+  state.sessions = state.sessions.filter(
+    (session) => session.projectId !== id
+  );
+  if (state.activeProjectId === id) {
+    state.activeProjectId = state.projects[0]?.id || null;
+  }
+  ensureProjects();
+  state.current = Math.min(
+    Math.max(0, state.current),
+    Math.max(0, state.sessions.length - 1)
+  );
+  await saveChatsNow();
+  window.workspaceReturnHome?.();
+  window.refreshCanvas?.();
+  await window.reloadCanvas?.();
+}
+
+function confirmDeleteProject(projectId) {
+  const project = state.projects.find((item) => item.id === projectId);
+  if (!project) return;
+  const count = state.sessions.filter(
+    (session) => session.projectId === projectId
+  ).length;
+  openConfirm({
+    text: `删除项目「${project.name || '未命名'}」${
+      count ? `和 ${count} 个对话` : ''
+    }？不可恢复。`,
+    action: () => void deleteProject(projectId),
   });
 }
 
@@ -3836,6 +3896,16 @@ function saveRename() {
   const value = dom.renameInput.value.trim();
   if (!value) {
     dom.renameInput.focus();
+    return;
+  }
+  if (renameTarget.kind === 'project') {
+    const project = state.projects.find(
+      (item) => item.id === renameTarget.id
+    );
+    if (project) project.name = value;
+    saveChatsSoon();
+    closeRename();
+    window.refreshCanvas?.();
     return;
   }
   const session = state.sessions.find((item) => item.id === renameTarget.id);
@@ -8882,6 +8952,8 @@ function bindEvents() {
   });
   window.canvasSpaceHeld = () => canvasSpaceHeld;
   window.openManagerComposer = openManagerComposer;
+  window.openProjectRename = openProjectRename;
+  window.confirmDeleteProject = confirmDeleteProject;
   window.refreshChats = refreshChats;
   window.flushChats = saveChatsNow;
 
