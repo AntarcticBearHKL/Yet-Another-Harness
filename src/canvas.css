@@ -2449,6 +2449,187 @@ body.workspace-home .workspace-main {
   visibility: hidden;
 }
 
+.workspace-project-toolbar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.workspace-project-tool {
+  height: 26px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--dim);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.workspace-project-tool:hover:not(:disabled) {
+  color: var(--accent-deep);
+}
+
+.workspace-project-tool:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.workspace-composer {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 16px 14px;
+  border-top: 1px solid var(--line);
+}
+
+.workspace-composer-tabs {
+  display: flex;
+  gap: 4px;
+}
+
+.workspace-composer-tab {
+  height: 24px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--dim);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.workspace-composer-tab.active {
+  background: rgba(185, 111, 61, 0.11);
+  color: var(--accent-deep);
+}
+
+.workspace-composer-box {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px 6px;
+  border: 1px solid rgba(74, 54, 40, 0.16);
+  border-radius: 14px;
+  background: var(--glass-panel);
+}
+
+.workspace-composer-input {
+  width: 100%;
+  min-height: 28px;
+  max-height: 132px;
+  padding: 2px 4px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+  outline: none;
+  resize: none;
+}
+
+.workspace-composer-input::placeholder {
+  color: var(--faint);
+}
+
+.workspace-composer-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.workspace-composer-agent {
+  color: var(--accent-deep);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.workspace-composer-send {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+  cursor: pointer;
+}
+
+.workspace-composer-send svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.workspace-composer-send:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.workspace-interactions-page {
+  padding: 14px;
+}
+
+.workspace-page-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.workspace-page-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--dim);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.workspace-page-back:hover {
+  color: var(--accent-deep);
+}
+
+.workspace-page-back .workspace-row-icon {
+  width: 14px;
+  height: 14px;
+  margin-right: 0;
+}
+
+.workspace-page-title {
+  color: var(--faint);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.workspace-interactions-grid {
+  padding: 4px 0 0;
+}
+
 .workspace-dashboard {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));

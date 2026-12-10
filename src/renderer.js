@@ -13,8 +13,11 @@ const NO_KEY_HINT = 'No API key. Open Settings to add one.';
 const CONTEXT_WINDOW_TOKENS = 1_000_000;
 
 const embedded = new URLSearchParams(location.search).get('embed') === '1';
+const workspaceChat =
+  embedded && new URLSearchParams(location.search).get('workspace') === '1';
 const shell = embedded ? null : window.yah || null;
 if (embedded) document.body.classList.add('embed-chat');
+if (workspaceChat) document.body.classList.add('workspace-chat');
 const $ = (id) => document.getElementById(id);
 
 const dom = {
@@ -3765,7 +3768,7 @@ function navigateTurn(direction) {
 }
 
 function openComposer() {
-  if (state.homeWindow) return;
+  if (state.homeWindow || workspaceChat) return;
   const session = currentSession();
   if (
     state.composerOpen ||
@@ -5118,6 +5121,17 @@ async function sendMessage() {
     images,
   });
 }
+
+window.yahSendWorkspaceMessage = async (text) => {
+  const value = String(text ?? '').trim();
+  if (!value) return false;
+  const session = currentSession();
+  if (!session) return false;
+  if (session.nodeRole === 'manager') session.agentId = MANAGER_AGENT_ID;
+  dom.input.value = value;
+  await sendMessage();
+  return true;
+};
 
 async function sendViewerPrompt(prompt, sessionId = '') {
   let session = currentSession();

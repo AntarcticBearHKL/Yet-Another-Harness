@@ -21,6 +21,10 @@ body.embed-chat.chat-window .edge-blur {
   display: none !important;
 }
 
+body.embed-chat.workspace-chat #composer {
+  display: none !important;
+}
+
 .app-titlebar {
   position: relative;
   z-index: 110;
