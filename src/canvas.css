@@ -2370,7 +2370,7 @@ body.workspace-home .workspace-main {
 }
 
 .workspace-row:hover {
-  background: var(--hover);
+  background: transparent;
 }
 
 .workspace-row.selected {
@@ -2462,7 +2462,6 @@ body.workspace-home .workspace-main {
 
 .workspace-card:hover {
   border-color: rgba(185, 111, 61, 0.46);
-  background: var(--surface-row);
 }
 
 .workspace-card-title {
@@ -2632,10 +2631,6 @@ body.workspace-home
   text-overflow: ellipsis;
   white-space: nowrap;
   -webkit-line-clamp: 1;
-}
-
-body.workspace-home .canvas-manager-column-list > *:hover {
-  background: rgba(74, 54, 40, 0.035);
 }
 
 body.workspace-home .canvas-manager-column-list > .selected {
