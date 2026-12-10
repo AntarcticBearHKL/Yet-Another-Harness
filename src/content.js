@@ -1694,19 +1694,6 @@ window.addEventListener('keydown', (event) => {
 });
 document.addEventListener('contextmenu', (event) => {
   event.preventDefault();
-  if (askPopover) {
-    closeAskPopover();
-    return;
-  }
-  if (annotationPopover) {
-    closeAnnotationPopover();
-    return;
-  }
-  if (selectionAction) {
-    closeSelectionAction();
-    return;
-  }
-  api.close();
 });
 
 // 禁止原生 hover tooltip
@@ -1759,9 +1746,3 @@ document.addEventListener('mouseup', onWindowDragEnd);
 window.addEventListener('blur', onWindowDragEnd);
 window.addEventListener('resize', syncMaximized);
 syncMaximized();
-
-// 右键直接关闭全文窗口
-window.addEventListener('contextmenu', (event) => {
-  event.preventDefault();
-  api.close();
-});

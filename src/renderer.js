@@ -7546,7 +7546,6 @@ let usageRows = [];
 let actionMenuUsageCard = null;
 let actionMenuItems = [];
 let actionMenuPress = null;
-let lastActionMenuAt = 0;
 
 function buildActionMenuUsageCard() {
   const panel = el('div', 'usage-panel usage-card');
@@ -7595,65 +7594,6 @@ function closeActionMenu() {
 function cancelActionMenuPress() {
   actionMenuPress = null;
   closeActionMenu();
-}
-
-function closeRightClickOverlay() {
-  if (dom.approvalOverlay && !dom.approvalOverlay.classList.contains('hidden')) {
-    resolveToolApproval(false);
-    return true;
-  }
-  if (dom.goalOverlay && !dom.goalOverlay.classList.contains('hidden')) {
-    closeGoalDialog();
-    return true;
-  }
-  if (dom.mcpConfig && !dom.mcpConfig.classList.contains('hidden')) {
-    closeMcpConfig();
-    return true;
-  }
-  if (dom.webContent && !dom.webContent.classList.contains('hidden')) {
-    closeWebContent();
-    return true;
-  }
-  if (!dom.renameOverlay.classList.contains('hidden')) {
-    closeRename();
-    return true;
-  }
-  if (!dom.confirmOverlay.classList.contains('hidden')) {
-    closeConfirm();
-    return true;
-  }
-  if (dom.projectOverlay && !dom.projectOverlay.classList.contains('hidden')) {
-    closeProjectDialog();
-    return true;
-  }
-  if (
-    dom.skillArgsOverlay &&
-    !dom.skillArgsOverlay.classList.contains('hidden')
-  ) {
-    closeSkillArgs();
-    return true;
-  }
-  if (window.mcpOverlayOpen?.()) {
-    window.closeMcp?.();
-    return true;
-  }
-  if (state.catalogOpen) {
-    closeCatalog();
-    return true;
-  }
-  if (!dom.rawOverlay.classList.contains('hidden')) {
-    closeRawRequest();
-    return true;
-  }
-  if (!dom.settingsOverlay.classList.contains('hidden')) {
-    closeSettings();
-    return true;
-  }
-  if (state.composerOpen) {
-    closeComposer();
-    return true;
-  }
-  return false;
 }
 
 function positionActionMenu(menu, x, y) {
@@ -7708,7 +7648,6 @@ function updateActionMenuHover(x, y) {
 
 function openActionMenu({ x, y, items, usage = false }) {
   if (!dom.actionMenu) return;
-  lastActionMenuAt = Date.now();
   closeActionMenu();
   const menu = dom.actionMenu;
   actionMenuItems = Array.isArray(items) ? items.filter(Boolean) : [];
@@ -7734,7 +7673,6 @@ function openActionMenu({ x, y, items, usage = false }) {
     button.addEventListener('click', () => {
       const targetItem = actionMenuItems[index];
       closeActionMenu();
-      lastActionMenuAt = Date.now();
       if (targetItem) runActionMenuItem(targetItem);
     });
     column.append(button);
@@ -7774,10 +7712,6 @@ function startActionMenuPress(event) {
   if (dom.questionDock && !dom.questionDock.classList.contains('hidden')) {
     return;
   }
-  if (closeRightClickOverlay()) {
-    lastActionMenuAt = Date.now();
-    return;
-  }
   const target = event.target instanceof Element ? event.target : null;
   if (target?.closest('.manager-composer')) return;
   const systemNodeTarget = target?.closest('.canvas-system-node');
@@ -7795,7 +7729,6 @@ function startActionMenuPress(event) {
       event.clientX,
       event.clientY
     );
-    lastActionMenuAt = Date.now();
     return;
   }
   const canvasOpen = Boolean(window.canvasOverlayOpen?.());
@@ -7812,7 +7745,6 @@ function startActionMenuPress(event) {
   if (actionMenuPress) cancelActionMenuPress();
   if (state.actionMenuOpen) {
     closeActionMenu();
-    lastActionMenuAt = Date.now();
     return;
   }
   const press = {
@@ -7849,13 +7781,11 @@ function endActionMenuPress(event) {
       : null;
   if (!active) {
     closeActionMenu();
-    lastActionMenuAt = Date.now();
     return;
   }
   const index = Number(active.dataset.actionIndex);
   const item = index >= 0 ? actionMenuItems[index] : null;
   closeActionMenu();
-  lastActionMenuAt = Date.now();
   if (item) runActionMenuItem(item);
 }
 
@@ -7871,95 +7801,6 @@ function openMainActionMenu(x, y) {
 
 function handleContextMenu(event) {
   event.preventDefault();
-}
-
-function handleRightClickBack() {
-  if (Date.now() - lastActionMenuAt < 450) return;
-  if (state.systemNodeWindow) {
-    window.closeSystemNodeWindow?.();
-    return;
-  }
-  if (document.querySelector('.system-node-page')) {
-    window.closeSystemNodeWindow?.();
-    return;
-  }
-  if (state.archiveWindow) {
-    api.close();
-    return;
-  }
-  if (state.actionMenuOpen) {
-    closeActionMenu();
-    return;
-  }
-
-  if (dom.questionDock && !dom.questionDock.classList.contains('hidden')) {
-    void dismissQuestion();
-    return;
-  }
-  if (dom.webContent && !dom.webContent.classList.contains('hidden')) {
-    closeWebContent();
-    return;
-  }
-  if (state.composerOpen) {
-    closeComposer();
-    return;
-  }
-  if (dom.approvalOverlay && !dom.approvalOverlay.classList.contains('hidden')) {
-    void resolveToolApproval(false);
-    return;
-  }
-  if (!dom.renameOverlay.classList.contains('hidden')) {
-    closeRename();
-    return;
-  }
-  if (!dom.confirmOverlay.classList.contains('hidden')) {
-    closeConfirm();
-    return;
-  }
-  if (dom.projectOverlay && !dom.projectOverlay.classList.contains('hidden')) {
-    closeProjectDialog();
-    return;
-  }
-  if (dom.goalOverlay && !dom.goalOverlay.classList.contains('hidden')) {
-    closeGoalDialog();
-    return;
-  }
-  if (dom.skillArgsOverlay && !dom.skillArgsOverlay.classList.contains('hidden')) {
-    closeSkillArgs();
-    return;
-  }
-  if (!dom.settingsOverlay.classList.contains('hidden')) {
-    closeSettings();
-    return;
-  }
-  if (dom.mcpConfig && !dom.mcpConfig.classList.contains('hidden')) {
-    closeMcpConfig();
-    return;
-  }
-  if (state.catalogOpen) {
-    closeCatalog();
-    return;
-  }
-  if (window.mcpOverlayOpen?.()) {
-    window.closeMcp?.();
-    return;
-  }
-  if (!dom.rawOverlay.classList.contains('hidden')) {
-    closeRawRequest();
-    return;
-  }
-  if (state.chatWindow) {
-    api.close();
-    return;
-  }
-  if (window.canvasOverlayOpen?.()) {
-    window.closeCanvas?.();
-    return;
-  }
-  if (window.agileOverlayOpen?.()) {
-    window.closeAgile?.();
-    return;
-  }
 }
 
 function formatUsageReset(value) {
@@ -8879,7 +8720,7 @@ function bindEvents() {
     true
   );
 
-  // 整体禁用鼠标右键菜单与框选；有弹窗时右键等于关闭
+  // 整体禁用鼠标右键菜单与框选；右键不执行任何关闭操作
   document.addEventListener('contextmenu', handleContextMenu, true);
   document.addEventListener('selectstart', (event) => {
     const target =
@@ -8895,14 +8736,6 @@ function bindEvents() {
   document.addEventListener('mousedown', startActionMenuPress, true);
   document.addEventListener('mousemove', onActionMenuMove, true);
   document.addEventListener('mouseup', endActionMenuPress, true);
-  document.addEventListener(
-    'mouseup',
-    (event) => {
-      if (event.button !== 2) return;
-      handleRightClickBack();
-    },
-    true
-  );
   document.addEventListener('mousedown', onWindowDragStart);
   document.addEventListener('mousemove', onWindowDragMove);
   document.addEventListener('mouseup', onWindowDragEnd);

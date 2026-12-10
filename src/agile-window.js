@@ -151,15 +151,6 @@ document.addEventListener('keydown', (event) => {
 
 document.addEventListener('contextmenu', (event) => {
   event.preventDefault();
-  if (confirmOpen()) {
-    closeConfirm();
-    return;
-  }
-  if (window.agileTaskOpen?.()) {
-    window.closeAgileTask?.();
-    return;
-  }
-  window.closeAgile?.();
 });
 
 document.addEventListener('visibilitychange', () => {
