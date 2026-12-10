@@ -10364,6 +10364,7 @@ async function boot() {
     state.panelWindow = true;
     state.panelKind = panelKind;
     document.body.classList.add('panel-window');
+    document.body.dataset.panel = panelKind;
     const panelLabels = {
       agents: 'Agent',
       tools: 'tool',

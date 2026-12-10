@@ -229,14 +229,50 @@ body.home-window #main > .edge-blur {
 }
 
 /* Config windows: one Agent / tool / Skill / MCP page fills the window. */
+body.panel-window {
+  --window-inset: 0px;
+}
+
 body.panel-window #main,
 body.panel-window #canvas {
   display: none !important;
 }
 
+body.panel-window #app {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+body.panel-window #catalog,
+body.panel-window .overlay,
+body.panel-window .mcp,
+body.panel-window .web-content {
+  border-radius: 0;
+}
+
 body.panel-window .catalog-close,
 body.panel-window .mcp-close {
   display: none !important;
+}
+
+body.panel-window[data-panel='settings'] #settings-overlay:not(.hidden) {
+  display: block;
+  padding: 24px 32px 48px;
+  background: var(--solid);
+}
+
+body.panel-window[data-panel='settings'] #settings-overlay .settings-panel {
+  width: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
 }
 
 /* ---------------------------------------------------------------- controls */
