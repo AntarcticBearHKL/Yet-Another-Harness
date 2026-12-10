@@ -3,7 +3,13 @@
 const params = new URLSearchParams(location.search);
 const managerId = String(params.get('managerId') || '').trim();
 const ticketId = String(params.get('ticketId') || '').trim();
-const api = window.yah || null;
+const api = (() => {
+  try {
+    return window.parent?.yah || window.yah || null;
+  } catch {
+    return window.yah || null;
+  }
+})();
 const embedded = params.get('embed') === '1';
 if (embedded) document.body.classList.add('embed-ticket-window');
 

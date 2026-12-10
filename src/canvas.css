@@ -2478,10 +2478,11 @@ body.workspace-home .workspace-main {
 }
 
 .workspace-project-tool {
-  height: 26px;
-  padding: 0 9px;
+  height: 32px;
+  padding: 0 10px;
   border: 0;
-  border-radius: 7px;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
   background: transparent;
   color: var(--dim);
   font: inherit;
@@ -2493,9 +2494,45 @@ body.workspace-home .workspace-main {
   color: var(--accent-deep);
 }
 
+.workspace-project-tool.active {
+  border-bottom-color: var(--accent);
+  color: var(--accent-deep);
+  font-weight: 600;
+}
+
 .workspace-project-tool:disabled {
   opacity: 0.4;
   cursor: default;
+}
+
+.workspace-team-tabs {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 14px 0;
+}
+
+.workspace-team-tab {
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--dim);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.workspace-team-tab:hover {
+  color: var(--accent-deep);
+}
+
+.workspace-team-tab.active {
+  background: rgba(185, 111, 61, 0.11);
+  color: var(--accent-deep);
+  font-weight: 600;
 }
 
 .workspace-composer {

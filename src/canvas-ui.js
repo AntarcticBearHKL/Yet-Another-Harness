@@ -2295,29 +2295,62 @@ function openTicketManagerWindow(managerId) {
   window.open(url.toString(), '_blank');
 }
 
-function workspaceProjectToolbar(manager, systemNodes) {
-  const bar = el('div', 'workspace-project-toolbar');
-  const findNode = (type) =>
-    systemNodes.find((node) => node.type === type) || null;
-  const background = findNode('background');
-  const addTool = (label, action, disabled = false) => {
+const WORKSPACE_TABS = [
+  { id: 'chat', label: '对话' },
+  { id: 'interactions', label: '交互' },
+  { id: 'scheduler', label: '调度器' },
+  { id: 'background', label: '后台' },
+  { id: 'tickets', label: '工单' },
+  { id: 'team', label: '团队内部' },
+];
+
+function workspaceSetTab(tab, manager, team) {
+  const next = String(tab || '').trim();
+  if (!WORKSPACE_TABS.some((item) => item.id === next)) return;
+  if (next === 'team' && !canvasState.workspaceTeamId) {
+    canvasState.workspaceTeamId = team?.[0]?.id || null;
+  }
+  if (canvasState.workspacePage === next) return;
+  canvasState.workspacePage = next;
+  renderCanvas();
+}
+
+function workspaceProjectTabs(manager, team, systemNodes) {
+  const bar = el('div', 'workspace-project-toolbar workspace-project-tabs');
+  const background =
+    (systemNodes || []).find((node) => node.type === 'background') || null;
+  for (const tab of WORKSPACE_TABS) {
     const button = el('button', 'workspace-project-tool');
     button.type = 'button';
-    button.textContent = label;
-    button.disabled = disabled;
-    button.addEventListener('click', action);
+    button.textContent = tab.label;
+    button.classList.toggle(
+      'active',
+      canvasState.workspacePage === tab.id
+    );
+    button.disabled = tab.id === 'background' && !background;
+    button.addEventListener('click', () => workspaceSetTab(tab.id, manager, team));
     bar.append(button);
-  };
-  addTool('调度器', () => openSchedulerWindow(manager.id));
-  addTool(
-    '后台',
-    () => {
-      if (background) openSystemNodeExternal(background.id);
-    },
-    !background
-  );
-  addTool('工单', () => openTicketManagerWindow(manager.id));
-  addTool('团队内部', () => workspaceEnterTeam(manager));
+  }
+  return bar;
+}
+
+function workspaceTeamTabs(team) {
+  const bar = el('div', 'workspace-team-tabs');
+  for (const session of team) {
+    const button = el('button', 'workspace-team-tab');
+    button.type = 'button';
+    button.textContent = session.title || '未命名';
+    button.classList.toggle(
+      'active',
+      session.id === canvasState.workspaceTeamId
+    );
+    button.addEventListener('click', () => {
+      canvasState.workspaceTeamId = session.id;
+      canvasState.workspacePage = 'team';
+      renderCanvas();
+    });
+    bar.append(button);
+  }
   return bar;
 }
 
@@ -2325,40 +2358,21 @@ function workspaceInteractionNodes(systemNodes) {
   return (systemNodes || []).filter(
     (node) =>
       (node.type === 'approval' && node.status === 'pending') ||
-      node.type === 'report' ||
-      node.type === 'questionnaire'
+      (node.type === 'report' && node.status !== 'archived') ||
+      (node.type === 'questionnaire' && node.status === 'pending')
   );
-}
-
-function openWorkspaceInteractions() {
-  canvasState.workspacePage = 'interactions';
-  canvasState.inlineDetailOpen = false;
-  canvasState.inlineHost?.classList.add('hidden');
-  renderCanvas();
-}
-
-function closeWorkspaceInteractions() {
-  canvasState.workspacePage = 'chat';
-  renderCanvas();
 }
 
 function workspaceInteractionsPage(manager, systemNodes) {
   const page = el('div', 'workspace-interactions-page');
   const head = el('div', 'workspace-page-head');
-  const back = el('button', 'workspace-page-back');
-  back.type = 'button';
-  const icon = el('span', 'workspace-row-icon');
-  icon.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ACTION_ICONS.back}</svg>`;
-  back.append(icon, el('span', 'workspace-page-back-label', '返回对话'));
-  back.addEventListener('click', closeWorkspaceInteractions);
-  const title = el('span', 'workspace-page-title', '交互');
-  head.append(back, title);
+  head.append(el('span', 'workspace-page-title', '交互'));
   page.append(head);
 
   const nodes = workspaceInteractionNodes(systemNodes);
   if (nodes.length === 0) {
     page.append(
-      el('div', 'workspace-dashboard-empty', '暂无批准、报告或询问')
+      el('div', 'workspace-dashboard-empty', '暂无待处理的批准、报告或询问')
     );
     return page;
   }
@@ -2374,7 +2388,7 @@ function workspaceInteractionsPage(manager, systemNodes) {
     const status = canvasSystemNodeStatus(node).label;
     const card = workspaceCard(
       label,
-      [node.title, status].filter(Boolean).join(' · '),
+      [node.title, status].filter(Boolean).join(' ? '),
       () => openSystemNodeExternal(node.id),
       node.id
     );
@@ -2419,33 +2433,17 @@ function sendWorkspaceComposerMessage() {
     });
 }
 
-function workspaceProjectComposer(manager) {
+function workspaceProjectComposer(agentLabel = '项目经理') {
+  const label = String(agentLabel || 'Agent').trim() || 'Agent';
   const wrap = el('div', 'workspace-composer');
-  const tabs = el('div', 'workspace-composer-tabs');
-  const tab = el('button', 'workspace-composer-tab');
-  tab.type = 'button';
-  tab.textContent = '交互';
-  tab.classList.toggle(
-    'active',
-    canvasState.workspacePage === 'interactions'
-  );
-  tab.addEventListener('click', () => {
-    if (canvasState.workspacePage === 'interactions') {
-      closeWorkspaceInteractions();
-      return;
-    }
-    openWorkspaceInteractions();
-  });
-  tabs.append(tab);
-
   const box = el('div', 'workspace-composer-box');
   const input = document.createElement('textarea');
   input.className = 'workspace-composer-input';
   input.rows = 1;
   input.spellcheck = false;
   input.value = canvasState.workspaceComposerDraft || '';
-  input.placeholder = '给项目经理发消息…';
-  input.setAttribute('aria-label', '给项目经理发消息');
+  input.placeholder = `给${label}发消息…`;
+  input.setAttribute('aria-label', `给${label}发消息`);
   input.addEventListener('input', () => {
     canvasState.workspaceComposerDraft = input.value;
     resizeWorkspaceComposer(input);
@@ -2457,7 +2455,7 @@ function workspaceProjectComposer(manager) {
   });
 
   const foot = el('div', 'workspace-composer-foot');
-  foot.append(el('span', 'workspace-composer-agent', '项目经理'));
+  foot.append(el('span', 'workspace-composer-agent', label));
   const send = el('button', 'workspace-composer-send');
   send.type = 'button';
   send.title = '发送';
@@ -2468,7 +2466,7 @@ function workspaceProjectComposer(manager) {
   foot.append(send);
 
   box.append(input, foot);
-  wrap.append(tabs, box);
+  wrap.append(box);
   canvasState.workspaceComposerInput = input;
   canvasState.workspaceComposerSend = send;
   requestAnimationFrame(() => {
@@ -2478,10 +2476,74 @@ function workspaceProjectComposer(manager) {
   return wrap;
 }
 
-function ensureWorkspaceManagerChat(manager) {
+async function ensureWorkspaceTabContent(manager, team, systemNodes) {
   if (!manager || !canvasOverlayOpen()) return;
   if (canvasState.workspaceLevel !== 1) return;
-  if (canvasState.workspacePage !== 'chat') return;
+  const tab = canvasState.workspacePage;
+  if (tab === 'interactions') {
+    canvasState.inlineDetailOpen = false;
+    canvasState.inlineHost?.classList.add('hidden');
+    canvasDom.nodes
+      ?.querySelector('.workspace-main-list')
+      ?.classList.remove('has-inline');
+    return;
+  }
+  if (tab === 'tickets') {
+    showInlineFrame(
+      `/tickets.html?embed=1&managerId=${encodeURIComponent(manager.id)}`
+    );
+    return;
+  }
+  if (tab === 'background') {
+    const node = (systemNodes || []).find((item) => item.type === 'background');
+    if (node) openInlineNode(node.id);
+    else {
+      canvasState.inlineDetailOpen = false;
+      canvasState.inlineHost?.classList.add('hidden');
+    }
+    return;
+  }
+  if (tab === 'scheduler') {
+    let session = state.sessions.find(
+      (item) => item.managerId === manager.id && item.nodeConfig?.scheduler
+    );
+    if (!session) {
+      try {
+        const data = await requestJson('/api/tickets/scheduler', {
+          method: 'POST',
+          body: { managerId: manager.id },
+        });
+        session = data?.session || null;
+        if (session && !state.sessions.some((item) => item.id === session.id)) {
+          state.sessions.push(session);
+        }
+      } catch (error) {
+        console.error('ensure scheduler failed', error);
+      }
+    }
+    if (
+      canvasState.workspaceLevel !== 1 ||
+      canvasState.workspacePage !== 'scheduler'
+    ) {
+      return;
+    }
+    if (session) openInlineChat(session.id, { workspace: true });
+    return;
+  }
+  if (tab === 'team') {
+    const selected =
+      team.find((session) => session.id === canvasState.workspaceTeamId) ||
+      team[0] ||
+      null;
+    if (selected) {
+      canvasState.workspaceTeamId = selected.id;
+      openInlineChat(selected.id, { workspace: true });
+    } else {
+      canvasState.inlineDetailOpen = false;
+      canvasState.inlineHost?.classList.add('hidden');
+    }
+    return;
+  }
   if (
     canvasState.inlineChatSessionId === manager.id &&
     canvasState.inlineDetailOpen
@@ -2514,14 +2576,52 @@ function workspaceMain(manager, project, team, systemNodes) {
     column.append(list);
     return column;
   }
-  column.append(workspaceProjectToolbar(manager, systemNodes));
+  column.append(workspaceProjectTabs(manager, team, systemNodes));
   if (canvasState.workspacePage === 'interactions') {
     list.append(workspaceInteractionsPage(manager, systemNodes));
-    column.append(list, workspaceProjectComposer(manager));
+    column.append(list);
     return column;
   }
-  column.append(list);
-  column.append(workspaceProjectComposer(manager));
+  const background =
+    (systemNodes || []).find((node) => node.type === 'background') || null;
+  if (canvasState.workspacePage === 'background') {
+    if (!background) {
+      list.append(
+        el('div', 'workspace-dashboard-empty', '后台管理尚未就绪')
+      );
+    }
+    column.append(list);
+    return column;
+  }
+  if (canvasState.workspacePage === 'tickets') {
+    column.append(list);
+    return column;
+  }
+  if (canvasState.workspacePage === 'team') {
+    const selected =
+      team.find((session) => session.id === canvasState.workspaceTeamId) ||
+      team[0] ||
+      null;
+    if (!canvasState.workspaceTeamId) {
+      canvasState.workspaceTeamId = selected?.id || null;
+    }
+    if (team.length > 0) column.append(workspaceTeamTabs(team));
+    if (team.length === 0) {
+      list.append(el('div', 'workspace-dashboard-empty', '还没有团队成员'));
+    }
+    column.append(list);
+    if (selected) {
+      column.append(
+        workspaceProjectComposer(selected.title || '团队成员')
+      );
+    }
+    return column;
+  }
+  if (canvasState.workspacePage === 'scheduler') {
+    column.append(list, workspaceProjectComposer('调度器'));
+    return column;
+  }
+  column.append(list, workspaceProjectComposer('项目经理'));
   return column;
 }
 
@@ -2622,8 +2722,10 @@ function renderWorkspaceNodes(index) {
     for (const session of team) canvasState.visibleIds.add(session.id);
     for (const node of systemNodes) canvasState.visibleIds.add(node.id);
   }
-  if (level === 1 && manager && canvasState.workspacePage === 'chat') {
-    requestAnimationFrame(() => ensureWorkspaceManagerChat(manager));
+  if (level === 1 && manager) {
+    requestAnimationFrame(() => {
+      void ensureWorkspaceTabContent(manager, team, systemNodes);
+    });
   }
 }
 
@@ -3187,7 +3289,7 @@ function activateInlineChatFrame(frame) {
   canvasState.inlineEmpty?.classList.add('hidden');
   if (
     canvasState.workspaceLevel === 1 &&
-    canvasState.workspacePage !== 'chat'
+    canvasState.workspacePage === 'interactions'
   ) {
     canvasState.inlineDetailOpen = false;
     canvasState.inlineHost?.classList.add('hidden');
