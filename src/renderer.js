@@ -9516,9 +9516,6 @@ function bindEvents() {
       case 'mcp':
         openConfigPage('mcp');
         break;
-      case 'actions':
-        window.openWorkspaceActionsMenu?.(x, y);
-        break;
       case 'settings':
         openSettings();
         break;

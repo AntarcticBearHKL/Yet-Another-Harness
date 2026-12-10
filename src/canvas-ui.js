@@ -2562,24 +2562,6 @@ function openWorkspaceProjectMenu(x, y) {
   openActionMenu({ x, y, items });
 }
 
-function openWorkspaceActionsMenu(x, y) {
-  const selected =
-    [...canvasState.selectedIds][0] ||
-    canvasState.selectedId ||
-    canvasState.inlineChatSessionId;
-  const node = canvasState.systemNodes.find((item) => item.id === selected);
-  if (node) {
-    openSystemNodeMenu(node, x, y);
-    return;
-  }
-  const session = state.sessions.find((item) => item.id === selected);
-  if (session) {
-    openCanvasNodeMenu(session.id, x, y);
-    return;
-  }
-  openWorkspaceProjectMenu(x, y);
-}
-
 function renderWorkspaceNodes(index) {
   const managers = workspaceProjectManagers(index);
   const projects = workspaceProjects();
@@ -3902,7 +3884,6 @@ window.openInlineAgile = openInlineAgile;
 window.workspaceReturnHome = workspaceReturnHome;
 window.toggleWorkspaceSidebar = workspaceToggleSidebar;
 window.openWorkspaceProjectMenu = openWorkspaceProjectMenu;
-window.openWorkspaceActionsMenu = openWorkspaceActionsMenu;
 window.createCanvasManagerNode = createCanvasManagerNode;
 window.openCanvasNodeMenu = openCanvasNodeMenu;
 window.openSystemNodePage = openSystemNodePage;
