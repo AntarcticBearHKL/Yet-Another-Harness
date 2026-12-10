@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
+const { ensureYahDir } = require('../src/project-cache');
 
 function git(args, cwd, timeout = 120000) {
   return spawnSync('git', args, {
@@ -68,8 +69,7 @@ function slug(value, fallback = 'work') {
   );
 }
 
-function createGitWorktreeService({ root }) {
-  const baseRoot = path.resolve(root);
+function createGitWorktreeService() {
   const checked = new Set();
 
   function ensureRepositories(directories) {
@@ -101,7 +101,9 @@ function createGitWorktreeService({ root }) {
       const head = git(['rev-parse', '--abbrev-ref', 'HEAD'], repo, 15000);
       const baseBranch =
         head.status === 0 ? String(head.stdout || '').trim() : '';
-      const worktree = path.join(baseRoot, id, slug(baseName));
+      const yah = ensureYahDir(repo);
+      if (!yah) continue;
+      const worktree = path.join(yah, 'worktrees', id, slug(baseName));
       if (fs.existsSync(worktree)) {
         directories.push(worktree);
         branches.push({ repo, branch, baseBranch, worktree });
@@ -143,8 +145,11 @@ function createGitWorktreeService({ root }) {
         1,
         Number(attempt) || 1
       )}`;
+      const yah = ensureYahDir(repo);
+      if (!yah) continue;
       const worktree = path.join(
-        baseRoot,
+        yah,
+        'worktrees',
         `test-${id}`,
         `${slug(baseName)}-${Math.max(1, Number(attempt) || 1)}`
       );

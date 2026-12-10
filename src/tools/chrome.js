@@ -7,6 +7,7 @@ const net = require('node:net');
 const { spawn, execFileSync } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
 const { guardPath } = require('./guard');
+const { cacheDir } = require('../project-cache');
 
 const DEFAULT_PORT = 9222;
 const MAX_PORT_TRIES = 30;
@@ -53,6 +54,7 @@ const state = {
 };
 
 const clients = new Map();
+let activeCacheDir = null;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -167,17 +169,25 @@ function findChrome(channel = 'chrome') {
 }
 
 function resolveProfile(value) {
-  const base = path.join(localAppData(), 'YAH', 'chrome-profile');
+  const base = activeCacheDir
+    ? path.join(activeCacheDir, 'chrome', 'profile')
+    : path.join(localAppData(), 'YAH', 'chrome-profile');
   const raw = String(value || '').trim();
   let dir;
   if (!raw) {
     dir = base;
   } else if (raw.toLowerCase() === 'temp') {
-    dir = path.join(os.tmpdir(), 'yah-chrome-profile');
+    dir = activeCacheDir
+      ? path.join(activeCacheDir, 'chrome', 'temp-profile')
+      : path.join(os.tmpdir(), 'yah-chrome-profile');
   } else if (path.isAbsolute(raw)) {
     dir = raw;
   } else {
-    dir = path.join(path.dirname(base), 'chrome-profiles', raw.replace(/[^\w.-]+/g, '-'));
+    dir = path.join(
+      path.dirname(base),
+      'chrome-profiles',
+      raw.replace(/[^\w.-]+/g, '-')
+    );
   }
   fs.mkdirSync(dir, { recursive: true });
   return dir;
@@ -205,9 +215,16 @@ function buildLaunchArgs(port, profile, options = {}) {
   return args;
 }
 
+function stateFile() {
+  if (!activeCacheDir) return STATE_FILE;
+  const dir = path.join(activeCacheDir, 'chrome');
+  fs.mkdirSync(dir, { recursive: true });
+  return path.join(dir, 'state.json');
+}
+
 function loadSavedState() {
   try {
-    const data = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'));
+    const data = JSON.parse(fs.readFileSync(stateFile(), 'utf8'));
     if (data && Number.isFinite(Number(data.port)) && Number(data.port) > 0) {
       state.port = Number(data.port);
       state.profile = String(data.profile || '');
@@ -222,7 +239,7 @@ function loadSavedState() {
 function saveState() {
   try {
     fs.writeFileSync(
-      STATE_FILE,
+      stateFile(),
       JSON.stringify(
         {
           port: state.port,
@@ -251,7 +268,7 @@ function clearState() {
   state.pid = null;
   state.lastTargetId = '';
   try {
-    fs.unlinkSync(STATE_FILE);
+    fs.unlinkSync(stateFile());
   } catch {
     /* ignore */
   }
@@ -1251,7 +1268,9 @@ async function screenshotAction(args, context) {
     ...(clip ? { clip } : {}),
   });
   if (!result.data) throw new Error('screenshot returned no data');
-  const dir = path.join(os.tmpdir(), 'yah-browser');
+  const dir = activeCacheDir
+    ? path.join(activeCacheDir, 'screenshots')
+    : path.join(os.tmpdir(), 'yah-browser');
   fs.mkdirSync(dir, { recursive: true });
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   let output = String(args.path || '').trim();
@@ -1824,6 +1843,11 @@ async function statusAction(args) {
 }
 
 async function chromeTool(args = {}, context = null) {
+  const nextCacheDir = cacheDir(context);
+  if (nextCacheDir !== activeCacheDir) {
+    activeCacheDir = nextCacheDir;
+    if (!state.port) loadSavedState();
+  }
   const action = String(args.action || '').trim().toLowerCase();
   if (!ACTIONS.has(action)) {
     throw new Error(
@@ -1877,8 +1901,6 @@ async function chromeTool(args = {}, context = null) {
       throw new Error(`unknown chrome action: ${action}`);
   }
 }
-
-loadSavedState();
 
 module.exports = {
   chromeTool,

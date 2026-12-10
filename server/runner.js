@@ -4,6 +4,7 @@ const crypto = require('node:crypto');
 const store = require('../src/store');
 const deepseek = require('../src/deepseek');
 const attachments = require('../src/attachments');
+const { ensureYahDirs } = require('../src/project-cache');
 const { ensureAgentsMd } = require('./context');
 const { getAgent } = require('./agents');
 const llm = require('./llm');
@@ -757,12 +758,22 @@ function startRun({
   const nodeDirs = Array.isArray(session.nodeConfig?.directories)
     ? session.nodeConfig.directories
     : [];
-  const allowedDirs =
+  const baseDirs =
     session.nodeRole === 'manager'
       ? projectDirs
       : nodeDirs.length > 0
         ? nodeDirs
         : projectDirs;
+  const projectYahDirs = ensureYahDirs(
+    projectDirs.length > 0 ? projectDirs : baseDirs
+  );
+  const allowedDirs = [
+    ...new Set([...baseDirs, ...projectYahDirs].filter(Boolean)),
+  ];
+  const cacheDir =
+    projectYahDirs[0] ||
+    ensureYahDirs(baseDirs)[0] ||
+    null;
   const toolContext = {
     enforceProjectRoots: true,
     sessionId,
@@ -773,6 +784,8 @@ function startRun({
         ? session.id
         : String(session.managerId || '').trim(),
     projectId: session.projectId,
+    projectDirs,
+    cacheDir,
     allowedDirs,
     approve: (request) => requestToolApproval(sessionId, id, request),
     askQuestions: (questions, options) =>

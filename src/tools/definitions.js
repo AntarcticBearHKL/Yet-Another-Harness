@@ -309,7 +309,7 @@ const CHROME = fn(
     },
     quality: num('JPEG quality 1-100 (default 82)'),
     fullPage: bool('Capture the full scrollable page'),
-    path: str('Screenshot output path; defaults to a temp file'),
+    path: str('Screenshot output path; defaults to the project .yah/screenshots cache'),
     timeoutMs: num('Wait timeout for open, navigate or wait (default 10000 or 5000)'),
     waitFor: {
       type: 'string',
@@ -362,7 +362,7 @@ const SYSTEM_INFO = fn(
 const WORKTREE_LIST = fn('worktree_list', "List the current git repository's worktrees.", {});
 const WORKTREE_CREATE = fn(
   'worktree_create',
-  'Create a named git worktree next to the repository.',
+  'Create a named git worktree inside the project .yah/worktrees cache.',
   { name: str('Worktree name') },
   ['name']
 );

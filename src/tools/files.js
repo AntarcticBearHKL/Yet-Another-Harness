@@ -8,6 +8,7 @@ const {
   applyHashlineEdits,
 } = require('./hashline');
 const { guardPath } = require('./guard');
+const { cacheDir } = require('../project-cache');
 
 const MAX_READ_LINES = 2000;
 const MAX_READ_CHARS = 120_000;
@@ -316,8 +317,8 @@ async function patchTool(args, context = null) {
     });
   }
   const temp = path.join(
-    process.env.TEMP || process.env.TMP || process.cwd(),
-    `yah-patch-${Date.now()}.diff`
+    cacheDir(context, 'tmp'),
+    `yah-patch-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.diff`
   );
   await fs.promises.writeFile(temp, patchText, 'utf8');
   try {

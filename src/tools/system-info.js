@@ -134,7 +134,8 @@ function systemInfoTool(args = {}, context = {}) {
     `OS: ${osText()}`,
     `Shell: ${shellText()}`,
     `Working directory: ${cwd}`,
-    `Working directory rule: only files inside ${cwd} may be read or written; accessing anything outside it requires manual user approval.`,
+    `Project cache: ${context?.cacheDir || path.join(cwd, '.yah')} (project-local worktrees, screenshots, browser profile and temporary files; safe to read and write without approval)`,
+    `Working directory rule: only files inside ${cwd} and its .yah cache may be read or written; accessing anything outside it requires manual user approval.`,
     `System language: ${languageText(locale)}`,
   ].join('\n');
 }

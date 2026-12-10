@@ -8,6 +8,7 @@
 const path = require('node:path');
 const { execFile } = require('node:child_process');
 const { guardPath, isInside } = require('./guard');
+const { ensureYahDir } = require('../project-cache');
 
 const DEFAULT_TIMEOUT = 120_000;
 const MAX_BUFFER = 32 * 1024 * 1024;
@@ -1402,7 +1403,10 @@ async function worktreeCreate(args = {}, context = null) {
 
   const name = checkedRef(args.name, 'name', { branch: true });
   if (name.error) return name.error;
-  const target = path.resolve(repo.root, '..', name.value);
+  const yah = ensureYahDir(repo.root);
+  if (!yah) return failure({ stderr: 'could not create .yah in the repository' });
+  const dirName = name.value.replace(/[\\/:*?"<>|]+/g, '-');
+  const target = path.join(yah, 'worktrees', dirName);
   await guardPath(target, context, { tool: 'worktree_create' });
 
   const result = await execGit(repo.root, [

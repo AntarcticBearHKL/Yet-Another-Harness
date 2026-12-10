@@ -24,6 +24,7 @@ const { loadAgents, getAgent } = require('./agents');
 const { createSystemNodeService } = require('./system-nodes');
 const { createGitWorktreeService } = require('./git-worktrees');
 const { ensureAgentsMd, readAgentsMd } = require('./context');
+const { ensureYahDirs } = require('../src/project-cache');
 const { normalizeGoal } = require('../src/goal');
 const { normalizeReasoningEffort } = require('../src/reasoning');
 
@@ -38,9 +39,7 @@ const ASSETS_DIR = path.join(ROOT, 'assets');
 attachments.init(path.join(DATA_DIR, 'attachments'));
 const AGILE_FILE = path.join(DATA_DIR, 'agile.json');
 const AGILE_DIR = path.join(DATA_DIR, 'agile');
-const gitWorktrees = createGitWorktreeService({
-  root: path.join(DATA_DIR, 'worktrees'),
-});
+const gitWorktrees = createGitWorktreeService();
 const agileStores = new Map();
 let legacyAgileClaimed = false;
 
@@ -161,6 +160,7 @@ function ensureChatGitRepos(chats) {
       directories.add(directory);
     }
   }
+  ensureYahDirs([...directories]);
   gitWorktrees.ensureRepositories([...directories]);
 }
 
