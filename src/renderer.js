@@ -5,7 +5,7 @@ const DEFAULT_SYSTEM_PROMPT =
 const DEFAULT_AGENT_ID = 'sub-programmer';
 const DEFAULT_AGENT_NAME = '程序员';
 const MANAGER_AGENT_ID = 'manager';
-const MANAGER_AGENT_NAME = '产品经理';
+const MANAGER_AGENT_NAME = '项目经理';
 const EFFORT_LEVELS = ['low', 'high', 'max'];
 const DEFAULT_EFFORT = 'high';
 const NO_KEY_HINT = 'No API key. Open Settings to add one.';
@@ -694,9 +694,9 @@ function renderManagerComposerDirs() {
   });
 }
 
-function openManagerComposer(managerId = null) {
+function openManagerComposer(managerId = null, options = {}) {
   if (!dom.managerComposer || !window.canvasOverlayOpen?.()) return;
-  if (state.homeWindow && !managerId) {
+  if (state.homeWindow && !managerId && options?.new !== true) {
     const existing = state.sessions.find(
       (session) => session.nodeRole === 'manager' && !session.archivedAt
     );
@@ -711,15 +711,17 @@ function openManagerComposer(managerId = null) {
       : null;
   const managerProject = manager
     ? state.projects.find((item) => item.id === manager.projectId)
-    : null;
+    : options?.projectId
+      ? state.projects.find((item) => item.id === options.projectId)
+      : null;
   managerComposerState = {
     editingId: manager?.id || null,
+    projectId: manager ? null : managerProject?.id || null,
     directories: manager
       ? Array.isArray(manager.nodeConfig?.directories)
         ? [...manager.nodeConfig.directories]
-        : [...(state.projects.find((p) => p.id === manager.projectId)
-            ?.directories || [])]
-      : [],
+        : [...(managerProject?.directories || [])]
+      : [...(managerProject?.directories || [])],
     engineerCount: manager
       ? Math.max(3, Number(manager.nodeConfig?.engineerCount) || 3)
       : 3,
@@ -730,13 +732,13 @@ function openManagerComposer(managerId = null) {
   }
   if (dom.managerComposerTitle) {
     dom.managerComposerTitle.textContent = manager
-      ? '配置产品经理'
-      : '新建产品经理';
+      ? '配置项目经理'
+      : '新建项目经理';
   }
   if (dom.managerName) {
     dom.managerName.value = manager
       ? managerProject?.name || '项目'
-      : managerComposerDefaultProjectName();
+      : managerProject?.name || managerComposerDefaultProjectName();
   }
   if (dom.managerEngineerCount) {
     dom.managerEngineerCount.value = String(
@@ -744,7 +746,7 @@ function openManagerComposer(managerId = null) {
     );
   }
   if (dom.managerEngineerField) {
-    dom.managerEngineerField.classList.toggle('hidden', !manager);
+    dom.managerEngineerField.classList.remove('hidden');
   }
   if (dom.managerFixedAgent) {
     dom.managerFixedAgent.textContent = `${managerAgentDisplayName()} · 管理类`;
@@ -796,12 +798,10 @@ async function createManagerFromComposer() {
   const agentId = MANAGER_AGENT_ID;
   const directories = managerComposerState.directories.slice();
   const editingId = managerComposerState.editingId;
-  const engineerCount = editingId
-    ? Math.max(
-        3,
-        Math.min(12, Math.round(Number(dom.managerEngineerCount?.value) || 3))
-      )
-    : 3;
+  const engineerCount = Math.max(
+    3,
+    Math.min(12, Math.round(Number(dom.managerEngineerCount?.value) || 3))
+  );
   if (directories.length === 0) {
     if (dom.managerComposerError) {
       dom.managerComposerError.textContent = '先拖入至少一个文件夹';
@@ -818,7 +818,7 @@ async function createManagerFromComposer() {
       closeManagerComposer();
       return;
     }
-    manager.title = '产品经理';
+    manager.title = '项目经理';
     manager.agentId = MANAGER_AGENT_ID;
     manager.nodeConfig = {
       ...(manager.nodeConfig || {}),
@@ -840,16 +840,25 @@ async function createManagerFromComposer() {
     await window.reloadCanvas?.();
     return;
   }
-  const projectId = makeId();
-  state.projects.push({
-    id: projectId,
-    name: projectName,
-    directories: directories.slice(),
-  });
+  let project = managerComposerState.projectId
+    ? state.projects.find((item) => item.id === managerComposerState.projectId)
+    : null;
+  if (project) {
+    project.name = projectName;
+    project.directories = directories.slice();
+  } else {
+    project = {
+      id: makeId(),
+      name: projectName,
+      directories: directories.slice(),
+    };
+    state.projects.push(project);
+  }
+  const projectId = project.id;
   const id = makeId();
   const session = {
     id,
-    title: '产品经理',
+    title: '项目经理',
     system: DEFAULT_SYSTEM_PROMPT,
     agentsMd: null,
     agentId,
@@ -5329,7 +5338,7 @@ function closeModelMenu() {
 
 const GATEWAY_TASK_LABELS = {
   chat: '对话',
-  manager: '产品经理',
+  manager: '项目经理',
   lead: '架构师',
   research: '信息收集',
   programmer: '程序员',
@@ -7677,6 +7686,7 @@ function startActionMenuPress(event) {
   if (state.systemNodeWindow) return;
   if (state.panelWindow || state.archiveWindow) return;
   if (state.chatWindow) return;
+  if (state.homeWindow) return;
   if (
     event.target instanceof Element &&
     event.target.closest('#action-menu, .usage-card')
@@ -9403,6 +9413,45 @@ function bindEvents() {
   $('titlebar-min')?.addEventListener('click', () => api.minimize());
   $('titlebar-max')?.addEventListener('click', () => api.maximize());
   $('titlebar-close')?.addEventListener('click', () => api.close());
+  $('app-menubar')?.addEventListener('click', (event) => {
+    const button =
+      event.target instanceof Element
+        ? event.target.closest('[data-menubar]')
+        : null;
+    if (!button) return;
+    const rect = button.getBoundingClientRect();
+    const x = Math.round(rect.left);
+    const y = Math.round(rect.bottom + 4);
+    switch (button.dataset.menubar) {
+      case 'workspace':
+        window.workspaceReturnHome?.();
+        break;
+      case 'project':
+        window.openWorkspaceProjectMenu?.(x, y);
+        break;
+      case 'sidebar':
+        window.toggleWorkspaceSidebar?.();
+        break;
+      case 'agent':
+        openConfigPage('agents');
+        break;
+      case 'tool':
+        openConfigPage('tools');
+        break;
+      case 'skill':
+        openConfigPage('skills');
+        break;
+      case 'mcp':
+        openConfigPage('mcp');
+        break;
+      case 'actions':
+        window.openWorkspaceActionsMenu?.(x, y);
+        break;
+      case 'settings':
+        openSettings();
+        break;
+    }
+  });
   $('app-titlebar')?.addEventListener('dblclick', (event) => {
     if (
       event.target instanceof Element &&

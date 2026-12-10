@@ -694,7 +694,7 @@ function startRun({
   const nodeRoleBlock =
     session.nodeRole === 'manager'
       ? [
-          '# 产品经理节点',
+          '# 项目经理节点',
           `Directories: ${
             Array.isArray(nodeConfig.directories) && nodeConfig.directories.length
               ? nodeConfig.directories.join(' · ')
@@ -710,7 +710,7 @@ function startRun({
       : session.nodeRole === 'work'
         ? [
             '# Work Node',
-            `产品经理: ${session.managerId || 'none'}`,
+            `项目经理: ${session.managerId || 'none'}`,
             `Task: ${nodeConfig.task || 'not set'}`,
             `Tools: ${
               Array.isArray(nodeConfig.tools)

@@ -47,8 +47,8 @@ body.window-dragging .app-titlebar {
 
 .app-titlebar-title {
   overflow: hidden;
+  flex: none;
   min-width: 0;
-  flex: 1;
   color: var(--faint);
   font-size: 10.5px;
   font-weight: 700;
@@ -57,6 +57,43 @@ body.window-dragging .app-titlebar {
   text-overflow: ellipsis;
   text-transform: uppercase;
   white-space: nowrap;
+}
+
+.app-menubar {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  gap: 1px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+body:not(.home-window) .app-menubar {
+  display: none !important;
+}
+
+.app-menu-button {
+  height: 28px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dim);
+  font: inherit;
+  font-size: 11.5px;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.app-menu-button:hover {
+  background: rgba(74, 54, 40, 0.07);
+  color: var(--text);
+}
+
+body.workspace-sidebar-collapsed [data-menubar='sidebar'] {
+  background: rgba(185, 111, 61, 0.1);
+  color: var(--accent-deep);
 }
 
 .app-titlebar-controls {

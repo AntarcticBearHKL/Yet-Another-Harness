@@ -10,7 +10,7 @@ const COLUMNS = [
     name: '需求清单',
     order: 1,
     color: '#8a6f9e',
-    hint: '产品经理确认清楚的需求，等待架构师',
+    hint: '项目经理确认清楚的需求，等待架构师',
   },
   {
     id: 'backlog',
@@ -401,7 +401,7 @@ function createAgileStore(file) {
             '# OpenAgile',
             '',
             '- Fixed columns: 需求清单, Backlog, In Progress, Blocked, Testing, Verified, Merged.',
-            '- The product manager (产品经理) asks the user questions until the requirements are fully clear, then writes the confirmed requirement list into 需求清单. It does not split implementation tasks.',
+            '- The product manager (项目经理) asks the user questions until the requirements are fully clear, then writes the confirmed requirement list into 需求清单. It does not split implementation tasks.',
             '- The orchestrator hands the requirement list to the architect (架构师) when the architect is idle. The architect asks technical questions, publishes the technical architecture, then decomposes the requirement list into Backlog tasks with test plans.',
             '- The orchestrator assigns Backlog tasks to worker engineers. Each worker owns a Git worktree branch.',
             '- Workers call task_finish when done. The task enters Testing for independent verification.',

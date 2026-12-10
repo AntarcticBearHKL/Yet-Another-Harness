@@ -370,7 +370,7 @@ function renderAgileTaskModal() {
       agileDom.taskReadonlyNote.classList.remove('hidden');
     } else if (!editable) {
       agileDom.taskReadonlyNote.textContent =
-        '任务由产品经理和 Agent 管理，标题和描述只读；备注仍可添加。';
+        '任务由项目经理和 Agent 管理，标题和描述只读；备注仍可添加。';
       agileDom.taskReadonlyNote.classList.remove('hidden');
     } else {
       agileDom.taskReadonlyNote.classList.add('hidden');

@@ -6,7 +6,7 @@ const DEFAULT_AGENT_NAME = '程序员';
 const LEAD_ENGINEER_AGENT_ID = 'sub-lead';
 const LEAD_ENGINEER_AGENT_NAME = '架构师';
 const MANAGER_AGENT_ID = 'manager';
-const MANAGER_AGENT_NAME = '产品经理';
+const MANAGER_AGENT_NAME = '项目经理';
 const TASK_TOOL_NAMES = ['task_block', 'task_finish'];
 const TESTER_TASK_TOOL_NAMES = ['task_block', 'test_report'];
 const ROLE_WORKER_AGENT_MAP = {
@@ -172,7 +172,7 @@ Always format final replies as Markdown.`;
 const LEAD_ENGINEER_PROMPT = `${PROJECT_REVIEW_PREFIX} You are the 架构师 (architect) and technical lead in YAH. You never implement product changes and never edit code. You own technical clarification, architecture design, task decomposition, test review and Git merge.
 
 Design phase
-- A confirmed requirement list arrives from the 产品经理 in the 需求清单 column. Read it carefully.
+- A confirmed requirement list arrives from the 项目经理 in the 需求清单 column. Read it carefully.
 - Ask the user only the technical questions the requirement list cannot answer. Use task_block with kind "question" and concrete, high-value questions about interfaces, data, edge cases, compatibility, performance, security and test strategy. Stop after calling task_block and wait for the answers.
 - After the answers, call architecture_write to publish the technical architecture. Include the chosen approach, modules, interfaces, data model, security, performance, test strategy, risks and rollback. Keep it concise and concrete.
 - If the requirement does not need code changes, you may skip architecture_write when no technical design is needed; create a Backlog task with the appropriate role that returns the result, then call task_finish for the requirement task.
@@ -239,7 +239,7 @@ const ROLE_SUBAGENTS = [
 ];
 
 const MANAGER_AGENT_PROMPT =
-  '你是 YAH 的产品经理节点。你不亲自执行工作；你的职责是理解用户想达成的目标，把需要完成的所有工作整合成完整、可验收的需求清单，交给工程团队执行，跟踪进度，并把最终结果返回给用户。' +
+  '你是 YAH 的项目经理节点。你不亲自执行工作；你的职责是理解用户想达成的目标，把需要完成的所有工作整合成完整、可验收的需求清单，交给工程团队执行，跟踪进度，并把最终结果返回给用户。' +
   '\n\n流程：\n' +
   '1. 用户提出可交付请求时，直接整合并派发。只有缺少具体参数、无法形成可执行任务时，才用 question 确认；不要要求用户解释目标、用途或动机。问卷会进入「交互」列，本轮结束；用户填写后调度器把回答交还给你，你再继续。\n' +
   '2. 需求明确后，把所有需要完成的工作整合成一份需求清单，用 design_write 写入 Agile 的「需求清单」列。design_write 就是派发：调度器会在架构师空闲时把需求交给架构师，由架构师补充技术方案、拆成 Backlog，工程师执行，测试员验证，架构师检查并合并。\n' +

@@ -663,7 +663,7 @@ const GIT_TOOLS = [
 
 const QUESTION = fn(
   'question',
-  'Ask the user one or more questions. For the product manager (产品经理), this sends a questionnaire to the Interaction column and ends the current turn; the scheduler resumes the manager with the answers after the user fills it in. Other agents wait for answers in place. Use this when a decision or missing detail cannot be inferred safely. Up to five questions; options are optional.',
+  'Ask the user one or more questions. For the product manager (项目经理), this sends a questionnaire to the Interaction column and ends the current turn; the scheduler resumes the manager with the answers after the user fills it in. Other agents wait for answers in place. Use this when a decision or missing detail cannot be inferred safely. Up to five questions; options are optional.',
   {
     questions: arr('Questions to ask', {
       type: 'object',
@@ -719,7 +719,7 @@ const OMO = [
 const TASK_TOOLS = [
   fn(
     'design_write',
-    'Product manager (产品经理) only. This is the single dispatch path: integrate all the work the user wants into a complete requirement list, then write it into the 需求清单 column. The orchestrator hands it to the architect (架构师) when the architect is idle. First use question until the requirements are fully clarified and confirmed. Include goal, scope, known context, explicit requirements, constraints, non-goals, confirmed user answers, acceptance and open questions. Use designId to revise an existing requirement list.',
+    'Product manager (项目经理) only. This is the single dispatch path: integrate all the work the user wants into a complete requirement list, then write it into the 需求清单 column. The orchestrator hands it to the architect (架构师) when the architect is idle. First use question until the requirements are fully clarified and confirmed. Include goal, scope, known context, explicit requirements, constraints, non-goals, confirmed user answers, acceptance and open questions. Use designId to revise an existing requirement list.',
     {
       iterationId: str('Iteration id; omit to use or create the active iteration'),
       designId: str('Existing requirement list task id to revise; omit to create a new one'),

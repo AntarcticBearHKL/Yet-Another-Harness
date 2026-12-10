@@ -356,7 +356,7 @@ function normalizeProjects(raw) {
   return projects;
 }
 
-const MANAGER_SESSION_TITLE = '产品经理';
+const MANAGER_SESSION_TITLE = '项目经理';
 
 function titleForNode(title, nodeRole) {
   return nodeRole === 'manager'

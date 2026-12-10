@@ -179,7 +179,7 @@ function leadReviewPrompt(tasks, goal) {
 function reportPrompt(goal, tasks, report = null) {
   const lines = [
     `Mission: ${goal || 'Mission'}`,
-    '你是产品经理。mission 已经完成到可以写最终报告的程度。用 report_write 给用户写最终报告。',
+    '你是项目经理。mission 已经完成到可以写最终报告的程度。用 report_write 给用户写最终报告。',
     '',
     '# 任务列表',
   ];
@@ -1733,10 +1733,10 @@ function createSystemNodeService({
     });
     appendStep(
       store.getSystemNode(node.id),
-      '已交还产品经理，等待产品经理继续',
+      '已交还项目经理，等待项目经理继续',
       { kind: 'delivery' }
     );
-    appendStep(orchestrator, '已把问卷回复交还产品经理', {
+    appendStep(orchestrator, '已把问卷回复交还项目经理', {
       kind: 'questionnaire',
       nodeId: node.id,
     });
@@ -1963,7 +1963,7 @@ function createSystemNodeService({
         blockedBy: {
           sessionId: session.id,
           title:
-            session.title || (managerQuestion ? '产品经理' : 'worker'),
+            session.title || (managerQuestion ? '项目经理' : 'worker'),
           role: session.nodeRole || 'work',
         },
         requestedAt: Date.now(),
@@ -2552,7 +2552,7 @@ function createSystemNodeService({
         }
       }
 
-      // 产品经理: write the final plain-language report after the mission settles.
+      // 项目经理: write the final plain-language report after the mission settles.
       const countsNow = reportCounts(tasks);
       const terminal =
         countsNow.total > 0 &&
@@ -2951,8 +2951,8 @@ function createSystemNodeService({
           return appendStep(
             updated,
             name === 'dismiss'
-              ? '用户关闭了问卷，等待调度器交还产品经理'
-              : '问卷已提交，等待调度器交还产品经理',
+              ? '用户关闭了问卷，等待调度器交还项目经理'
+              : '问卷已提交，等待调度器交还项目经理',
             { kind: 'decision' }
           );
         }
