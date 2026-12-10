@@ -2385,13 +2385,83 @@ body.workspace-home .canvas-manager-column-list {
 }
 
 body.workspace-home .canvas-manager-column-list > * {
+  min-height: 46px;
   border-radius: 10px;
 }
 
-body.workspace-home .canvas-manager-column .canvas-manager-panel,
-body.workspace-home .canvas-manager-column .canvas-system-node,
-body.workspace-home .canvas-manager-column .canvas-group {
-  padding: 16px 14px;
+body.workspace-home
+  .canvas-manager-column[data-column="left"]
+  .canvas-manager-panel,
+body.workspace-home
+  .canvas-manager-column[data-column="left"]
+  .canvas-system-node,
+body.workspace-home .canvas-manager-column[data-column="left"] .canvas-group {
+  display: flex;
+  align-items: center;
+  padding: 0;
+}
+
+body.workspace-home
+  .canvas-manager-column[data-column="left"]
+  .canvas-management-card-head,
+body.workspace-home
+  .canvas-manager-column[data-column="left"]
+  .canvas-group-head {
+  width: 100%;
+  min-height: 46px;
+  padding: 0 14px;
+  align-items: center;
+}
+
+body.workspace-home
+  .canvas-manager-column[data-column="left"]
+  .canvas-group-heading {
+  gap: 0;
+}
+
+body.workspace-home
+  .canvas-manager-column[data-column="left"]
+  .canvas-group-subline,
+body.workspace-home
+  .canvas-manager-column[data-column="left"]
+  .canvas-group-task,
+body.workspace-home
+  .canvas-manager-column[data-column="left"]
+  .canvas-group-columns {
+  display: none !important;
+}
+
+body.workspace-home
+  .canvas-manager-column[data-column="left"]
+  .canvas-management-card-title,
+body.workspace-home
+  .canvas-manager-column[data-column="left"]
+  .canvas-group-title {
+  display: block;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  -webkit-line-clamp: 1;
+}
+
+body.workspace-home .canvas-manager-column-list > *:hover {
+  background: rgba(74, 54, 40, 0.035);
+}
+
+body.workspace-home .canvas-manager-column-list > .selected {
+  background: rgba(185, 111, 61, 0.11);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+body.workspace-home .canvas-manager-column-list > .selected .canvas-group-title,
+body.workspace-home
+  .canvas-manager-column-list
+  > .selected
+  .canvas-management-card-title {
+  color: var(--accent-deep);
 }
 
 body.workspace-home .canvas-manager-column-empty {

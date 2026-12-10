@@ -444,7 +444,10 @@ function openManagerAgile(managerId) {
   const id = String(managerId || '').trim();
   if (!id) return;
   if (canvasWorkspaceMode()) {
-    openInlineAgile(id);
+    const agileNode = canvasState.systemNodes.find(
+      (node) => node.managerId === id && node.type === 'agile'
+    );
+    openInlineAgile(id, agileNode?.id || null);
     return;
   }
   const embedded = new URLSearchParams(location.search).get('embed') === '1';
@@ -467,9 +470,11 @@ function buildCanvasManagerPanel(manager, team, node) {
   if (running) panelEl.classList.add('running');
 
   const head = el('header', 'canvas-management-card-head');
-  const icon = el('span', 'canvas-management-card-icon');
-  icon.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${CANVAS_MANAGER_ICON}</svg>`;
-  head.append(icon);
+  if (!canvasWorkspaceMode()) {
+    const icon = el('span', 'canvas-management-card-icon');
+    icon.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${CANVAS_MANAGER_ICON}</svg>`;
+    head.append(icon);
+  }
   head.append(
     el('span', 'canvas-management-card-title', manager.title || '产品经理')
   );
@@ -1549,18 +1554,25 @@ function buildCanvasSystemNode(node) {
     `canvas-system-node type-${node.type} status-${node.status}`
   );
   article.dataset.nodeId = node.id;
+  const compact =
+    canvasWorkspaceMode() &&
+    (node.type === 'agile' ||
+      node.type === 'orchestrator' ||
+      node.type === 'background');
   const head = el('header', 'canvas-management-card-head');
-  const icon = el('span', 'canvas-management-card-icon');
-  icon.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${
-    CANVAS_SYSTEM_ICONS[node.type] || ACTION_ICONS.folder
-  }</svg>`;
+  if (!compact) {
+    const icon = el('span', 'canvas-management-card-icon');
+    icon.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${
+      CANVAS_SYSTEM_ICONS[node.type] || ACTION_ICONS.folder
+    }</svg>`;
+    head.append(icon);
+  }
   head.append(
-    icon,
     el('span', 'canvas-management-card-title', node.title || canvasSystemNodeType(node))
   );
   article.append(head);
   const titleOnly = node.type === 'agile' || node.type === 'orchestrator';
-  if (!titleOnly) {
+  if (!compact && !titleOnly) {
     const status = canvasSystemNodeStatus(node);
     const summary = canvasSystemNodeSummary(node);
     const subtitle = [status.label, summary].filter(Boolean).join(' · ');
@@ -2719,20 +2731,21 @@ function openInlineNode(nodeId) {
   const id = String(nodeId || '').trim();
   if (!id) return false;
   canvasState.inlineChatSessionId = null;
-  canvasState.selectedIds = new Set();
-  canvasState.selectedId = null;
+  canvasState.selectedIds = new Set([id]);
+  canvasState.selectedId = id;
   canvasState.selectedChildId = null;
   canvasApplySelection();
   showInlineFrame(`/?systemNode=${encodeURIComponent(id)}&embed=1`);
   return true;
 }
 
-function openInlineAgile(managerId) {
+function openInlineAgile(managerId, nodeId = null) {
   const id = String(managerId || '').trim();
   if (!id) return false;
+  const selection = String(nodeId || '').trim();
   canvasState.inlineChatSessionId = null;
-  canvasState.selectedIds = new Set();
-  canvasState.selectedId = null;
+  canvasState.selectedIds = selection ? new Set([selection]) : new Set();
+  canvasState.selectedId = selection || null;
   canvasState.selectedChildId = null;
   canvasApplySelection();
   showInlineFrame(`/agile.html?managerId=${encodeURIComponent(id)}&embed=1`);
