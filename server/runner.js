@@ -239,6 +239,10 @@ function heartbeatQuestion(questionId) {
   return true;
 }
 
+function isQuestionPending(questionId) {
+  return pendingQuestions.has(String(questionId || ''));
+}
+
 function resolveQuestions(questionId, body) {
   const id = String(questionId || '');
   const entry = pendingQuestions.get(id);
@@ -1121,6 +1125,7 @@ module.exports = {
   resolveQuestions,
   setQuestionnaireHandler,
   heartbeatQuestion,
+  isQuestionPending,
   describeSession,
   activeRunForSession: (sessionId) => sessionRuns.get(sessionId) || null,
 };

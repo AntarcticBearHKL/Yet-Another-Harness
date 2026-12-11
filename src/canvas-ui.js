@@ -2644,18 +2644,128 @@ function workspacePendingSection(systemNodes) {
   return section;
 }
 
+function workspaceQuestionSection(nodes, onResolved) {
+  const pending = (nodes || []).filter(
+    (node) => node.type === 'questionnaire' && node.status === 'pending'
+  );
+  if (pending.length === 0) return null;
+  const section = el('div', 'workspace-home-questions');
+  for (const node of pending) {
+    const questions = Array.isArray(node.payload?.questions)
+      ? node.payload.questions
+      : [];
+    if (questions.length === 0) continue;
+    const card = el('section', 'workspace-question-card');
+    const head = el('div', 'workspace-question-head');
+    head.append(
+      el('span', 'workspace-question-title', node.title || '提问'),
+      el('span', 'workspace-question-source', node.payload?.sourceTitle || '')
+    );
+    card.append(head);
+    const custom = [];
+    questions.forEach((raw, index) => {
+      const question =
+        typeof raw === 'string' ? { question: raw, options: [] } : raw || {};
+      const item = el('div', 'workspace-question-item');
+      item.append(
+        el(
+          'div',
+          'workspace-question-text',
+          `${index + 1}. ${String(question.question || '').trim()}`
+        )
+      );
+      const options = Array.isArray(question.options) ? question.options : [];
+      if (options.length > 0) {
+        const group = el('div', 'workspace-question-options');
+        const type = question.multiple === true ? 'checkbox' : 'radio';
+        options.forEach((option) => {
+          const labelText = String(option?.label || '').trim();
+          if (!labelText) return;
+          const label = el('label', 'workspace-question-option');
+          const input = document.createElement('input');
+          input.type = type;
+          input.name = `${node.id}-${index}`;
+          input.value = labelText;
+          label.append(input, el('span', '', labelText));
+          if (option.description) {
+            label.append(
+              el('span', 'workspace-question-option-desc', option.description)
+            );
+          }
+          group.append(label);
+        });
+        item.append(group);
+      }
+      const input = document.createElement('input');
+      input.className = 'workspace-question-input';
+      input.type = 'text';
+      input.placeholder = '其他回答（可选）';
+      custom[index] = input;
+      item.append(input);
+      card.append(item);
+    });
+    const foot = el('div', 'workspace-question-foot');
+    const error = el('span', 'workspace-question-error', '');
+    const submit = el('button', 'workspace-knowledge-button primary', '提交回答');
+    submit.type = 'button';
+    submit.addEventListener('click', async () => {
+      submit.disabled = true;
+      error.textContent = '';
+      const answers = questions.map((raw, index) => {
+        const selected = [];
+        card
+          .querySelectorAll(`input[name="${node.id}-${index}"]:checked`)
+          .forEach((input) => selected.push(input.value));
+        const typed = String(custom[index]?.value || '').trim();
+        if (typed) selected.push(typed);
+        return [...new Set(selected)];
+      });
+      const questionId = String(node.payload?.questionId || '').trim();
+      if (!questionId) {
+        error.textContent = '提问 ID 缺失';
+        submit.disabled = false;
+        return;
+      }
+      try {
+        await requestJson(
+          `/api/questions/${encodeURIComponent(questionId)}`,
+          { method: 'POST', body: { answers } }
+        );
+        card.remove();
+        onResolved?.();
+      } catch (submitError) {
+        error.textContent = submitError.message;
+        submit.disabled = false;
+      }
+    });
+    foot.append(error, submit);
+    card.append(foot);
+    section.append(card);
+  }
+  return section.children.length > 0 ? section : null;
+}
+
 function workspaceHomePage(manager) {
   const page = el('div', 'workspace-home-page');
+  const questionsHost = el('div', 'workspace-home-questions-host');
   const feed = el('div', 'workspace-home-feed');
-  page.append(feed);
+  page.append(questionsHost, feed);
 
   let signature = '';
+  let questionSignature = '';
   const load = async () => {
     try {
-      const result = await requestJson(
-        `/api/reports?managerId=${encodeURIComponent(manager.id)}&limit=200`
-      );
-      const items = Array.isArray(result?.reports) ? result.reports : [];
+      const [reportsResult, nodesResult] = await Promise.all([
+        requestJson(
+          `/api/reports?managerId=${encodeURIComponent(manager.id)}&limit=200`
+        ),
+        requestJson(
+          `/api/system-nodes?managerId=${encodeURIComponent(manager.id)}`
+        ),
+      ]);
+      const items = Array.isArray(reportsResult?.reports)
+        ? reportsResult.reports
+        : [];
       const next = JSON.stringify(
         items.map((report) => [
           report.id,
@@ -2666,10 +2776,32 @@ function workspaceHomePage(manager) {
           report.note,
         ])
       );
-      if (next === signature) return;
-      signature = next;
-      feed.replaceChildren();
-      for (const report of items) feed.append(workspaceReportCard(report));
+      if (next !== signature) {
+        signature = next;
+        feed.replaceChildren();
+        for (const report of items) feed.append(workspaceReportCard(report));
+      }
+      const nodes = Array.isArray(nodesResult?.nodes) ? nodesResult.nodes : [];
+      const pending = nodes.filter(
+        (node) => node.type === 'questionnaire' && node.status === 'pending'
+      );
+      const nextQuestions = JSON.stringify(
+        pending.map((node) => [
+          node.id,
+          node.status,
+          node.payload?.questionId,
+          node.title,
+          node.payload?.questions,
+        ])
+      );
+      if (nextQuestions !== questionSignature) {
+        questionSignature = nextQuestions;
+        questionsHost.replaceChildren();
+        const section = workspaceQuestionSection(pending, () => {
+          setTimeout(() => void load(), 400);
+        });
+        if (section) questionsHost.append(section);
+      }
     } catch (error) {
       console.error('load reports failed', error);
     }
@@ -2681,7 +2813,7 @@ function workspaceHomePage(manager) {
       return;
     }
     void load();
-  }, 5000);
+  }, 2500);
   return page;
 }
 

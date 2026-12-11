@@ -841,6 +841,7 @@ function handleApi(req, res, url) {
         );
         const session = store.getSession(sessionId);
         if (session?.nodeRole === 'manager') {
+          systemNodeService.watchWorkNode(session);
           try {
             ticketService.beginManagerTurn(session.id, String(body?.text || ''));
           } catch (error) {

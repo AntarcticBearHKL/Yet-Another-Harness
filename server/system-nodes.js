@@ -271,9 +271,15 @@ function createSystemNodeService({
     });
   }
 
+  function ownerManager(session) {
+    if (!session) return null;
+    if (session.nodeRole === 'manager') return managerSession(session.id);
+    if (session.managerId) return managerSession(session.managerId);
+    return null;
+  }
+
   function createApprovalNode(session, payload = {}) {
-    if (!session?.managerId) return null;
-    const manager = managerSession(session.managerId);
+    const manager = ownerManager(session);
     if (!manager) return null;
     const approvalId = String(payload.id || '').trim();
     if (!approvalId) return null;
@@ -338,8 +344,7 @@ function createSystemNodeService({
   }
 
   function createQuestionNode(session, payload = {}) {
-    if (!session?.managerId) return null;
-    const manager = managerSession(session.managerId);
+    const manager = ownerManager(session);
     if (!manager) return null;
     const questionId = String(payload.id || '').trim();
     if (!questionId) return null;
@@ -490,6 +495,27 @@ function createSystemNodeService({
     return closed;
   }
 
+  function closeStaleQuestions() {
+    if (typeof runner?.isQuestionPending !== 'function') return 0;
+    let closed = 0;
+    for (const node of store.listSystemNodes()) {
+      if (node.type !== 'questionnaire' || node.status !== 'pending') continue;
+      const questionId = String(node.payload?.questionId || '').trim();
+      if (questionId && runner.isQuestionPending(questionId)) continue;
+      updateNode(node.id, {
+        status: 'closed',
+        payload: {
+          ...(node.payload || {}),
+          cancelled: true,
+          closedReason: 'run ended before the question was answered',
+          closedAt: Date.now(),
+        },
+      });
+      closed += 1;
+    }
+    return closed;
+  }
+
   function removeLegacyNodes() {
     for (const node of store.listSystemNodes()) {
       if (!['agile', 'orchestrator'].includes(node.type)) {
@@ -510,6 +536,7 @@ function createSystemNodeService({
       const managers = store.listManagerSessions();
       for (const manager of managers) {
         refreshBackgroundNode(manager);
+        watchWorkNode(manager);
       }
     } finally {
       ticking = false;
@@ -521,6 +548,7 @@ function createSystemNodeService({
     started = true;
     removeLegacyNodes();
     closeStaleApprovals();
+    closeStaleQuestions();
     timer = setInterval(() => void tick(), 1500);
     timer.unref?.();
     void tick();
@@ -551,6 +579,7 @@ function createSystemNodeService({
     unwatchWorkNode,
     action,
     closeStaleApprovals,
+    closeStaleQuestions,
     tick,
     start,
     stop,
