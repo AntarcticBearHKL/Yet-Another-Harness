@@ -152,6 +152,8 @@ const STATIC_FILES = new Map([
   ['/mcp-ui.js', 'mcp-ui.js'],
   ['/tickets.html', 'tickets.html'],
   ['/ticket.html', 'ticket.html'],
+  ['/tasks.html', 'tasks.html'],
+  ['/tasks-window.js', 'tasks-window.js'],
   ['/tickets.css', 'tickets.css'],
   ['/tickets-window.js', 'tickets-window.js'],
   ['/content.html', 'content.html'],
@@ -1229,6 +1231,41 @@ function handleApi(req, res, url) {
     } catch (error) {
       sendJson(res, 400, { error: error.message });
     }
+    return true;
+  }
+
+  if (req.method === 'GET' && pathname === '/api/tasks') {
+    const managerId = String(url.searchParams.get('managerId') || '');
+    const tasks = [];
+    for (const ticket of ticketService.list(managerId)) {
+      for (const task of ticket.tasks || []) {
+        tasks.push({
+          id: task.id,
+          ticketId: ticket.id,
+          ticketKey: ticket.key,
+          ticketTitle: ticket.title,
+          ticketStatus: ticket.status,
+          title: task.title,
+          status: task.status,
+          agentId: task.agentId,
+          agentName: task.agentName,
+          sessionId: task.sessionId,
+          prompt: task.prompt,
+          acceptance: task.acceptance,
+          reason: task.reason,
+          result: task.result,
+          branches: Array.isArray(task.branches) ? task.branches : [],
+          directories: Array.isArray(task.directories) ? task.directories : [],
+          runs: Array.isArray(task.runs) ? task.runs.length : 0,
+          createdAt: task.createdAt,
+          updatedAt: task.updatedAt,
+          startedAt: task.startedAt,
+          doneAt: task.doneAt,
+        });
+      }
+    }
+    tasks.sort((left, right) => (right.updatedAt || 0) - (left.updatedAt || 0));
+    sendJson(res, 200, { ok: true, tasks });
     return true;
   }
 

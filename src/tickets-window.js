@@ -231,6 +231,18 @@ function openSessionWindow(sessionId) {
 
 function openTicketWindow(id) {
   if (!id) return;
+  try {
+    if (
+      window.parent &&
+      window.parent !== window &&
+      typeof window.parent.yahOpenTicket === 'function'
+    ) {
+      window.parent.yahOpenTicket(id);
+      return;
+    }
+  } catch {
+    /* ignore cross-window access */
+  }
   if (api?.openTicketWindow) {
     Promise.resolve(api.openTicketWindow(id, managerId)).catch((error) =>
       console.error('open ticket window failed', error)
@@ -431,7 +443,6 @@ async function loadTickets() {
 /* ------------------------------------------------------------------ */
 
 let currentTicket = null;let activeTab = 'overview';
-let activeTaskId = null;
 let detailSignature = '';
 
 function stageText(stage) {
@@ -584,8 +595,18 @@ function renderTaskOverview(ticket) {
     card.type = 'button';
     card.classList.add(`tone-${statusTone(task.status)}`);
     card.addEventListener('click', () => {
-      activeTaskId = task.id;
-      setTab('tasks');
+      try {
+        if (window.parent && typeof window.parent.yahOpenTask === 'function') {
+          window.parent.yahOpenTask(task.id);
+          return;
+        }
+      } catch {
+        /* ignore cross-window access */
+      }
+      const url = new URL('/tasks.html', location.href);
+      url.searchParams.set('taskId', task.id);
+      if (managerId) url.searchParams.set('managerId', managerId);
+      location.href = url.toString();
     });
     const head = el('div', 'ticket-task-overview-head');
     head.append(el('span', 'ticket-task-overview-title', task.title));
@@ -685,7 +706,6 @@ function renderTicket(ticket) {
   renderReports(ticket, 'ticket-recent-reports', 3);
   renderReports(ticket, 'ticket-reports');
   renderFlow(ticket);
-  renderTaskList(ticket);
   const retry = document.getElementById('ticket-retry');
   if (retry) {
     retry.classList.toggle(
@@ -693,12 +713,7 @@ function renderTicket(ticket) {
       !['blocked', 'review'].includes(ticket.status)
     );
   }
-  const manager = document.getElementById('ticket-manager');
-  if (manager) {
-    manager.textContent = '工单列表';
-  }
   if (activeTab === 'architect') void loadArchitectPanel(ticket);
-  if (activeTab === 'tasks') void renderTaskDetail(ticket);
 }
 
 function setTab(tab) {
@@ -714,7 +729,6 @@ function setTab(tab) {
   }
   if (!currentTicket) return;
   if (tab === 'architect') void loadArchitectPanel(currentTicket);
-  if (tab === 'tasks') void renderTaskDetail(currentTicket);
 }
 
 /* ------------------------------ conversations ---------------------- */
@@ -979,171 +993,6 @@ async function loadArchitectPanel(ticket) {
   });
 }
 
-function renderTaskList(ticket) {
-  const host = document.getElementById('ticket-task-list');
-  if (!host) return;
-  clear(host);
-  const tasks = Array.isArray(ticket.tasks) ? ticket.tasks : [];
-  if (tasks.length === 0) {
-    host.append(el('div', 'tickets-empty', '还没有任务'));
-    return;
-  }
-  if (!activeTaskId || !tasks.some((task) => task.id === activeTaskId)) {
-    activeTaskId = tasks[0].id;
-  }
-  for (const task of tasks) {
-    const button = el('button', 'ticket-task-tab');
-    button.type = 'button';
-    button.classList.toggle('active', task.id === activeTaskId);
-    button.classList.add(`tone-${statusTone(task.status)}`);
-    button.append(el('span', 'ticket-task-tab-title', task.title));
-    button.append(
-      el(
-        'span',
-        'ticket-task-tab-meta',
-        `${task.agentName || task.agentId || '未分配'} · ${statusLabel(task.status)}`
-      )
-    );
-    button.addEventListener('click', () => {
-      activeTaskId = task.id;
-      renderTaskList(ticket);
-      void renderTaskDetail(ticket);
-    });
-    host.append(button);
-  }
-}
-
-async function renderTaskDetail(ticket) {
-  const host = document.getElementById('ticket-task-detail');
-  if (!host) return;
-  const tasks = Array.isArray(ticket.tasks) ? ticket.tasks : [];
-  const task = tasks.find((item) => item.id === activeTaskId) || tasks[0] || null;
-  if (!task) {
-    clear(host);
-    host.append(el('div', 'tickets-empty', '选择一个任务查看对话和系统提示词'));
-    return;
-  }
-  const sessionId = task.sessionId;
-  const signature = `${task.id}:${task.status}:${task.updatedAt}:${
-    (task.runs || []).length
-  }`;
-  if (host.dataset.signature !== signature) {
-    host.dataset.signature = signature;
-    clear(host);
-    const head = el('div', 'ticket-task-detail-head');
-    const titleWrap = el('div', 'ticket-task-detail-title-wrap');
-    titleWrap.append(el('span', 'ticket-task-detail-title', task.title));
-    titleWrap.append(
-      el(
-        'span',
-        `ticket-status tone-${statusTone(task.status)}`,
-        statusLabel(task.status)
-      )
-    );
-    head.append(titleWrap);
-    host.append(head);
-
-    const meta = el('div', 'ticket-task-detail-meta');
-    meta.append(
-      el('span', 'ticket-chip', `Agent：${task.agentName || task.agentId || '—'}`)
-    );
-    meta.append(el('span', 'ticket-chip', `轮次：${(task.runs || []).length}`));
-    if (Array.isArray(task.branches) && task.branches.length > 0) {
-      const branches = task.branches
-        .map((branch) => branch?.branch || '')
-        .filter(Boolean)
-        .join(' · ');
-      if (branches) meta.append(el('span', 'ticket-chip', `分支：${branches}`));
-    }
-    host.append(meta);
-
-    const grid = el('div', 'ticket-task-fields');
-    const fields = [
-      ['Prompt', task.prompt],
-      ['验收标准', task.acceptance],
-      ['分配原因', task.reason],
-      ['结果', task.result],
-    ];
-    for (const [label, value] of fields) {
-      if (!value) continue;
-      const field = el('div', 'ticket-task-field');
-      field.append(el('span', 'ticket-task-label', label));
-      field.append(el('div', 'ticket-copy', value));
-      grid.append(field);
-    }
-    host.append(grid);
-
-    const runs = Array.isArray(task.runs) ? task.runs : [];
-    if (runs.length > 0) {
-      const runsWrap = el('div', 'ticket-task-runs');
-      runsWrap.append(el('span', 'ticket-task-label', '运行记录'));
-      for (const run of runs.slice().reverse()) {
-        const row = el('div', 'ticket-task-run');
-        row.append(
-          el(
-            'span',
-            'ticket-task-run-agent',
-            `${run.agentName || run.agentId || '—'}`
-          )
-        );
-        row.append(
-          el(
-            'span',
-            `ticket-status tone-${statusTone(run.status)}`,
-            statusLabel(run.status)
-          )
-        );
-        row.append(el('span', 'ticket-task-run-time', dateText(run.at)));
-        runsWrap.append(row);
-      }
-      host.append(runsWrap);
-    }
-
-    const systemHost = el('div', 'ticket-system-host');
-    const agentIds = [];
-    for (const item of [
-      { agentId: task.agentId, agentName: task.agentName },
-      ...(task.runs || []),
-    ]) {
-      if (item.agentId && !agentIds.some((entry) => entry.agentId === item.agentId)) {
-        agentIds.push({
-          agentId: item.agentId,
-          agentName: item.agentName || item.agentId,
-        });
-      }
-    }
-    let selectedAgentId = task.agentId || '';
-    if (agentIds.length > 1) {
-      const tools = el('div', 'ticket-task-system-tools');
-      const label = el('span', 'ticket-task-label', '系统提示词 Agent');
-      const select = document.createElement('select');
-      select.className = 'ticket-agent-select';
-      for (const entry of agentIds) {
-        const option = document.createElement('option');
-        option.value = entry.agentId;
-        option.textContent = entry.agentName;
-        option.selected = entry.agentId === selectedAgentId;
-        select.append(option);
-      }
-      select.addEventListener('change', () => {
-        selectedAgentId = select.value;
-        void renderSystemPrompt(systemHost, sessionId, selectedAgentId);
-      });
-      tools.append(label, select);
-      host.append(tools);
-    }
-    host.append(systemHost);
-    void renderSystemPrompt(systemHost, sessionId, selectedAgentId);
-
-    const convo = el('div', 'ticket-convo');
-    host.append(convo);
-    void mountConversation(convo, sessionId);
-    return;
-  }
-  const convo = host.querySelector('.ticket-convo');
-  await mountConversation(convo, sessionId);
-}
-
 async function loadTicket() {
   try {
     const data = await requestJson(
@@ -1188,14 +1037,28 @@ function initManager() {
 function initTicket() {
   bindTitlebar();
   document.getElementById('ticket-retry')?.addEventListener('click', retryTicket);
-  document.getElementById('ticket-manager')?.addEventListener('click', () => {
-    if (api?.openTicketManager) {
-      void api.openTicketManager(managerId);
+  document.getElementById('ticket-back')?.addEventListener('click', () => {
+    try {
+      if (
+        window.parent &&
+        window.parent !== window &&
+        typeof window.parent.yahCloseTicket === 'function'
+      ) {
+        window.parent.yahCloseTicket();
+        return;
+      }
+    } catch {
+      /* ignore cross-window access */
+    }
+    if (embedded) {
+      const url = new URL('/tickets.html', location.href);
+      url.searchParams.set('embed', '1');
+      if (managerId) url.searchParams.set('managerId', managerId);
+      location.href = url.toString();
       return;
     }
-    const url = new URL('/tickets.html', location.href);
-    if (managerId) url.searchParams.set('managerId', managerId);
-    window.open(url.toString(), '_blank');
+    if (history.length > 1) history.back();
+    else window.close();
   });
   document
     .getElementById('ticket-architect-refresh')
@@ -1218,14 +1081,6 @@ function initTicket() {
     if (!currentTicket) return;
     if (activeTab === 'architect') {
       void loadArchitectPanel(currentTicket);
-    } else if (activeTab === 'tasks') {
-      const convo = document.querySelector(
-        '#ticket-task-detail .ticket-convo'
-      );
-      const task = (currentTicket.tasks || []).find(
-        (item) => item.id === activeTaskId
-      );
-      if (convo && task) void mountConversation(convo, task.sessionId);
     }
   }, 2500);
 }

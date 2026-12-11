@@ -1,0 +1,463 @@
+'use strict';
+
+const params = new URLSearchParams(location.search);
+const managerId = String(params.get('managerId') || '').trim();
+const initialTaskId = String(params.get('taskId') || '').trim();
+const embedded = params.get('embed') === '1';
+if (embedded) document.body.classList.add('embed-ticket-window');
+
+function el(tag, className = '', text = '') {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined && text !== null) node.textContent = String(text);
+  return node;
+}
+
+function clear(node) {
+  if (node) node.replaceChildren();
+}
+
+function text(value, fallback = '—') {
+  const raw = String(value ?? '').trim();
+  return raw || fallback;
+}
+
+function dateText(value) {
+  const stamp = Number(value);
+  if (!Number.isFinite(stamp) || stamp <= 0) return '';
+  return new Date(stamp).toLocaleString('zh-CN', {
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+function statusLabel(status) {
+  const labels = {
+    created: '待开始',
+    running: '运行中',
+    review: '待验收',
+    blocked: '阻塞',
+    done: '已完成',
+    error: '出错',
+  };
+  return labels[status] || status || '未知';
+}
+
+function statusTone(status) {
+  if (status === 'done') return 'done';
+  if (status === 'blocked' || status === 'error') return 'error';
+  if (status === 'review') return 'review';
+  if (status === 'running') return 'active';
+  return 'idle';
+}
+
+function prettyArgs(value) {
+  const raw = String(value ?? '');
+  if (!raw.trim()) return '';
+  try {
+    return JSON.stringify(JSON.parse(raw), null, 2);
+  } catch {
+    return raw;
+  }
+}
+
+function bindTitlebar() {
+  document
+    .getElementById('titlebar-min')
+    ?.addEventListener('click', () => window.yah?.minimize?.());
+  document
+    .getElementById('titlebar-max')
+    ?.addEventListener('click', () => window.yah?.maximize?.());
+  document
+    .getElementById('titlebar-close')
+    ?.addEventListener('click', () => window.yah?.close?.());
+}
+
+async function requestJson(path, options = {}) {
+  const response = await fetch(path, {
+    credentials: 'same-origin',
+    ...options,
+    headers: {
+      ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(options.headers || {}),
+    },
+  });
+  const raw = await response.text();
+  let data = null;
+  try {
+    data = raw ? JSON.parse(raw) : null;
+  } catch {
+    data = null;
+  }
+  if (!response.ok) {
+    throw new Error(data?.error || `HTTP ${response.status}`);
+  }
+  return data;
+}
+
+function stepBlock(step) {
+  if (!step || step.placeholder === true) return null;
+  if (step.kind === 'thinking') {
+    const body = String(step.text || '').trim();
+    if (!body) return null;
+    const details = document.createElement('details');
+    details.className = 'convo-thinking';
+    const summary = document.createElement('summary');
+    summary.append(
+      el('span', 'convo-step-label', '思考'),
+      el('span', 'convo-step-meta', `${body.length} 字`)
+    );
+    details.append(summary, el('pre', 'convo-pre', body));
+    return details;
+  }
+  if (step.kind === 'text') {
+    const body = String(step.text || '').trim();
+    return body ? el('div', 'convo-text', body) : null;
+  }
+  if (step.kind === 'call') {
+    const wrap = el('div', 'convo-tool');
+    const head = el('div', 'convo-tool-head');
+    head.append(
+      el('span', 'convo-step-label', '工具调用'),
+      el('span', 'convo-tool-name', step.name || '')
+    );
+    wrap.append(head);
+    const args = prettyArgs(step.arguments);
+    if (args) wrap.append(el('pre', 'convo-pre convo-args', args));
+    return wrap;
+  }
+  if (step.kind === 'result') {
+    const details = document.createElement('details');
+    details.className = step.ok === false ? 'convo-result error' : 'convo-result';
+    const summary = document.createElement('summary');
+    summary.append(
+      el('span', 'convo-step-label', '工具结果'),
+      el('span', 'convo-tool-name', step.name || ''),
+      el('span', 'convo-step-meta', step.ok === false ? '失败' : '完成')
+    );
+    details.append(summary, el('pre', 'convo-pre', String(step.output || '')));
+    return details;
+  }
+  if (step.kind === 'status') {
+    return el(
+      'div',
+      step.ok === false ? 'convo-status error' : 'convo-status',
+      step.label || ''
+    );
+  }
+  if (step.kind === 'goal' || step.kind === 'compact') {
+    return el(
+      'div',
+      'convo-status',
+      `${step.kind === 'goal' ? '目标' : '上下文压缩'}：${String(
+        step.text || ''
+      ).slice(0, 4000)}`
+    );
+  }
+  return null;
+}
+
+function renderTranscript(host, session) {
+  if (!host) return;
+  const messages = Array.isArray(session?.msgs) ? session.msgs : [];
+  const size = messages.reduce(
+    (sum, msg) =>
+      sum +
+      String(msg.text || '').length +
+      (Array.isArray(msg.steps)
+        ? msg.steps.reduce(
+            (stepSum, step) =>
+              stepSum +
+              String(step.text || '').length +
+              String(step.arguments || '').length +
+              String(step.output || '').length,
+            0
+          )
+        : 0),
+    0
+  );
+  const signature = `${session?.id || ''}:${messages.length}:${size}`;
+  if (host.dataset.signature === signature) return;
+  const atBottom =
+    host.scrollHeight - host.scrollTop - host.clientHeight < 48;
+  host.dataset.signature = signature;
+  clear(host);
+  if (messages.length === 0) {
+    host.append(
+      el(
+        'div',
+        'tickets-empty',
+        '这个任务还没有对话。架构师启动任务后，完整的系统提示词、思考和工具调用会显示在这里。'
+      )
+    );
+    return;
+  }
+  messages.forEach((msg, index) => {
+    const role = String(msg.role || 'User');
+    if (role === 'User') {
+      const card = el('article', 'convo-msg user');
+      card.append(el('div', 'convo-role', '用户'));
+      card.append(el('div', 'convo-user-text', msg.text || ''));
+      host.append(card);
+      return;
+    }
+    if (role === 'Compact') {
+      host.append(
+        el('article', 'convo-msg system', `上下文压缩：${msg.text || ''}`)
+      );
+      return;
+    }
+    const card = el('article', 'convo-msg agent');
+    const head = el('div', 'convo-head');
+    head.append(el('span', 'convo-role', 'Agent'), el('span', 'convo-index', `#${index + 1}`));
+    card.append(head);
+    const steps = Array.isArray(msg.steps) ? msg.steps : [];
+    const textSteps = new Set();
+    for (const step of steps) {
+      if (step.kind === 'text') textSteps.add(String(step.text || '').trim());
+      const block = stepBlock(step);
+      if (block) card.append(block);
+    }
+    const finalText = String(msg.text || '').trim();
+    if (finalText && !textSteps.has(finalText)) {
+      card.append(el('div', 'convo-text', finalText));
+    }
+    if (steps.length === 0 && !finalText) {
+      card.append(el('div', 'convo-status', '等待输出…'));
+    }
+    host.append(card);
+  });
+  if (atBottom) host.scrollTop = host.scrollHeight;
+}
+
+async function renderSystemPrompt(host, sessionId) {
+  if (!host || !sessionId) return;
+  if (host.dataset.key === sessionId && host.dataset.ready === '1') return;
+  host.dataset.key = sessionId;
+  host.dataset.ready = '0';
+  clear(host);
+  host.append(el('div', 'tickets-empty', '正在读取系统提示词…'));
+  try {
+    const data = await requestJson(
+      `/api/sessions/${encodeURIComponent(sessionId)}/system`
+    );
+    clear(host);
+    const details = document.createElement('details');
+    details.className = 'convo-system';
+    const summary = document.createElement('summary');
+    summary.append(
+      el('span', 'convo-step-label', '系统提示词'),
+      el(
+        'span',
+        'convo-step-meta',
+        `${data.agent?.name || data.agent?.id || 'Agent'} · ${
+          (data.tools || []).length
+        } 个工具 · ${String(data.system || '').length} 字`
+      )
+    );
+    details.append(summary);
+    const tools = el('div', 'convo-tools');
+    for (const tool of data.tools || []) {
+      tools.append(el('span', 'convo-tool-chip', tool));
+    }
+    details.append(tools, el('pre', 'convo-pre convo-system-text', data.system || ''));
+    host.append(details);
+    host.dataset.ready = '1';
+  } catch (error) {
+    clear(host);
+    host.append(el('div', 'tickets-empty', `系统提示词加载失败：${error.message}`));
+  }
+}
+
+let tasks = [];
+let selectedTaskId = initialTaskId;
+let listSignature = '';
+let viewSignature = '';
+
+function renderTaskList() {
+  const host = document.getElementById('tasks-list');
+  if (!host) return;
+  clear(host);
+  if (tasks.length === 0) {
+    host.append(el('div', 'tickets-empty', '还没有任务'));
+    return;
+  }
+  for (const task of tasks) {
+    const button = el('button', 'task-list-item');
+    button.type = 'button';
+    button.classList.toggle('active', task.id === selectedTaskId);
+    button.classList.add(`tone-${statusTone(task.status)}`);
+    const head = el('div', 'task-list-head');
+    head.append(el('span', 'task-list-key', task.ticketKey || ''));
+    head.append(el('span', 'task-list-title', task.title));
+    button.append(head);
+    button.append(
+      el(
+        'div',
+        'task-list-meta',
+        `${task.agentName || task.agentId || '未分配'} · ${statusLabel(task.status)}`
+      )
+    );
+    button.append(el('div', 'task-list-ticket', task.ticketTitle || ''));
+    button.addEventListener('click', () => {
+      selectedTaskId = task.id;
+      const url = new URL(location.href);
+      url.searchParams.set('taskId', task.id);
+      history.replaceState(null, '', url.toString());
+      renderTaskList();
+      renderSelectedTask();
+    });
+    host.append(button);
+  }
+}
+
+function markdownInto(host, value) {
+  if (!host) return;
+  clear(host);
+  if (typeof window.YahMarkdown?.render === 'function') {
+    window.YahMarkdown.render(host, String(value || '—'));
+  } else {
+    host.textContent = text(value);
+  }
+}
+
+function renderSelectedTask() {
+  const task =
+    tasks.find((item) => item.id === selectedTaskId) || tasks[0] || null;
+  if (!task) {
+    selectedTaskId = '';
+    return;
+  }
+  selectedTaskId = task.id;
+  const signature = JSON.stringify([
+    task.id,
+    task.status,
+    task.updatedAt,
+    task.result,
+    task.runs,
+  ]);
+  if (signature === viewSignature) return;
+  viewSignature = signature;
+
+  document.title = `YAH - ${task.title}`;
+  document.getElementById('task-ticket').textContent =
+    `${task.ticketKey || ''} · ${task.ticketTitle || ''}`;
+  const title = document.getElementById('task-title');
+  title.textContent = task.title || '任务';
+  const status = document.getElementById('task-status');
+  status.textContent = statusLabel(task.status);
+  status.className = `ticket-status tone-${statusTone(task.status)}`;
+
+  const meta = document.getElementById('task-meta');
+  clear(meta);
+  for (const item of [
+    ['Agent', task.agentName || task.agentId || '—'],
+    ['轮次', String(task.runs || 0)],
+    ['创建', dateText(task.createdAt)],
+    ['更新', dateText(task.updatedAt)],
+  ]) {
+    const chip = el('span', 'ticket-chip');
+    chip.append(el('span', 'ticket-chip-label', item[0]));
+    chip.append(el('span', 'ticket-chip-value', item[1]));
+    meta.append(chip);
+  }
+  if (Array.isArray(task.branches) && task.branches.length > 0) {
+    const branches = task.branches
+      .map((branch) => branch?.branch || '')
+      .filter(Boolean)
+      .join(' · ');
+    if (branches) {
+      const chip = el('span', 'ticket-chip');
+      chip.append(el('span', 'ticket-chip-label', '分支'));
+      chip.append(el('span', 'ticket-chip-value', branches));
+      meta.append(chip);
+    }
+  }
+
+  markdownInto(document.getElementById('task-prompt'), task.prompt);
+  markdownInto(document.getElementById('task-acceptance'), task.acceptance);
+  markdownInto(document.getElementById('task-result'), task.result);
+  const runsHost = document.getElementById('task-runs');
+  clear(runsHost);
+  if (!task.runs) {
+    runsHost.append(el('div', 'tickets-empty', '还没有运行记录。'));
+  } else {
+    runsHost.append(
+      el('div', 'ticket-copy', `${task.runs} 轮对话 · 当前 ${task.agentName || task.agentId || '—'}`)
+    );
+  }
+
+  const systemHost = document.getElementById('task-system');
+  systemHost.dataset.key = '';
+  systemHost.dataset.ready = '0';
+  void renderSystemPrompt(systemHost, task.sessionId);
+  const convo = document.getElementById('task-convo');
+  convo.dataset.signature = '';
+  void mountConversation(convo, task.sessionId);
+}
+
+async function mountConversation(host, sessionId) {
+  if (!host || !sessionId) return;
+  try {
+    const data = await requestJson(
+      `/api/sessions/${encodeURIComponent(sessionId)}`
+    );
+    if (data?.session) renderTranscript(host, data.session);
+  } catch (error) {
+    host.dataset.signature = '';
+    clear(host);
+    host.append(el('div', 'tickets-empty', `对话加载失败：${error.message}`));
+  }
+}
+
+async function loadTasks() {
+  try {
+    const data = await requestJson(
+      `/api/tasks?managerId=${encodeURIComponent(managerId)}`
+    );
+    tasks = Array.isArray(data?.tasks) ? data.tasks : [];
+    if (!selectedTaskId && tasks[0]) selectedTaskId = tasks[0].id;
+    if (
+      selectedTaskId &&
+      !tasks.some((task) => task.id === selectedTaskId) &&
+      tasks[0]
+    ) {
+      selectedTaskId = tasks[0].id;
+    }
+    const signature = JSON.stringify(
+      tasks.map((task) => [
+        task.id,
+        task.status,
+        task.updatedAt,
+        task.title,
+        task.result,
+      ])
+    );
+    if (signature !== listSignature) {
+      listSignature = signature;
+      renderTaskList();
+    }
+    renderSelectedTask();
+  } catch (error) {
+    const host = document.getElementById('tasks-list');
+    if (host) {
+      clear(host);
+      host.append(el('div', 'tickets-empty', `任务加载失败：${error.message}`));
+    }
+  }
+}
+
+function init() {
+  bindTitlebar();
+  void loadTasks();
+  setInterval(() => void loadTasks(), 3000);
+  setInterval(() => {
+    const task = tasks.find((item) => item.id === selectedTaskId);
+    const convo = document.getElementById('task-convo');
+    if (task && convo) void mountConversation(convo, task.sessionId);
+  }, 2500);
+}
+
+init();

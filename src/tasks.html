@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self'; object-src 'none'"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>YAH - 任务</title>
+    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="titlebar.css" />
+    <link rel="stylesheet" href="tickets.css" />
+  </head>
+  <body class="ticket-window tasks-window">
+    <header id="app-titlebar" class="app-titlebar">
+      <div class="app-titlebar-controls">
+        <button id="titlebar-min" class="app-titlebar-button" type="button" aria-label="最小化">–</button>
+        <button id="titlebar-max" class="app-titlebar-button" type="button" aria-label="最大化">□</button>
+        <button id="titlebar-close" class="app-titlebar-button close" type="button" aria-label="关闭">×</button>
+      </div>
+    </header>
+    <main class="tasks-shell">
+      <aside id="tasks-list" class="tasks-list"></aside>
+      <section class="task-view">
+        <header class="task-view-head">
+          <div class="task-view-title-wrap">
+            <div id="task-ticket" class="tickets-kicker">TASK</div>
+            <h1 id="task-title">选择任务</h1>
+            <div id="task-meta" class="ticket-meta"></div>
+          </div>
+          <span id="task-status" class="ticket-status">—</span>
+        </header>
+        <div class="ticket-overview-grid">
+          <article class="ticket-panel">
+            <h2>Prompt</h2>
+            <div id="task-prompt" class="ticket-copy md-body"></div>
+            <h2>验收标准</h2>
+            <div id="task-acceptance" class="ticket-copy md-body"></div>
+          </article>
+          <article class="ticket-panel">
+            <h2>结果</h2>
+            <div id="task-result" class="ticket-copy md-body"></div>
+            <h2>运行记录</h2>
+            <div id="task-runs" class="ticket-copy"></div>
+          </article>
+        </div>
+        <div id="task-system" class="ticket-system-host"></div>
+        <div id="task-convo" class="ticket-convo"></div>
+      </section>
+    </main>
+    <script src="markdown.js"></script>
+    <script src="tasks-window.js"></script>
+  </body>
+</html>

@@ -24,7 +24,6 @@
       <nav id="ticket-tabs" class="ticket-tabs">
         <button class="ticket-tab active" type="button" data-tab="overview">概览</button>
         <button id="ticket-conversation-tab" class="ticket-tab" type="button" data-tab="architect">主题思考</button>
-        <button class="ticket-tab" type="button" data-tab="tasks">任务</button>
         <button class="ticket-tab" type="button" data-tab="reports">报告</button>
         <button class="ticket-tab" type="button" data-tab="flow">流转</button>
       </nav>
@@ -32,8 +31,15 @@
       <section id="ticket-panel-overview" class="ticket-panel-view active">
         <div class="ticket-overview-head">
           <div class="ticket-overview-main">
-            <div id="ticket-key" class="tickets-kicker">TICKET</div>
-            <h1 id="ticket-title">加载中…</h1>
+            <div class="ticket-title-row">
+              <button id="ticket-back" class="ticket-back" type="button" title="返回" aria-label="返回">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>
+              </button>
+              <div class="ticket-title-block">
+                <div id="ticket-key" class="tickets-kicker">TICKET</div>
+                <h1 id="ticket-title">加载中…</h1>
+              </div>
+            </div>
             <div id="ticket-meta" class="ticket-meta"></div>
             <div class="ticket-progress-wrap ticket-overview-progress">
               <div class="ticket-progress-head">
@@ -46,7 +52,6 @@
           <div class="ticket-overview-side">
             <span id="ticket-status" class="ticket-status">-</span>
             <div class="ticket-top-buttons">
-              <button id="ticket-manager" class="tickets-button" type="button">工单列表</button>
               <button id="ticket-retry" class="tickets-button hidden" type="button">重新开始</button>
             </div>
           </div>
@@ -94,13 +99,6 @@
         </div>
         <div id="ticket-architect-system" class="ticket-system-host"></div>
         <div id="ticket-architect-convo" class="ticket-convo"></div>
-      </section>
-
-      <section id="ticket-panel-tasks" class="ticket-panel-view">
-        <div class="ticket-task-layout">
-          <aside id="ticket-task-list" class="ticket-task-list"></aside>
-          <div id="ticket-task-detail" class="ticket-task-detail"></div>
-        </div>
       </section>
 
       <section id="ticket-panel-reports" class="ticket-panel-view">

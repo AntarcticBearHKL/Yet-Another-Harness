@@ -68,6 +68,8 @@ const canvasState = {
   workspaceLevel: 1,
   workspaceProjectId: null,
   workspaceTeamId: null,
+  workspaceTicketId: null,
+  workspaceTaskId: null,
   workspacePage: 'interactions',
   workspaceContext: null,
   workspaceComposerInput: null,
@@ -2110,6 +2112,8 @@ function workspaceSelectProject(projectId) {
   canvasState.workspaceProjectId = id;
   canvasState.workspaceLevel = 1;
   canvasState.workspaceTeamId = null;
+  canvasState.workspaceTicketId = null;
+  canvasState.workspaceTaskId = null;
   canvasState.workspacePage = 'interactions';
   canvasState.workspaceComposerDraft = '';
   closeInlineChat();
@@ -2123,6 +2127,8 @@ function workspaceEnterTeam(manager) {
   canvasState.workspaceProjectId = manager.projectId;
   canvasState.workspaceLevel = 2;
   canvasState.workspaceTeamId = team[0]?.id || null;
+  canvasState.workspaceTicketId = null;
+  canvasState.workspaceTaskId = null;
   canvasState.workspacePage = 'interactions';
   closeInlineChat();
   renderCanvas();
@@ -2132,6 +2138,8 @@ function workspaceEnterTeam(manager) {
 function workspaceLeaveTeam() {
   canvasState.workspaceLevel = 1;
   canvasState.workspaceTeamId = null;
+  canvasState.workspaceTicketId = null;
+  canvasState.workspaceTaskId = null;
   canvasState.workspacePage = 'interactions';
   closeInlineChat();
   renderCanvas();
@@ -2304,7 +2312,10 @@ async function openManagerDraftTicket(managerId) {
   if (!id) return;
   try {
     const draft = await ensureManagerDraft(id);
-    if (draft?.id) openTicketDetailWindow(draft.id, id);
+    if (draft?.id) {
+      if (typeof window.yahOpenTicket === 'function') window.yahOpenTicket(draft.id);
+      else openTicketDetailWindow(draft.id, id);
+    }
   } catch (error) {
     console.error('open manager draft ticket failed', error);
   }
@@ -2313,7 +2324,7 @@ async function openManagerDraftTicket(managerId) {
 const WORKSPACE_TABS = [
   { id: 'interactions', label: '首页' },
   { id: 'tickets', label: '工单' },
-  { id: 'team', label: '团队' },
+  { id: 'tasks', label: '任务' },
   { id: 'background', label: '后台任务' },
   { id: 'knowledge', label: '项目知识', divider: true },
 ];
@@ -3190,7 +3201,13 @@ async function sendHomeRequirement(manager, input, send, status) {
     });
     if (input) input.value = '';
     if (input) input.style.height = 'auto';
-    if (draft?.id) openTicketDetailWindow(draft.id, manager.id);
+    if (draft?.id) {
+      if (typeof window.yahOpenTicket === 'function') {
+        window.yahOpenTicket(draft.id);
+      } else {
+        openTicketDetailWindow(draft.id, manager.id);
+      }
+    }
   } catch (error) {
     if (status) status.textContent = error.message;
   } finally {
@@ -3220,8 +3237,20 @@ async function ensureWorkspaceTabContent(manager, team, systemNodes) {
     return;
   }
   if (tab === 'tickets') {
+    const src = canvasState.workspaceTicketId
+      ? `/ticket.html?embed=1&ticketId=${encodeURIComponent(
+          canvasState.workspaceTicketId
+        )}&managerId=${encodeURIComponent(manager.id)}`
+      : `/tickets.html?embed=1&managerId=${encodeURIComponent(manager.id)}`;
+    showInlineFrame(src);
+    return;
+  }
+  if (tab === 'tasks') {
+    const taskId = String(canvasState.workspaceTaskId || '').trim();
     showInlineFrame(
-      `/tickets.html?embed=1&managerId=${encodeURIComponent(manager.id)}`
+      `/tasks.html?embed=1&managerId=${encodeURIComponent(manager.id)}${
+        taskId ? `&taskId=${encodeURIComponent(taskId)}` : ''
+      }`
     );
     return;
   }
@@ -3229,23 +3258,6 @@ async function ensureWorkspaceTabContent(manager, team, systemNodes) {
     const node = (systemNodes || []).find((item) => item.type === 'background');
     if (node) openInlineNode(node.id);
     else {
-      canvasState.inlineDetailOpen = false;
-      canvasState.inlineHost?.classList.add('hidden');
-      canvasDom.nodes
-        ?.querySelector('.workspace-main-list')
-        ?.classList.remove('has-inline');
-    }
-    return;
-  }
-  if (tab === 'team') {
-    const selected =
-      team.find((session) => session.id === canvasState.workspaceTeamId) ||
-      team[0] ||
-      null;
-    if (selected) {
-      canvasState.workspaceTeamId = selected.id;
-      openInlineChat(selected.id, { workspace: true });
-    } else {
       canvasState.inlineDetailOpen = false;
       canvasState.inlineHost?.classList.add('hidden');
       canvasDom.nodes
@@ -3305,28 +3317,11 @@ function workspaceMain(manager, project, team, systemNodes) {
     column.append(list);
     return column;
   }
-  if (canvasState.workspacePage === 'tickets') {
+  if (
+    canvasState.workspacePage === 'tickets' ||
+    canvasState.workspacePage === 'tasks'
+  ) {
     column.append(list);
-    return column;
-  }
-  if (canvasState.workspacePage === 'team') {
-    const selected =
-      team.find((session) => session.id === canvasState.workspaceTeamId) ||
-      team[0] ||
-      null;
-    if (!canvasState.workspaceTeamId) {
-      canvasState.workspaceTeamId = selected?.id || null;
-    }
-    if (team.length > 0) column.append(workspaceTeamTabs(team));
-    if (team.length === 0) {
-      list.append(el('div', 'workspace-dashboard-empty', '还没有团队成员'));
-    }
-    column.append(list);
-    if (selected) {
-      column.append(
-        workspaceProjectComposer(selected.title || '团队成员')
-      );
-    }
     return column;
   }
   list.append(workspaceHomePage(manager));
@@ -4756,6 +4751,32 @@ function bindCanvasEvents() {
   document.addEventListener('pointerup', onCanvasPointerUp, true);
   document.addEventListener('pointercancel', onCanvasPointerUp, true);
 }
+
+function workspaceOpenTicket(ticketId) {
+  const id = String(ticketId || '').trim();
+  if (!id) return;
+  canvasState.workspaceLevel = 1;
+  canvasState.workspacePage = 'tickets';
+  canvasState.workspaceTicketId = id;
+  workspaceRenderMain();
+}
+
+function workspaceCloseTicket() {
+  canvasState.workspacePage = 'tickets';
+  canvasState.workspaceTicketId = null;
+  workspaceRenderMain();
+}
+
+function workspaceOpenTask(taskId) {
+  canvasState.workspaceLevel = 1;
+  canvasState.workspacePage = 'tasks';
+  canvasState.workspaceTaskId = String(taskId || '').trim() || null;
+  workspaceRenderMain();
+}
+
+window.yahOpenTicket = workspaceOpenTicket;
+window.yahCloseTicket = workspaceCloseTicket;
+window.yahOpenTask = workspaceOpenTask;
 
 window.openCanvas = openCanvas;
 window.closeCanvas = closeCanvas;
