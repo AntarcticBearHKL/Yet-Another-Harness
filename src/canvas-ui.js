@@ -2282,21 +2282,28 @@ function openTicketDetailWindow(ticketId, managerId) {
   window.open(url.toString(), '_blank');
 }
 
+async function ensureManagerDraft(managerId) {
+  const id = String(managerId || '').trim();
+  if (!id) return null;
+  let data = await requestJson(
+    `/api/tickets?managerId=${encodeURIComponent(id)}`
+  );
+  let draft = (data?.tickets || []).find((ticket) => ticket.status === 'draft');
+  if (!draft) {
+    data = await requestJson('/api/tickets', {
+      method: 'POST',
+      body: { managerId: id },
+    });
+    draft = data?.ticket || null;
+  }
+  return draft;
+}
+
 async function openManagerDraftTicket(managerId) {
   const id = String(managerId || '').trim();
   if (!id) return;
   try {
-    let data = await requestJson(
-      `/api/tickets?managerId=${encodeURIComponent(id)}`
-    );
-    let draft = (data?.tickets || []).find((ticket) => ticket.status === 'draft');
-    if (!draft) {
-      data = await requestJson('/api/tickets', {
-        method: 'POST',
-        body: { managerId: id },
-      });
-      draft = data?.ticket || null;
-    }
+    const draft = await ensureManagerDraft(id);
     if (draft?.id) openTicketDetailWindow(draft.id, id);
   } catch (error) {
     console.error('open manager draft ticket failed', error);
@@ -2626,38 +2633,10 @@ function workspacePendingSection(systemNodes) {
   return section;
 }
 
-function workspaceHomePage(manager, systemNodes) {
+function workspaceHomePage(manager) {
   const page = el('div', 'workspace-home-page');
-  const head = el('div', 'workspace-page-head workspace-home-head');
-  const titleWrap = el('div', 'workspace-home-title-wrap');
-  titleWrap.append(el('span', 'workspace-page-title', '首页'));
-  titleWrap.append(
-    el('span', 'workspace-page-subtitle', '项目报告 · Markdown 文档')
-  );
-  const actions = el('div', 'workspace-home-actions');
-  const count = el('span', 'workspace-knowledge-count', '报告加载中…');
-  const refresh = el('button', 'workspace-knowledge-button', '刷新报告');
-  refresh.type = 'button';
-  actions.append(count, refresh);
-  head.append(titleWrap, actions);
-  page.append(head);
-
-  const pendingSection = workspacePendingSection(systemNodes);
-  if (pendingSection) page.append(pendingSection);
-
-  const reports = el('section', 'workspace-home-reports workspace-home-reports-full');
-  const reportsHead = el('div', 'workspace-home-reports-head');
-  reportsHead.append(
-    el('span', 'workspace-home-reports-title', '报告流'),
-    el(
-      'span',
-      'workspace-home-reports-note',
-      '每条报告都是独立的 Markdown 说明文档，点击卡片阅读全文'
-    )
-  );
-  const list = el('div', 'workspace-home-reports-list');
-  reports.append(reportsHead, list);
-  page.append(reports);
+  const feed = el('div', 'workspace-home-feed');
+  page.append(feed);
 
   let signature = '';
   const load = async () => {
@@ -2678,27 +2657,12 @@ function workspaceHomePage(manager, systemNodes) {
       );
       if (next === signature) return;
       signature = next;
-      count.textContent = `${items.length} 条`;
-      list.replaceChildren();
-      if (items.length === 0) {
-        list.append(
-          el(
-            'div',
-            'workspace-dashboard-empty',
-            '还没有报告。在「工单」里打开未开始的临时工单，在「项目经理对话」中提出需求，后续进展会以 Markdown 报告显示在这里。'
-          )
-        );
-        return;
-      }
-      for (const report of items) list.append(workspaceReportCard(report));
+      feed.replaceChildren();
+      for (const report of items) feed.append(workspaceReportCard(report));
     } catch (error) {
-      count.textContent = '报告加载失败';
-      list.replaceChildren(
-        el('div', 'workspace-dashboard-empty', error.message)
-      );
+      console.error('load reports failed', error);
     }
   };
-  refresh.addEventListener('click', () => void load());
   void load();
   const timer = setInterval(() => {
     if (!page.isConnected) {
@@ -3169,6 +3133,72 @@ function workspaceProjectComposer(agentLabel = '项目经理') {
   return wrap;
 }
 
+function workspaceHomeComposer(manager) {
+  const wrap = el('div', 'workspace-home-composer');
+  const box = el('div', 'workspace-home-composer-box');
+  const input = document.createElement('textarea');
+  input.className = 'workspace-home-composer-input';
+  input.rows = 1;
+  input.spellcheck = false;
+  input.placeholder = '发起新的需求…';
+  input.setAttribute('aria-label', '发起新的需求');
+  const send = el('button', 'workspace-home-composer-send');
+  send.type = 'button';
+  send.title = '发送';
+  send.setAttribute('aria-label', '发送');
+  send.innerHTML =
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
+  const status = el('span', 'workspace-home-composer-status', '');
+  box.append(input, send);
+  wrap.append(box, status);
+
+  input.addEventListener('input', () => {
+    input.style.height = 'auto';
+    input.style.height = `${Math.min(input.scrollHeight, 132)}px`;
+  });
+  input.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
+    event.preventDefault();
+    void sendHomeRequirement(manager, input, send, status);
+  });
+  send.addEventListener('click', () => {
+    void sendHomeRequirement(manager, input, send, status);
+  });
+  requestAnimationFrame(() => input.focus());
+  return wrap;
+}
+
+async function sendHomeRequirement(manager, input, send, status) {
+  const text = String(input?.value || '').trim();
+  if (!text) {
+    input?.focus();
+    return;
+  }
+  if (send) send.disabled = true;
+  if (status) status.textContent = '';
+  try {
+    const draft = await ensureManagerDraft(manager.id);
+    await requestJson('/api/send', {
+      method: 'POST',
+      body: {
+        chatId: manager.id,
+        text,
+        requestId: `home-requirement-${Date.now()}-${Math.random()
+          .toString(36)
+          .slice(2, 8)}`,
+      },
+    });
+    if (input) input.value = '';
+    if (input) input.style.height = 'auto';
+    if (draft?.id) openTicketDetailWindow(draft.id, manager.id);
+  } catch (error) {
+    if (status) status.textContent = error.message;
+  } finally {
+    if (send) send.disabled = false;
+    input?.focus();
+  }
+}
+
 async function ensureWorkspaceTabContent(manager, team, systemNodes) {
   if (!manager || !canvasOverlayOpen()) return;
   if (canvasState.workspaceLevel !== 1) return;
@@ -3255,8 +3285,8 @@ function workspaceMain(manager, project, team, systemNodes) {
   }
   column.append(workspaceProjectTabs(manager, team, systemNodes));
   if (canvasState.workspacePage === 'interactions') {
-    list.append(workspaceHomePage(manager, systemNodes));
-    column.append(list);
+    list.append(workspaceHomePage(manager));
+    column.append(list, workspaceHomeComposer(manager));
     return column;
   }
   if (canvasState.workspacePage === 'knowledge') {
@@ -3299,8 +3329,8 @@ function workspaceMain(manager, project, team, systemNodes) {
     }
     return column;
   }
-  list.append(workspaceHomePage(manager, systemNodes));
-  column.append(list);
+  list.append(workspaceHomePage(manager));
+  column.append(list, workspaceHomeComposer(manager));
   return column;
 }
 

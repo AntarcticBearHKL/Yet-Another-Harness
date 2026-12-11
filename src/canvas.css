@@ -2955,6 +2955,110 @@ body.workspace-home .workspace-main {
   box-sizing: border-box;
 }
 
+.workspace-home-feed {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: 4px;
+}
+
+.workspace-home-feed .workspace-report-card {
+  padding: 11px 10px;
+  border: 1px solid transparent;
+  border-bottom-color: rgba(74, 54, 40, 0.08);
+  border-radius: 8px;
+}
+
+.workspace-home-feed .workspace-report-card:hover {
+  border-color: rgba(185, 111, 61, 0.22);
+  background: rgba(185, 111, 61, 0.055);
+}
+
+.workspace-home-composer {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  padding: 8px 14px 14px;
+  background: transparent;
+}
+
+.workspace-home-composer-box {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 8px 9px 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-card);
+}
+
+.workspace-home-composer-input {
+  flex: 1;
+  min-height: 36px;
+  max-height: 132px;
+  box-sizing: border-box;
+  padding: 8px 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.5;
+  outline: none;
+  resize: none;
+}
+
+.workspace-home-composer-input::placeholder {
+  color: var(--faint);
+}
+
+.workspace-home-composer-send {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+  cursor: pointer;
+}
+
+.workspace-home-composer-send:hover {
+  background: var(--accent-deep);
+}
+
+.workspace-home-composer-send:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.workspace-home-composer-send svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.workspace-home-composer-status {
+  display: block;
+  padding: 4px 2px 0;
+  color: #a44b3e;
+  font-size: 10px;
+}
+
+.workspace-home-composer-status:empty {
+  display: none;
+}
+
 .workspace-home-head {
   flex: none;
   justify-content: space-between;
