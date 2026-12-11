@@ -642,7 +642,6 @@ function renderTicket(ticket) {
   const conversationLabel = document.getElementById('ticket-conversation-label');
   if (conversationLabel) conversationLabel.textContent = '主题思考';
   renderTaskOverview(ticket);
-  renderReports(ticket, 'ticket-recent-reports', 3);
   renderReports(ticket, 'ticket-reports');
   renderFlow(ticket);
   const retry = document.getElementById('ticket-retry');

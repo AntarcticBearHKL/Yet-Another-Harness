@@ -22,8 +22,12 @@
     </header>
     <main class="ticket-shell">
       <nav id="ticket-tabs" class="ticket-tabs">
+        <button id="ticket-back" class="ticket-back ticket-back-tab" type="button" title="返回" aria-label="返回">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>
+        </button>
         <button class="ticket-tab active" type="button" data-tab="overview">概览</button>
         <button id="ticket-conversation-tab" class="ticket-tab" type="button" data-tab="architect">主题思考</button>
+        <button class="ticket-tab" type="button" data-tab="tasks">任务</button>
         <button class="ticket-tab" type="button" data-tab="reports">报告</button>
         <button class="ticket-tab" type="button" data-tab="flow">流转</button>
       </nav>
@@ -32,9 +36,6 @@
         <div class="ticket-overview-head">
           <div class="ticket-overview-main">
             <div class="ticket-title-row">
-              <button id="ticket-back" class="ticket-back" type="button" title="返回" aria-label="返回">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>
-              </button>
               <div class="ticket-title-block">
                 <div id="ticket-key" class="tickets-kicker">TICKET</div>
                 <h1 id="ticket-title">加载中…</h1>
@@ -57,7 +58,7 @@
           </div>
         </div>
 
-        <div class="ticket-overview-grid">
+        <div class="ticket-overview-grid ticket-overview-stack">
           <article class="ticket-panel">
             <h2>目标</h2>
             <div id="ticket-description" class="ticket-copy"></div>
@@ -71,20 +72,6 @@
             <div id="ticket-architect-meta" class="ticket-copy"></div>
           </article>
         </div>
-        <article class="ticket-panel">
-          <div class="ticket-section-head">
-            <h2>任务概览</h2>
-            <span id="ticket-task-count" class="tickets-summary"></span>
-          </div>
-          <div id="ticket-task-overview" class="ticket-task-overview"></div>
-        </article>
-        <article class="ticket-panel">
-          <div class="ticket-section-head">
-            <h2>最近报告</h2>
-            <span class="tickets-summary">项目的每一点进展都会同步到这里</span>
-          </div>
-          <div id="ticket-recent-reports" class="ticket-report-list"></div>
-        </article>
       </section>
 
       <section id="ticket-panel-architect" class="ticket-panel-view">
@@ -99,6 +86,16 @@
         </div>
         <div id="ticket-architect-system" class="ticket-system-host"></div>
         <div id="ticket-architect-convo" class="ticket-convo"></div>
+      </section>
+
+      <section id="ticket-panel-tasks" class="ticket-panel-view">
+        <article class="ticket-panel">
+          <div class="ticket-section-head">
+            <h2>任务</h2>
+            <span id="ticket-task-count" class="tickets-summary"></span>
+          </div>
+          <div id="ticket-task-overview" class="ticket-task-overview"></div>
+        </article>
       </section>
 
       <section id="ticket-panel-reports" class="ticket-panel-view">
