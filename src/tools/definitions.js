@@ -744,15 +744,18 @@ const TICKET_QUESTION = fn(
   ['questions']
 );
 
+const REPORT_MARKDOWN_HELP =
+  'Content is a standalone Markdown document, not a link or shortcut to the ticket UI. Supported: headings; paragraphs and hard breaks; bold / italic / bold-italic / strikethrough / highlight; inline code and fenced code blocks with language; ordered, unordered, nested and task lists; GFM tables with alignment; blockquotes; inline, reference and automatic links; images; horizontal rules; footnotes; definition lists; callout blocks ([!NOTE], [!TIP], [!IMPORTANT], [!WARNING], [!CAUTION] and :::note / :::tip / :::warning / :::danger); :::details blocks; YAML frontmatter; math ($...$ and $$...$$); mermaid code blocks; and sanitized HTML (details, summary, kbd, table, mark, sub, sup, etc.). Scripts and unsafe attributes are removed.';
+
 const TICKET_TOOLS = [
   TICKET_QUESTION,
   fn(
     'ticket_progress',
-    'Architect only. Record a meaningful progress result before the ticket is complete, such as an accepted task, a merged branch or a working milestone. This creates a report for the user; the user cannot see the architect conversation.',
+    `Architect only. Record a meaningful progress result before the ticket is complete, such as an accepted task, a merged branch or a working milestone. This creates a user-visible report and updates the ticket status; the user cannot see the architect conversation. ${REPORT_MARKDOWN_HELP}`,
     {
       title: str('Short progress title'),
-      summary: str('What was achieved, what changed, what was verified and what remains'),
-      note: str('Optional extra detail'),
+      summary: str('Markdown report document: what was achieved, what changed, what was verified and what remains'),
+      note: str('Optional extra Markdown detail'),
       status: str('in_progress, review or blocked; default in_progress'),
     },
     ['summary']
@@ -780,12 +783,12 @@ const TICKET_TOOLS = [
   ),
   fn(
     'ticket_report',
-    'Record a progress report on a ticket so the user can follow the project from the home page. Use it for meaningful progress, decisions, verification and blockers. Omit ticketId to use the bound ticket.',
+    `Record a progress report on a ticket so the user can follow the project from the home page. Use it for meaningful progress, decisions, verification and blockers. Omit ticketId to use the bound ticket. ${REPORT_MARKDOWN_HELP}`,
     {
       ticketId: str('Ticket id; omit to use the bound ticket'),
       title: str('Short report title'),
-      summary: str('What happened, what changed, what was verified and what remains'),
-      note: str('Optional extra detail'),
+      summary: str('Markdown report document: what happened, what changed, what was verified and what remains'),
+      note: str('Optional extra Markdown detail'),
     },
     ['summary']
   ),
@@ -837,10 +840,10 @@ const TICKET_TOOLS = [
   ),
   fn(
     'ticket_complete',
-    'Architect only. Finish a ticket after every task is accepted, branches are merged and the acceptance criteria are checked. Record the final result and verification.',
+    `Architect only. Finish a ticket after every task is accepted, branches are merged and the acceptance criteria are checked. This always creates a completion report for the user. ${REPORT_MARKDOWN_HELP}`,
     {
       ticketId: str('Ticket id; omit to use the bound ticket'),
-      result: str('Final result and verification'),
+      result: str('Final Markdown result and verification'),
     },
     ['result']
   ),

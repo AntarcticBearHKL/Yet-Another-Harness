@@ -3000,6 +3000,26 @@ body.workspace-home .workspace-main {
   background: var(--surface-card);
 }
 
+.workspace-home-reports-full {
+  flex: 1;
+  margin-top: 8px;
+}
+
+.workspace-home-page > .workspace-home-pending {
+  flex: none;
+  margin-top: 8px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.workspace-home-reports-full .workspace-home-reports-list {
+  padding: 10px;
+}
+
+.workspace-home-reports-full .workspace-report-card {
+  padding: 12px 14px;
+}
+
 .workspace-home-reports-head {
   display: flex;
   flex-direction: column;
@@ -3143,6 +3163,7 @@ body.workspace-home .workspace-main {
 
 .workspace-report-meta {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -3154,6 +3175,13 @@ body.workspace-home .workspace-main {
   padding: 1px 6px;
   border-radius: 999px;
   background: rgba(74, 54, 40, 0.06);
+}
+
+.workspace-report-open {
+  margin-left: auto;
+  color: var(--accent-deep);
+  font-size: 9.5px;
+  font-weight: 600;
 }
 
 .workspace-report-kind {

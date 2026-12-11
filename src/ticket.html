@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self'; object-src 'none'"
     />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>YAH - 工单</title>
@@ -45,7 +45,7 @@
 
       <nav id="ticket-tabs" class="ticket-tabs">
         <button class="ticket-tab active" type="button" data-tab="overview">概览</button>
-        <button class="ticket-tab" type="button" data-tab="architect">架构师对话</button>
+        <button id="ticket-conversation-tab" class="ticket-tab" type="button" data-tab="architect">项目经理对话</button>
         <button class="ticket-tab" type="button" data-tab="tasks">任务</button>
         <button class="ticket-tab" type="button" data-tab="reports">报告</button>
         <button class="ticket-tab" type="button" data-tab="flow">流转</button>
@@ -85,16 +85,22 @@
       <section id="ticket-panel-architect" class="ticket-panel-view">
         <div class="ticket-convo-head">
           <div class="ticket-convo-title">
-            <span class="ticket-convo-label">架构师会话</span>
+            <span id="ticket-conversation-label" class="ticket-convo-label">项目经理对话</span>
             <span id="ticket-architect-agent" class="ticket-chip">—</span>
           </div>
           <div class="ticket-convo-actions">
-            <button id="ticket-architect-open" class="tickets-button" type="button">打开对话窗口</button>
             <button id="ticket-architect-refresh" class="tickets-button" type="button">刷新</button>
           </div>
         </div>
         <div id="ticket-architect-system" class="ticket-system-host"></div>
         <div id="ticket-architect-convo" class="ticket-convo"></div>
+        <div id="ticket-conversation-composer" class="ticket-conversation-composer hidden">
+          <textarea id="ticket-conversation-input" class="ticket-conversation-input" rows="2" placeholder="继续和项目经理对话…"></textarea>
+          <div class="ticket-conversation-foot">
+            <span id="ticket-conversation-status" class="ticket-conversation-status"></span>
+            <button id="ticket-conversation-send" class="tickets-button primary" type="button">发送</button>
+          </div>
+        </div>
       </section>
 
       <section id="ticket-panel-tasks" class="ticket-panel-view">
@@ -112,6 +118,7 @@
         <div id="ticket-timeline" class="ticket-timeline"></div>
       </section>
     </main>
+    <script src="markdown.js"></script>
     <script src="tickets-window.js"></script>
   </body>
 </html>

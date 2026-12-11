@@ -220,16 +220,16 @@ const TOOL_I18N = {
   }),
   ticket_list: t('工单列表', '列出当前项目的工单、状态、进度和任务数量。'),
   ticket_get: t('查看工单', '读取一张工单的架构师、任务、报告、流转和结果；省略 ticketId 时读取当前会话绑定的工单。'),
-  ticket_report: t('写入进展报告', '把项目进展、决策、验证结果或阻塞写入工单报告，首页会显示这些报告。', {
+  ticket_report: t('写入进展报告', '把项目进展、决策、验证结果或阻塞写成独立的 Markdown 报告文档，首页可直接阅读，不是打开工单界面的快捷方式。支持标题、段落、粗体/斜体/删除线/高亮、行内代码、带语言代码块、有序/无序/嵌套/任务列表、GFM 表格、引用、链接/自动链接/引用链接、图片、分隔线、脚注、定义列表、[!NOTE]/[!TIP]/[!WARNING]/[!CAUTION] 和 :::note/:::tip/:::warning/:::danger Callout、:::details、frontmatter、$...$ / $$...$$ 数学、mermaid 代码块，以及经过安全清理的 HTML（details / summary / kbd / table / mark / sub / sup 等）。', {
     ticketId: '工单 ID；省略时使用当前绑定的工单',
     title: '报告标题',
-    summary: '发生了什么、改了什么、验证了什么、还剩什么',
-    note: '可选补充说明',
+    summary: 'Markdown 报告正文：发生了什么、改了什么、验证了什么、还剩什么',
+    note: '可选补充 Markdown',
   }),
-  ticket_progress: t('同步工单进展', '架构师专用。工单还没完成、但已经做出成果或越过里程碑时调用，写入进展报告并更新工单状态；用户看不到架构师对话。', {
+  ticket_progress: t('同步工单进展', '架构师专用。工单还没完成、但已经做出成果或越过里程碑时调用，生成独立的 Markdown 进展报告并更新工单状态；用户看不到架构师对话。支持标题、列表、任务列表、表格、代码块、引用、链接、图片、脚注、定义列表、Callout、details、frontmatter、数学和 mermaid 代码块等 Markdown 与拓展语法。', {
     title: '进展标题',
-    summary: '已经完成什么、改了什么、验证了什么、还剩什么',
-    note: '可选补充说明',
+    summary: 'Markdown 报告正文：已经完成什么、改了什么、验证了什么、还剩什么',
+    note: '可选补充 Markdown',
     status: 'in_progress / review / blocked，默认 in_progress',
   }),
   ticket_question: t('向用户提问', '架构师或任务 Agent。向用户询问只有用户才能提供的信息；问题本身和用户回答都会写入工单报告，首页可见。', {
@@ -263,9 +263,9 @@ const TOOL_I18N = {
     taskId: '任务 ID',
     result: '验收结果和验证情况',
   }),
-  ticket_complete: t('完成工单', '架构师专用。所有任务验收、分支合并并检查验收标准后完成工单。', {
+  ticket_complete: t('完成工单', '架构师专用。所有任务验收、分支合并并检查验收标准后完成工单，并生成独立的 Markdown 完成报告（支持标题、列表、表格、代码块、引用、链接、图片、脚注、定义列表、Callout、details、frontmatter、数学和 mermaid 代码块等）。', {
     ticketId: '工单 ID；省略时使用当前绑定的工单',
-    result: '最终结果和验证',
+    result: '最终 Markdown 结果和验证',
   }),
   ticket_comment: t('工单备注', '给工单流转记录添加说明、阻塞原因或决策。', {
     ticketId: '工单 ID；省略时使用当前绑定的工单',

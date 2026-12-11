@@ -445,6 +445,8 @@ function canvasManagerTeam(manager, sessions = state.sessions) {
       session &&
       session.managerId === manager.id &&
       session.nodeRole !== 'manager' &&
+      session.nodeConfig?.ticketArchitect !== true &&
+      session.nodeConfig?.ticketTask !== true &&
       session.nodeConfig?.knowledge !== true &&
       !session.subagent &&
       !session.archivedAt
@@ -2265,6 +2267,42 @@ function openTicketManagerWindow(managerId) {
   window.open(url.toString(), '_blank');
 }
 
+function openTicketDetailWindow(ticketId, managerId) {
+  const id = String(ticketId || '').trim();
+  if (!id) return;
+  if (window.yah?.openTicketWindow) {
+    Promise.resolve(window.yah.openTicketWindow(id, managerId || '')).catch(
+      (error) => console.error('open ticket window failed', error)
+    );
+    return;
+  }
+  const url = new URL('/ticket.html', location.href);
+  url.searchParams.set('ticketId', id);
+  if (managerId) url.searchParams.set('managerId', managerId);
+  window.open(url.toString(), '_blank');
+}
+
+async function openManagerDraftTicket(managerId) {
+  const id = String(managerId || '').trim();
+  if (!id) return;
+  try {
+    let data = await requestJson(
+      `/api/tickets?managerId=${encodeURIComponent(id)}`
+    );
+    let draft = (data?.tickets || []).find((ticket) => ticket.status === 'draft');
+    if (!draft) {
+      data = await requestJson('/api/tickets', {
+        method: 'POST',
+        body: { managerId: id },
+      });
+      draft = data?.ticket || null;
+    }
+    if (draft?.id) openTicketDetailWindow(draft.id, id);
+  } catch (error) {
+    console.error('open manager draft ticket failed', error);
+  }
+}
+
 const WORKSPACE_TABS = [
   { id: 'interactions', label: '首页' },
   { id: 'tickets', label: '工单' },
@@ -2311,7 +2349,7 @@ function workspaceSetTab(tab, manager, team) {
   }
   if (canvasState.workspacePage === next) return;
   canvasState.workspacePage = next;
-  if (next === 'knowledge') {
+  if (next === 'knowledge' || next === 'interactions') {
     canvasState.inlineDetailOpen = false;
     canvasState.inlineHost?.classList.add('hidden');
     canvasDom.nodes
@@ -2388,9 +2426,12 @@ function workspaceReportCard(report) {
   head.append(el('span', 'workspace-report-time', workspaceReportTime(report.at)));
   card.append(head);
   card.append(el('span', 'workspace-report-title', report.title || '进展报告'));
-  const summary = String(report.summary || '').replace(/\s+/g, ' ').trim();
+  const summary =
+    typeof window.YahMarkdown?.plain === 'function'
+      ? window.YahMarkdown.plain(report.summary || '')
+      : String(report.summary || '').replace(/\s+/g, ' ').trim();
   if (summary) {
-    card.append(el('span', 'workspace-report-summary', summary.slice(0, 220)));
+    card.append(el('span', 'workspace-report-summary', summary.slice(0, 240)));
   }
   const meta = el('span', 'workspace-report-meta');
   const actorTitle = String(report.actor?.title || '').trim();
@@ -2418,20 +2459,21 @@ function workspaceReportCard(report) {
       el('span', 'workspace-report-status', workspaceReportStatus(report.ticketStatus))
     );
   }
+  meta.append(el('span', 'workspace-report-open', '阅读报告'));
   card.append(meta);
-  if (report.ticketId) {
-    card.addEventListener('click', () => {
-      if (window.yah?.openTicketWindow) {
-        Promise.resolve(
-          window.yah.openTicketWindow(report.ticketId, report.managerId || '')
-        ).catch((error) => console.error('open ticket window failed', error));
-        return;
-      }
-      const url = new URL('/ticket.html', location.href);
-      url.searchParams.set('ticketId', report.ticketId);
-      window.open(url.toString(), '_blank');
+  card.addEventListener('click', () => {
+    if (!window.YahMarkdown?.openReport) {
+      console.error('Markdown report viewer is not available');
+      return;
+    }
+    window.YahMarkdown.openReport(report, {
+      ticket: {
+        key: report.ticketKey,
+        title: report.ticketTitle,
+        status: report.ticketStatus,
+      },
     });
-  }
+  });
   return card;
 }
 
@@ -2590,7 +2632,7 @@ function workspaceHomePage(manager, systemNodes) {
   const titleWrap = el('div', 'workspace-home-title-wrap');
   titleWrap.append(el('span', 'workspace-page-title', '首页'));
   titleWrap.append(
-    el('span', 'workspace-page-subtitle', '项目报告与项目经理对话')
+    el('span', 'workspace-page-subtitle', '项目报告 · Markdown 文档')
   );
   const actions = el('div', 'workspace-home-actions');
   const count = el('span', 'workspace-knowledge-count', '报告加载中…');
@@ -2598,26 +2640,24 @@ function workspaceHomePage(manager, systemNodes) {
   refresh.type = 'button';
   actions.append(count, refresh);
   head.append(titleWrap, actions);
+  page.append(head);
 
-  const layout = el('div', 'workspace-home-layout');
-  const chat = el('div', 'workspace-home-chat workspace-inline-target');
-  chat.dataset.chat = manager.id;
-  const reports = el('aside', 'workspace-home-reports');
-  const reportsHead = el('div', 'workspace-home-reports-head');
-  reportsHead.append(el('span', 'workspace-home-reports-title', '进展报告'));
-  const reportsNote = el(
-    'span',
-    'workspace-home-reports-note',
-    '工单的每一次进展都会同步到这里'
-  );
-  reportsHead.append(reportsNote);
-  const list = el('div', 'workspace-home-reports-list');
-  reports.append(reportsHead);
   const pendingSection = workspacePendingSection(systemNodes);
-  if (pendingSection) reports.append(pendingSection);
-  reports.append(list);
-  layout.append(chat, reports);
-  page.append(head, layout);
+  if (pendingSection) page.append(pendingSection);
+
+  const reports = el('section', 'workspace-home-reports workspace-home-reports-full');
+  const reportsHead = el('div', 'workspace-home-reports-head');
+  reportsHead.append(
+    el('span', 'workspace-home-reports-title', '报告流'),
+    el(
+      'span',
+      'workspace-home-reports-note',
+      '每条报告都是独立的 Markdown 说明文档，点击卡片阅读全文'
+    )
+  );
+  const list = el('div', 'workspace-home-reports-list');
+  reports.append(reportsHead, list);
+  page.append(reports);
 
   let signature = '';
   const load = async () => {
@@ -2626,7 +2666,16 @@ function workspaceHomePage(manager, systemNodes) {
         `/api/reports?managerId=${encodeURIComponent(manager.id)}&limit=200`
       );
       const items = Array.isArray(result?.reports) ? result.reports : [];
-      const next = JSON.stringify(items);
+      const next = JSON.stringify(
+        items.map((report) => [
+          report.id,
+          report.kind,
+          report.at,
+          report.title,
+          report.summary,
+          report.note,
+        ])
+      );
       if (next === signature) return;
       signature = next;
       count.textContent = `${items.length} 条`;
@@ -2636,7 +2685,7 @@ function workspaceHomePage(manager, systemNodes) {
           el(
             'div',
             'workspace-dashboard-empty',
-            '还没有报告。项目经理提交工单后，架构师和任务 Agent 的进展会显示在这里。'
+            '还没有报告。在「工单」里打开未开始的临时工单，在「项目经理对话」中提出需求，后续进展会以 Markdown 报告显示在这里。'
           )
         );
         return;
@@ -3261,6 +3310,14 @@ async function ensureWorkspaceTabContent(manager, team, systemNodes) {
       ?.classList.remove('has-inline');
     return;
   }
+  if (tab === 'interactions') {
+    canvasState.inlineDetailOpen = false;
+    canvasState.inlineHost?.classList.add('hidden');
+    canvasDom.nodes
+      ?.querySelector('.workspace-main-list')
+      ?.classList.remove('has-inline');
+    return;
+  }
   if (tab === 'tickets') {
     showInlineFrame(
       `/tickets.html?embed=1&managerId=${encodeURIComponent(manager.id)}`
@@ -3296,16 +3353,11 @@ async function ensureWorkspaceTabContent(manager, team, systemNodes) {
     }
     return;
   }
-  if (
-    canvasState.inlineChatSessionId === manager.id &&
-    canvasState.inlineDetailOpen &&
-    canvasState.inlineActiveFrame?.dataset.readySrc ===
-      inlineChatUrl(manager.id, false, true)
-  ) {
-    placeInlineChatHost();
-    return;
-  }
-  openInlineChat(manager.id, { workspace: true });
+  canvasState.inlineDetailOpen = false;
+  canvasState.inlineHost?.classList.add('hidden');
+  canvasDom.nodes
+    ?.querySelector('.workspace-main-list')
+    ?.classList.remove('has-inline');
 }
 
 function workspaceMain(manager, project, team, systemNodes) {
@@ -3333,7 +3385,7 @@ function workspaceMain(manager, project, team, systemNodes) {
   column.append(workspaceProjectTabs(manager, team, systemNodes));
   if (canvasState.workspacePage === 'interactions') {
     list.append(workspaceHomePage(manager, systemNodes));
-    column.append(list, workspaceProjectComposer('项目经理'));
+    column.append(list);
     return column;
   }
   if (canvasState.workspacePage === 'knowledge') {
@@ -3377,7 +3429,7 @@ function workspaceMain(manager, project, team, systemNodes) {
     return column;
   }
   list.append(workspaceHomePage(manager, systemNodes));
-  column.append(list, workspaceProjectComposer('项目经理'));
+  column.append(list);
   return column;
 }
 
@@ -4152,12 +4204,10 @@ function openInlineChat(sessionId, options = {}) {
   const previousPage = canvasState.workspacePage;
   if (canvasWorkspaceMode()) {
     if (session.nodeRole === 'manager') {
-      state.activeProjectId = session.projectId;
-      canvasState.workspaceProjectId = session.projectId;
-      canvasState.workspaceLevel = 1;
-      canvasState.workspaceTeamId = null;
-      canvasState.workspacePage = 'interactions';
-    } else if (canvasState.workspaceLevel === 2) {
+      void openManagerDraftTicket(session.id);
+      return false;
+    }
+    if (canvasState.workspaceLevel === 2) {
       canvasState.workspaceTeamId = id;
     }
   }

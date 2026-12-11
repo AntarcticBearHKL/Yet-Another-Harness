@@ -247,52 +247,6 @@ function openTicketWindow(id) {
 /* Ticket manager                                                      */
 /* ------------------------------------------------------------------ */
 
-function renderStats(tickets) {
-  const host = document.getElementById('tickets-stats');
-  if (!host) return;
-  clear(host);
-  const stats = [
-    {
-      label: '全部',
-      value: tickets.length,
-      tone: 'idle',
-    },
-    {
-      label: '未开始',
-      value: tickets.filter((ticket) => ticket.status === 'draft').length,
-      tone: 'idle',
-    },
-    {
-      label: '进行中',
-      value: tickets.filter((ticket) =>
-        ['analyzing', 'in_progress'].includes(ticket.status)
-      ).length,
-      tone: 'active',
-    },
-    {
-      label: '待验收',
-      value: tickets.filter((ticket) => ticket.status === 'review').length,
-      tone: 'review',
-    },
-    {
-      label: '已完成',
-      value: tickets.filter((ticket) => ticket.status === 'done').length,
-      tone: 'done',
-    },
-    {
-      label: '阻塞',
-      value: tickets.filter((ticket) => ticket.status === 'blocked').length,
-      tone: 'error',
-    },
-  ];
-  for (const stat of stats) {
-    const card = el('div', `tickets-stat tone-${stat.tone}`);
-    card.append(el('span', 'tickets-stat-value', String(stat.value)));
-    card.append(el('span', 'tickets-stat-label', stat.label));
-    host.append(card);
-  }
-}
-
 function renderTicketRow(ticket) {
   const row = el('button', 'ticket-row');
   row.type = 'button';
@@ -320,7 +274,7 @@ function renderTicketRow(ticket) {
       ticket.architect?.title
         ? `会话：${ticket.architect.title}`
         : ticket.status === 'draft'
-          ? '等待项目经理提交'
+          ? '未开始 · 打开工单继续项目经理对话'
           : '尚未创建架构师'
     )
   );
@@ -352,29 +306,59 @@ function renderTicketRow(ticket) {
   return row;
 }
 
-async function loadTickets() {
-  const subtitle = document.getElementById('tickets-subtitle');
-  const summary = document.getElementById('tickets-summary');
+let allTickets = [];
+let ticketQuery = '';
+
+function ticketMatches(ticket, query) {
+  if (!query) return true;
+  const haystack = [
+    ticket.key,
+    ticket.title,
+    ticket.description,
+    ticket.acceptance,
+    ticket.status,
+    statusLabel(ticket.status),
+    ticket.priority,
+    ticket.architect?.title,
+    ticket.architect?.agentId,
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase();
+  return haystack.includes(query.toLowerCase());
+}
+
+function renderTicketRows() {
   const list = document.getElementById('tickets-list');
   const empty = document.getElementById('tickets-empty');
+  if (!list) return;
+  clear(list);
+  const filtered = allTickets.filter((ticket) =>
+    ticketMatches(ticket, ticketQuery)
+  );
+  for (const ticket of filtered) list.append(renderTicketRow(ticket));
+  if (empty) {
+    empty.textContent = ticketQuery
+      ? '没有匹配的工单。'
+      : '还没有工单。';
+    empty.classList.toggle('hidden', filtered.length > 0);
+  }
+  document.title = `YAH - 工单 · ${filtered.length}`;
+}
+
+async function loadTickets() {
   try {
     const data = await requestJson(
       `/api/tickets?managerId=${encodeURIComponent(managerId)}`
     );
-    const tickets = Array.isArray(data?.tickets) ? data.tickets : [];
-    if (subtitle) {
-      subtitle.textContent = managerId ? '当前项目的工单' : '所有项目工单';
-    }
-    if (summary) summary.textContent = `${tickets.length} 张工单`;
-    renderStats(tickets);
-    if (list) {
-      clear(list);
-      for (const ticket of tickets) list.append(renderTicketRow(ticket));
-    }
-    empty?.classList.toggle('hidden', tickets.length > 0);
-    document.title = `YAH - 工单管理器 · ${tickets.length}`;
+    allTickets = Array.isArray(data?.tickets) ? data.tickets : [];
+    renderTicketRows();
   } catch (error) {
-    if (subtitle) subtitle.textContent = `加载失败：${error.message}`;
+    const empty = document.getElementById('tickets-empty');
+    if (empty) {
+      empty.textContent = `加载失败：${error.message}`;
+      empty.classList.remove('hidden');
+    }
   }
 }
 
@@ -451,12 +435,39 @@ function reportCard(report, options = {}) {
   head.append(el('span', 'ticket-report-time', dateText(report.at)));
   card.append(head);
   if (report.summary) {
-    card.append(el('div', 'ticket-report-summary', report.summary));
+    const summary =
+      typeof window.YahMarkdown?.plain === 'function'
+        ? window.YahMarkdown.plain(report.summary)
+        : String(report.summary).replace(/\s+/g, ' ').trim();
+    card.append(el('div', 'ticket-report-summary', summary));
   }
-  if (report.note) card.append(el('div', 'ticket-report-note', report.note));
+  if (report.note) {
+    const note =
+      typeof window.YahMarkdown?.plain === 'function'
+        ? window.YahMarkdown.plain(report.note)
+        : String(report.note).replace(/\s+/g, ' ').trim();
+    card.append(el('div', 'ticket-report-note', note));
+  }
   card.append(
     el('div', 'ticket-report-actor', actorText(report.actor))
   );
+  const actions = el('div', 'ticket-report-actions');
+  const read = el('button', 'tickets-button', '阅读报告');
+  read.type = 'button';
+  read.addEventListener('click', () => {
+    if (!window.YahMarkdown?.openReport) return;
+    window.YahMarkdown.openReport(
+      {
+        ...report,
+        ticketKey: options.ticket?.key || report.ticketKey || '',
+        ticketTitle: options.ticket?.title || report.ticketTitle || '',
+        ticketStatus: options.ticket?.status || report.ticketStatus || '',
+      },
+      { ticket: options.ticket || null }
+    );
+  });
+  actions.append(read);
+  card.append(actions);
   return card;
 }
 
@@ -472,7 +483,17 @@ function renderReports(ticket, hostId, limit = 0) {
     host.append(el('div', 'tickets-empty', '还没有报告。'));
     return;
   }
-  for (const report of items) host.append(reportCard(report));
+  for (const report of items) {
+    host.append(
+      reportCard(report, {
+        ticket: {
+          key: ticket.key,
+          title: ticket.title,
+          status: ticket.status,
+        },
+      })
+    );
+  }
 }
 
 function renderTaskOverview(ticket) {
@@ -581,9 +602,29 @@ function renderTicket(ticket) {
   }
   const architectAgent = document.getElementById('ticket-architect-agent');
   if (architectAgent) {
-    architectAgent.textContent = ticket.architect?.sessionId
-      ? `${ticket.architect.title || '架构师'} · ${ticket.architect.agentId || ''}`
-      : '尚未创建';
+    architectAgent.textContent =
+      ticket.status === 'draft'
+        ? '项目经理 · 当前对话绑定这张临时工单'
+        : ticket.architect?.sessionId
+          ? `${ticket.architect.title || '架构师'} · ${ticket.architect.agentId || ''}`
+          : '尚未创建';
+  }
+  const draft = ticket.status === 'draft';
+  const conversationTab = document.getElementById('ticket-conversation-tab');
+  if (conversationTab) {
+    conversationTab.textContent = draft ? '项目经理对话' : '架构师对话';
+  }
+  const conversationLabel = document.getElementById('ticket-conversation-label');
+  if (conversationLabel) {
+    conversationLabel.textContent = draft ? '项目经理对话' : '架构师对话';
+  }
+  const conversationComposer = document.getElementById('ticket-conversation-composer');
+  conversationComposer?.classList.toggle('hidden', !draft);
+  const conversationInput = document.getElementById('ticket-conversation-input');
+  if (conversationInput) {
+    conversationInput.placeholder = draft
+      ? '继续和项目经理对话…'
+      : '这个对话由系统驱动';
   }
   renderTaskOverview(ticket);
   renderReports(ticket, 'ticket-recent-reports', 3);
@@ -774,11 +815,15 @@ async function fetchSession(sessionId) {
   return data?.session || null;
 }
 
-async function mountConversation(host, sessionId) {
+async function mountConversation(host, sessionId, options = {}) {
   if (!host || !sessionId) return;
   try {
     const session = await fetchSession(sessionId);
-    if (session) renderTranscript(host, session);
+    if (!session) return;
+    if (Number.isInteger(options.sliceFrom) && options.sliceFrom > 0) {
+      session.msgs = (session.msgs || []).slice(options.sliceFrom);
+    }
+    renderTranscript(host, session);
   } catch (error) {
     host.dataset.signature = '';
     clear(host);
@@ -832,7 +877,10 @@ async function renderSystemPrompt(host, sessionId, agentId = '') {
 }
 
 async function loadArchitectPanel(ticket) {
-  const sessionId = ticket?.architect?.sessionId;
+  const draft = ticket?.status === 'draft';
+  const sessionId = draft
+    ? ticket?.managerId
+    : ticket?.architect?.sessionId;
   const convo = document.getElementById('ticket-architect-convo');
   const system = document.getElementById('ticket-architect-system');
   if (!sessionId) {
@@ -842,15 +890,34 @@ async function loadArchitectPanel(ticket) {
         el(
           'div',
           'tickets-empty',
-          '这张工单还没有架构师。项目经理提交需求后会自动创建。'
+          '这张工单还没有可查看的对话。'
         )
       );
     }
     if (system) clear(system);
     return;
   }
+  if (
+    draft &&
+    (ticket.draftStartSeq === null || ticket.draftStartSeq === undefined)
+  ) {
+    if (system) clear(system);
+    if (convo) {
+      clear(convo);
+      convo.append(
+        el(
+          'div',
+          'tickets-empty',
+          '这是新的项目经理对话。在下面输入需求后，对话会从这里开始。'
+        )
+      );
+    }
+    return;
+  }
   if (system) void renderSystemPrompt(system, sessionId);
-  await mountConversation(convo, sessionId);
+  await mountConversation(convo, sessionId, {
+    sliceFrom: draft ? Number(ticket.draftStartSeq) || 0 : 0,
+  });
 }
 
 function renderTaskList(ticket) {
@@ -915,12 +982,6 @@ async function renderTaskDetail(ticket) {
       )
     );
     head.append(titleWrap);
-    const actions = el('div', 'ticket-convo-actions');
-    const open = el('button', 'tickets-button', '打开任务对话');
-    open.type = 'button';
-    open.addEventListener('click', () => openSessionWindow(sessionId));
-    actions.append(open);
-    head.append(actions);
     host.append(head);
 
     const meta = el('div', 'ticket-task-detail-meta');
@@ -1055,10 +1116,50 @@ function retryTicket() {
     });
 }
 
+async function sendConversationMessage() {
+  const ticket = currentTicket;
+  if (!ticket || ticket.status !== 'draft') return;
+  const input = document.getElementById('ticket-conversation-input');
+  const send = document.getElementById('ticket-conversation-send');
+  const status = document.getElementById('ticket-conversation-status');
+  const value = String(input?.value || '').trim();
+  if (!value) {
+    input?.focus();
+    return;
+  }
+  if (send) send.disabled = true;
+  if (status) status.textContent = '正在发送…';
+  try {
+    await requestJson('/api/send', {
+      method: 'POST',
+      body: JSON.stringify({
+        chatId: ticket.managerId,
+        text: value,
+        requestId: `ticket-chat-${Date.now()}-${Math.random()
+          .toString(36)
+          .slice(2, 8)}`,
+      }),
+    });
+    if (input) input.value = '';
+    if (status) status.textContent = '已发送，等待项目经理回复…';
+    setTimeout(() => {
+      detailSignature = '';
+      void loadTicket();
+      if (currentTicket) void loadArchitectPanel(currentTicket);
+    }, 500);
+  } catch (error) {
+    if (status) status.textContent = error.message;
+  } finally {
+    if (send) send.disabled = false;
+    input?.focus();
+  }
+}
+
 function initManager() {
   bindTitlebar();
-  document.getElementById('tickets-refresh')?.addEventListener('click', () => {
-    void loadTickets();
+  document.getElementById('tickets-search')?.addEventListener('input', (event) => {
+    ticketQuery = String(event.target?.value || '').trim();
+    renderTicketRows();
   });
   void loadTickets();
   setInterval(() => void loadTickets(), 2000);
@@ -1077,16 +1178,21 @@ function initTicket() {
     window.open(url.toString(), '_blank');
   });
   document
-    .getElementById('ticket-architect-open')
-    ?.addEventListener('click', () => {
-      openSessionWindow(currentTicket?.architect?.sessionId);
-    });
-  document
     .getElementById('ticket-architect-refresh')
     ?.addEventListener('click', () => {
       detailSignature = '';
       void loadTicket();
       if (currentTicket) void loadArchitectPanel(currentTicket);
+    });
+  document
+    .getElementById('ticket-conversation-send')
+    ?.addEventListener('click', () => void sendConversationMessage());
+  document
+    .getElementById('ticket-conversation-input')
+    ?.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
+      event.preventDefault();
+      void sendConversationMessage();
     });
   for (const button of document.querySelectorAll('.ticket-tab')) {
     button.addEventListener('click', () => setTab(button.dataset.tab));

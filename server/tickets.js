@@ -219,9 +219,10 @@ function createTicketService({
       at: Date.now(),
       actor: actor || actorFor(null),
       kind: String(kind || 'report'),
+      format: 'markdown',
       title: clip(title || '进展报告', 300),
-      summary: clip(summary || '', 6000),
-      note: clip(note || '', 6000),
+      summary: clip(summary || '', 32000),
+      note: clip(note || '', 16000),
     });
     ticket.reports = ticket.reports.slice(-300);
   }
@@ -402,7 +403,7 @@ function createTicketService({
       updatedAt: Date.now(),
       createdBy: actorFor(manager),
       architect: null,
-      draftStartSeq: null,
+      draftStartSeq: Array.isArray(manager.msgs) ? manager.msgs.length : 0,
       result: '',
       flow: [],
       reports: [],
@@ -977,7 +978,7 @@ function createTicketService({
           .join('、')}`
       );
     }
-    const result = text(input.result, 20000);
+    const result = text(input.result, 32000);
     return updateTicket(ticket.id, (entry) => {
       entry.status = 'done';
       entry.result = result || entry.result || '已完成';
@@ -1015,7 +1016,7 @@ function createTicketService({
       throw new Error('session is not bound to this ticket');
     }
     const title = text(input.title, 300) || '进展报告';
-    const summary = text(input.summary || input.text, 16000);
+    const summary = text(input.summary || input.text, 32000);
     if (!summary) throw new Error('report summary is required');
     return updateTicket(ticket.id, (entry) => {
       pushReport(
@@ -1051,7 +1052,7 @@ function createTicketService({
       throw new Error('session is not bound to this ticket');
     }
     const title = text(input.title, 300) || '进展更新';
-    const summary = text(input.summary || input.text, 16000);
+    const summary = text(input.summary || input.text, 32000);
     if (!summary) throw new Error('progress summary is required');
     const wantedStatus = ['in_progress', 'review', 'blocked'].includes(
       input.status

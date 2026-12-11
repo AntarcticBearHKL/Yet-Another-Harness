@@ -44,10 +44,50 @@ body.embed-ticket-window .tickets-shell {
 }
 
 .tickets-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
   max-width: 1180px;
   width: 100%;
   margin: 0 auto;
+  overflow: hidden;
+}
+
+.tickets-search-wrap {
+  flex: none;
+}
+
+.tickets-search {
+  width: 100%;
+  height: 38px;
+  box-sizing: border-box;
+  padding: 0 13px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  outline: none;
+}
+
+.tickets-search::placeholder {
+  color: var(--faint);
+}
+
+.tickets-search:focus {
+  border-color: rgba(185, 111, 61, 0.48);
+}
+
+#tickets-list {
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
+  padding-bottom: 16px;
+}
+
+#tickets-list:empty {
+  display: none;
 }
 
 .ticket-shell {
@@ -990,6 +1030,61 @@ body.embed-ticket-window .tickets-shell {
 .ticket-report-actor {
   color: var(--faint);
   font-size: 9.5px;
+}
+
+.ticket-report-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.ticket-conversation-composer {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-card);
+}
+
+.ticket-conversation-input {
+  width: 100%;
+  min-height: 54px;
+  max-height: 140px;
+  box-sizing: border-box;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.5;
+  outline: none;
+  resize: vertical;
+}
+
+.ticket-conversation-input:focus {
+  border-color: rgba(185, 111, 61, 0.5);
+}
+
+.ticket-conversation-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ticket-conversation-status {
+  flex: 1;
+  color: var(--faint);
+  font-size: 10px;
+}
+
+.tickets-button.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
 }
 
 /* ------------------------------ flow ------------------------------- */
