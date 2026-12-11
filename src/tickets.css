@@ -1059,6 +1059,15 @@ body.embed-ticket-window .tickets-shell {
   padding: 6px 10px;
 }
 
+summary.convo-tool-head {
+  cursor: pointer;
+  list-style: none;
+}
+
+summary.convo-tool-head::-webkit-details-marker {
+  display: none;
+}
+
 .convo-args {
   border-top: 1px solid rgba(74, 54, 40, 0.08);
 }

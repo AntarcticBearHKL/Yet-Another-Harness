@@ -117,16 +117,19 @@ function stepBlock(step) {
     return body ? el('div', 'convo-text', body) : null;
   }
   if (step.kind === 'call') {
-    const wrap = el('div', 'convo-tool');
-    const head = el('div', 'convo-tool-head');
-    head.append(
+    const details = document.createElement('details');
+    details.className = 'convo-tool';
+    const summary = document.createElement('summary');
+    summary.className = 'convo-tool-head';
+    summary.append(
       el('span', 'convo-step-label', '工具调用'),
-      el('span', 'convo-tool-name', step.name || '')
+      el('span', 'convo-tool-name', step.name || ''),
+      el('span', 'convo-step-meta', '参数')
     );
-    wrap.append(head);
+    details.append(summary);
     const args = prettyArgs(step.arguments);
-    if (args) wrap.append(el('pre', 'convo-pre convo-args', args));
-    return wrap;
+    if (args) details.append(el('pre', 'convo-pre convo-args', args));
+    return details;
   }
   if (step.kind === 'result') {
     const details = document.createElement('details');
