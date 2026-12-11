@@ -4296,7 +4296,7 @@ function resetManagerWorkspace(managerId) {
   );
   if (!manager) return;
   openConfirm({
-    text: '清空这个项目的所有记录？项目经理对话、工单架构师与任务对话、交互项、后台和审批记录都会清空，项目本身保留。',
+    text: '清空这个项目的所有记录？主题思考、工单架构师与任务对话、交互项、后台和审批记录都会清空，项目本身保留。',
     action: async () => {
       await window.flushChats?.();
       try {

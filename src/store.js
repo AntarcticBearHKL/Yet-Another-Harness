@@ -2108,6 +2108,39 @@ function appendMessage(sessionId, role, text, request, usage = null, images = nu
   return seq;
 }
 
+function truncateSessionMessages(sessionId, fromSeq) {
+  const id = String(sessionId || '').trim();
+  if (!id) return 0;
+  const seq = Math.max(0, Math.round(Number(fromSeq) || 0));
+  const database = openDb();
+  database.exec('BEGIN IMMEDIATE');
+  try {
+    database
+      .prepare('DELETE FROM steps WHERE session_id = ? AND message_seq >= ?')
+      .run(id, seq);
+    database
+      .prepare('DELETE FROM requests WHERE session_id = ? AND message_seq >= ?')
+      .run(id, seq);
+    const result = database
+      .prepare('DELETE FROM messages WHERE session_id = ? AND seq >= ?')
+      .run(id, seq);
+    database
+      .prepare(
+        'UPDATE sessions SET compaction = NULL, updated_at = ? WHERE id = ?'
+      )
+      .run(Date.now(), id);
+    database.exec('COMMIT');
+    return Number(result.changes) || 0;
+  } catch (error) {
+    try {
+      database.exec('ROLLBACK');
+    } catch {
+      /* ignore */
+    }
+    throw error;
+  }
+}
+
 function replaceSessionMessages(sessionId, messages) {
   const id = String(sessionId || '').trim();
   if (!id) return [];
@@ -2831,6 +2864,7 @@ module.exports = {
   cleanupOrphans,
   appendMessage,
   replaceSessionMessages,
+  truncateSessionMessages,
   createSession,
   getSession,
   getProject,

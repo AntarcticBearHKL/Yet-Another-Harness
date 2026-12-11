@@ -498,7 +498,7 @@ function createTicketService({
       pendingReview: false,
     };
     pushFlow(ticket, 'draft', actorFor(manager), '建立临时工单', {
-      note: '项目经理对话绑定的临时工单，提交后转正。',
+      note: '项目经理主题思考绑定的临时工单，提交后转正。',
     });
     state.tickets.push(ticket);
     writeState(state);
@@ -1543,6 +1543,103 @@ function createTicketService({
     watchers.clear();
   }
 
+  function unwatchSession(sessionId) {
+    const watcher = watchers.get(sessionId);
+    if (!watcher) return;
+    try {
+      watcher.unsubscribe?.();
+    } catch {
+      /* ignore */
+    }
+    watchers.delete(sessionId);
+  }
+
+  function deleteTicket(ticketId) {
+    const ticket = get(ticketId);
+    if (!ticket) throw new Error('ticket not found');
+    const sessionIds = new Set();
+    if (ticket.architect?.sessionId) sessionIds.add(ticket.architect.sessionId);
+    for (const task of ticket.tasks || []) {
+      if (task.sessionId) sessionIds.add(task.sessionId);
+    }
+    if (ticket.status === 'draft' && ticket.managerId) {
+      sessionIds.add(ticket.managerId);
+    }
+    const sessionList = [...sessionIds];
+    if (sessionList.length > 0) {
+      try {
+        runner.cancelSessionRuns?.(sessionList);
+      } catch {
+        /* ignore */
+      }
+    }
+    for (const sessionId of ticket.architect?.sessionId
+      ? [ticket.architect.sessionId]
+      : []) {
+      try {
+        sessionStore.deleteSessionsTree(sessionId);
+      } catch (error) {
+        console.error('delete ticket architect session failed', error);
+      }
+      unwatchSession(sessionId);
+    }
+    for (const task of ticket.tasks || []) {
+      if (!task.sessionId) continue;
+      try {
+        sessionStore.deleteSessionsTree(task.sessionId);
+      } catch (error) {
+        console.error('delete ticket task session failed', error);
+      }
+      unwatchSession(task.sessionId);
+    }
+    if (
+      ticket.status === 'draft' &&
+      ticket.managerId &&
+      Number.isFinite(Number(ticket.draftStartSeq))
+    ) {
+      try {
+        sessionStore.truncateSessionMessages(
+          ticket.managerId,
+          Math.max(0, Number(ticket.draftStartSeq))
+        );
+      } catch (error) {
+        console.error('truncate ticket conversation failed', error);
+      }
+    }
+    try {
+      for (const node of sessionStore.listSystemNodes(ticket.managerId)) {
+        if (
+          (node.sessionId && sessionIds.has(node.sessionId)) ||
+          (node.taskId && (ticket.tasks || []).some((task) => task.id === node.taskId))
+        ) {
+          sessionStore.deleteSystemNode(node.id);
+        }
+      }
+    } catch (error) {
+      console.error('delete ticket system nodes failed', error);
+    }
+    titleJobs.delete(ticket.id);
+    const state = readState();
+    state.tickets = state.tickets.filter((item) => item.id !== ticket.id);
+    writeState(state);
+    if (ticket.status === 'draft' && ticket.managerId) {
+      try {
+        ensureDraft(ticket.managerId);
+      } catch (error) {
+        console.error('create next draft after delete failed', error);
+      }
+    }
+    notifyTicket({ id: null, managerId: ticket.managerId });
+    notifyWorknodes(ticket.managerId);
+    return {
+      ok: true,
+      id: ticket.id,
+      key: ticket.key,
+      managerId: ticket.managerId,
+      sessions: [...sessionIds],
+    };
+  }
+
   function removeForManager(managerId) {
     const id = String(managerId || '').trim();
     if (!id) return 0;
@@ -1574,6 +1671,7 @@ function createTicketService({
     answer,
     comment,
     retry,
+    deleteTicket,
     removeForManager,
     start,
     stop,

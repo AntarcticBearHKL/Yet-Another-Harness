@@ -247,11 +247,73 @@ function openTicketWindow(id) {
 /* Ticket manager                                                      */
 /* ------------------------------------------------------------------ */
 
+let ticketContextMenu = null;
+
+function closeTicketContextMenu() {
+  if (!ticketContextMenu) return;
+  const menu = ticketContextMenu;
+  ticketContextMenu = null;
+  menu.remove();
+  document.removeEventListener('click', closeTicketContextMenu);
+  document.removeEventListener('keydown', ticketContextMenuKey);
+}
+
+function ticketContextMenuKey(event) {
+  if (event.key === 'Escape') closeTicketContextMenu();
+}
+
+function showTicketContextMenu(event, ticket) {
+  closeTicketContextMenu();
+  const menu = el('div', 'ticket-context-menu');
+  menu.setAttribute('role', 'menu');
+  const remove = el('button', 'ticket-context-item danger', '删除工单');
+  remove.type = 'button';
+  remove.setAttribute('role', 'menuitem');
+  remove.addEventListener('click', async (clickEvent) => {
+    clickEvent.stopPropagation();
+    closeTicketContextMenu();
+    const label = `${ticket.key}「${ticket.title}」`;
+    const confirmed = window.confirm(
+      `删除工单 ${label}？相关架构师 / 任务对话和报告都会一起删除。`
+    );
+    if (!confirmed) return;
+    try {
+      await requestJson(`/api/tickets/${encodeURIComponent(ticket.id)}`, {
+        method: 'DELETE',
+      });
+      await loadTickets();
+    } catch (error) {
+      window.alert(error.message);
+    }
+  });
+  menu.append(remove);
+  menu.style.left = `${Math.max(8, event.clientX)}px`;
+  menu.style.top = `${Math.max(8, event.clientY)}px`;
+  document.body.append(menu);
+  const rect = menu.getBoundingClientRect();
+  if (rect.right > window.innerWidth - 8) {
+    menu.style.left = `${Math.max(8, window.innerWidth - rect.width - 8)}px`;
+  }
+  if (rect.bottom > window.innerHeight - 8) {
+    menu.style.top = `${Math.max(8, window.innerHeight - rect.height - 8)}px`;
+  }
+  window.requestAnimationFrame(() => {
+    document.addEventListener('click', closeTicketContextMenu);
+    document.addEventListener('keydown', ticketContextMenuKey);
+  });
+  ticketContextMenu = menu;
+}
+
 function renderTicketRow(ticket) {
   const row = el('button', 'ticket-row');
   row.type = 'button';
   row.classList.add(`tone-${statusTone(ticket.status)}`);
   row.addEventListener('click', () => openTicketWindow(ticket.id));
+  row.addEventListener('contextmenu', (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    showTicketContextMenu(event, ticket);
+  });
 
   const main = el('div', 'ticket-row-main');
   const head = el('div', 'ticket-row-head');
@@ -276,7 +338,7 @@ function renderTicketRow(ticket) {
       ticket.architect?.title
         ? `会话：${ticket.architect.title}`
         : ticket.status === 'draft'
-          ? '未开始 · 打开工单继续项目经理对话'
+          ? '未开始 · 打开工单查看主题思考'
           : '尚未创建架构师'
     )
   );
@@ -615,23 +677,10 @@ function renderTicket(ticket) {
           ? `${ticket.architect.title || '架构师'} · ${ticket.architect.agentId || ''}`
           : '尚未创建';
   }
-  const draft = ticket.status === 'draft';
   const conversationTab = document.getElementById('ticket-conversation-tab');
-  if (conversationTab) {
-    conversationTab.textContent = draft ? '项目经理对话' : '架构师对话';
-  }
+  if (conversationTab) conversationTab.textContent = '主题思考';
   const conversationLabel = document.getElementById('ticket-conversation-label');
-  if (conversationLabel) {
-    conversationLabel.textContent = draft ? '项目经理对话' : '架构师对话';
-  }
-  const conversationComposer = document.getElementById('ticket-conversation-composer');
-  conversationComposer?.classList.toggle('hidden', !draft);
-  const conversationInput = document.getElementById('ticket-conversation-input');
-  if (conversationInput) {
-    conversationInput.placeholder = draft
-      ? '继续和项目经理对话…'
-      : '这个对话由系统驱动';
-  }
+  if (conversationLabel) conversationLabel.textContent = '主题思考';
   renderTaskOverview(ticket);
   renderReports(ticket, 'ticket-recent-reports', 3);
   renderReports(ticket, 'ticket-reports');
@@ -770,7 +819,11 @@ function renderTranscript(host, session) {
   clear(host);
   if (messages.length === 0) {
     host.append(
-      el('div', 'tickets-empty', '这个会话还没有消息。发送第一条消息后，完整的系统提示词、思考和工具调用会显示在这里。')
+      el(
+        'div',
+        'tickets-empty',
+        '还没有主题思考。从首页发起需求后，完整的系统提示词、思考和工具调用会显示在这里。'
+      )
     );
     return;
   }
@@ -914,7 +967,7 @@ async function loadArchitectPanel(ticket) {
         el(
           'div',
           'tickets-empty',
-          '这是新的项目经理对话。在下面输入需求后，对话会从这里开始。'
+          '这里会显示这张工单的主题思考。请从首页底部输入新的需求。'
         )
       );
     }
@@ -1122,45 +1175,6 @@ function retryTicket() {
     });
 }
 
-async function sendConversationMessage() {
-  const ticket = currentTicket;
-  if (!ticket || ticket.status !== 'draft') return;
-  const input = document.getElementById('ticket-conversation-input');
-  const send = document.getElementById('ticket-conversation-send');
-  const status = document.getElementById('ticket-conversation-status');
-  const value = String(input?.value || '').trim();
-  if (!value) {
-    input?.focus();
-    return;
-  }
-  if (send) send.disabled = true;
-  if (status) status.textContent = '正在发送…';
-  try {
-    await requestJson('/api/send', {
-      method: 'POST',
-      body: JSON.stringify({
-        chatId: ticket.managerId,
-        text: value,
-        requestId: `ticket-chat-${Date.now()}-${Math.random()
-          .toString(36)
-          .slice(2, 8)}`,
-      }),
-    });
-    if (input) input.value = '';
-    if (status) status.textContent = '已发送，等待项目经理回复…';
-    setTimeout(() => {
-      detailSignature = '';
-      void loadTicket();
-      if (currentTicket) void loadArchitectPanel(currentTicket);
-    }, 500);
-  } catch (error) {
-    if (status) status.textContent = error.message;
-  } finally {
-    if (send) send.disabled = false;
-    input?.focus();
-  }
-}
-
 function initManager() {
   bindTitlebar();
   document.getElementById('tickets-search')?.addEventListener('input', (event) => {
@@ -1189,16 +1203,6 @@ function initTicket() {
       detailSignature = '';
       void loadTicket();
       if (currentTicket) void loadArchitectPanel(currentTicket);
-    });
-  document
-    .getElementById('ticket-conversation-send')
-    ?.addEventListener('click', () => void sendConversationMessage());
-  document
-    .getElementById('ticket-conversation-input')
-    ?.addEventListener('keydown', (event) => {
-      if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
-      event.preventDefault();
-      void sendConversationMessage();
     });
   for (const button of document.querySelectorAll('.ticket-tab')) {
     button.addEventListener('click', () => setTab(button.dataset.tab));

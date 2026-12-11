@@ -1319,6 +1319,27 @@ function handleApi(req, res, url) {
     return true;
   }
 
+  if (
+    req.method === 'DELETE' &&
+    pathname.startsWith('/api/tickets/') &&
+    !pathname.startsWith('/api/tickets/detail/')
+  ) {
+    const ticketId = decodeURIComponent(
+      pathname.slice('/api/tickets/'.length)
+    ).replace(/\/+$/, '');
+    if (!ticketId) {
+      sendJson(res, 400, { error: 'ticketId is required' });
+      return true;
+    }
+    try {
+      const result = ticketService.deleteTicket(ticketId);
+      sendJson(res, 200, result);
+    } catch (error) {
+      sendJson(res, 404, { error: error.message });
+    }
+    return true;
+  }
+
   if (req.method === 'POST' && pathname === '/api/tickets/retry') {
     readJson(req)
       .then((body) => {

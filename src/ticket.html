@@ -21,37 +21,37 @@
       </div>
     </header>
     <main class="ticket-shell">
-      <header class="ticket-top">
-        <div class="ticket-top-main">
-          <div id="ticket-key" class="tickets-kicker">TICKET</div>
-          <h1 id="ticket-title">加载中…</h1>
-          <div id="ticket-meta" class="ticket-meta"></div>
-        </div>
-        <div class="ticket-top-side">
-          <span id="ticket-status" class="ticket-status">-</span>
-          <div class="ticket-top-buttons">
-            <button id="ticket-manager" class="tickets-button" type="button">工单列表</button>
-            <button id="ticket-retry" class="tickets-button hidden" type="button">重新开始</button>
-          </div>
-        </div>
-      </header>
-      <div class="ticket-progress-wrap">
-        <div class="ticket-progress-head">
-          <span>整体进度</span>
-          <span id="ticket-progress-value">0%</span>
-        </div>
-        <div class="ticket-progress"><span id="ticket-progress-bar"></span></div>
-      </div>
-
       <nav id="ticket-tabs" class="ticket-tabs">
         <button class="ticket-tab active" type="button" data-tab="overview">概览</button>
-        <button id="ticket-conversation-tab" class="ticket-tab" type="button" data-tab="architect">项目经理对话</button>
+        <button id="ticket-conversation-tab" class="ticket-tab" type="button" data-tab="architect">主题思考</button>
         <button class="ticket-tab" type="button" data-tab="tasks">任务</button>
         <button class="ticket-tab" type="button" data-tab="reports">报告</button>
         <button class="ticket-tab" type="button" data-tab="flow">流转</button>
       </nav>
 
       <section id="ticket-panel-overview" class="ticket-panel-view active">
+        <div class="ticket-overview-head">
+          <div class="ticket-overview-main">
+            <div id="ticket-key" class="tickets-kicker">TICKET</div>
+            <h1 id="ticket-title">加载中…</h1>
+            <div id="ticket-meta" class="ticket-meta"></div>
+            <div class="ticket-progress-wrap ticket-overview-progress">
+              <div class="ticket-progress-head">
+                <span>整体进度</span>
+                <span id="ticket-progress-value">0%</span>
+              </div>
+              <div class="ticket-progress"><span id="ticket-progress-bar"></span></div>
+            </div>
+          </div>
+          <div class="ticket-overview-side">
+            <span id="ticket-status" class="ticket-status">-</span>
+            <div class="ticket-top-buttons">
+              <button id="ticket-manager" class="tickets-button" type="button">工单列表</button>
+              <button id="ticket-retry" class="tickets-button hidden" type="button">重新开始</button>
+            </div>
+          </div>
+        </div>
+
         <div class="ticket-overview-grid">
           <article class="ticket-panel">
             <h2>目标</h2>
@@ -85,7 +85,7 @@
       <section id="ticket-panel-architect" class="ticket-panel-view">
         <div class="ticket-convo-head">
           <div class="ticket-convo-title">
-            <span id="ticket-conversation-label" class="ticket-convo-label">项目经理对话</span>
+            <span id="ticket-conversation-label" class="ticket-convo-label">主题思考</span>
             <span id="ticket-architect-agent" class="ticket-chip">—</span>
           </div>
           <div class="ticket-convo-actions">
@@ -94,13 +94,6 @@
         </div>
         <div id="ticket-architect-system" class="ticket-system-host"></div>
         <div id="ticket-architect-convo" class="ticket-convo"></div>
-        <div id="ticket-conversation-composer" class="ticket-conversation-composer hidden">
-          <textarea id="ticket-conversation-input" class="ticket-conversation-input" rows="2" placeholder="继续和项目经理对话…"></textarea>
-          <div class="ticket-conversation-foot">
-            <span id="ticket-conversation-status" class="ticket-conversation-status"></span>
-            <button id="ticket-conversation-send" class="tickets-button primary" type="button">发送</button>
-          </div>
-        </div>
       </section>
 
       <section id="ticket-panel-tasks" class="ticket-panel-view">
