@@ -62,13 +62,13 @@ YAH 是 `D:\Dev\Harness\yah` 里的 Electron 聊天 harness，保留原来 minih
 - 对话面板里按 Space 总是打开输入框（焦点在按钮 / 消息块上时也一样，不会触发折叠或按钮点击）；输入框为空或只有空格、且没有挂 Skill 时，再按 Space 关闭输入框；有文字或已挂 Skill 时 Space 才作为空格
 - 所有带确认按钮的弹窗按 Space 等于点击确认按钮：删除确认的 `Delete`、重命名的 `Save`、项目的 `Create / Save`、Goal 的 `Start Goal`、Skill 参数的 `Attach`、工具授权的 `允许一次`、设置的 `Done`、MCP 服务器表单的 `Save`；焦点在输入框 / 文本域 / 下拉框里时 Space 仍然是空格，项目目录拖放区这类自己处理 Space 的控件保持原行为
 - 后台服务：LLM 用 `background_start` 在项目里启动持续运行的服务（dev server、watcher、`npm run dev` 等），每次必须附 `note` 简洁说明用途；工具只返回 id、备注和运行状态，不返回输出或执行结果，服务结束时也不会把任何内容送回对话。服务按项目保存，不属于某个对话；顶部「后台任务」tab 显示统一的后台管理页，列出每个服务的备注、创建者、命令和运行状态，创建者或管理员（项目经理 / 人）可以停止对应服务；`background_list` / `background_stop` 用于列出和停止，旧的 `background_output` / `background_cancel` / `monitor_output` 已删除。工具面板里是「后台」分类
-- 角色：Subagent 分组包含知识管理、架构师、信息收集、程序员、测试员、文档写作、代码审查；没有调度器。项目经理负责前台对话和提交工单；每张工单有自己的架构师会话；架构师把工单拆成任务，每个任务是一个独立对话并可以选择不同 Agent；知识管理负责读取项目文件和 Git 变化并维护项目知识 JSON
+- 角色：Subagent 分组包含架构师、信息收集、程序员、测试员、文档写作、代码审查；没有调度器，也没有知识管理 Agent。项目经理负责前台对话和提交工单；每张工单有自己的架构师会话；架构师把工单拆成任务，每个任务是一个独立对话并可以选择不同 Agent；项目知识由架构师和相关任务 Agent 通过 knowledge 工具维护
 - `/fork` 系统 Skill：在当前工作目录把当前对话分叉成新的可编辑对话，命名 `#n-对话名`，原对话保持不变；在输入框输入 `/fork [名字]` 或从斜杠列表选择
 - 工单系统：项目经理的对话绑定一张临时工单（状态「未开始」）。需求确定后，项目经理调用 `ticket_submit`；这一段对话被固定成正式工单，并生成只在上下文中的专属架构师会话。架构师可以直接创建一个任务完成全部工作，也可以拆成多个任务；每个任务有自己的对话、Agent、工具集、worktree 和分支。任务结束后架构师检查输出，可以修改下一次的 prompt / Agent 并继续同一个任务，验收后合并分支并 `ticket_complete`。工单数据存在 `%APPDATA%\yah\tickets.json`
 - 工单管理器：顶部「工单」tab 内嵌工单管理器，只有一个搜索框和工单列表；搜索框在当前项目的所有工单里按编号、标题、描述、状态、优先级和架构师搜索，列表实时刷新。点击任意工单打开详情窗口，包含概览、项目经理 / 架构师对话、任务、报告和流转。对话页会显示完整的系统提示词、Agent 工具列表、每一轮思考、工具调用参数、工具结果和最终回复；任务页可以为每个任务切换查看所选 Agent 的系统提示词和任务对话
 - 工单工具：工具面板的「工单」分类包含 `ticket_submit`、`ticket_list`、`ticket_get`、`ticket_report`、`ticket_progress`、`ticket_question`、`ticket_comment`、`ticket_task_create`、`ticket_task_update`、`ticket_task_run`、`ticket_task_complete`、`ticket_complete`；`ticket_dispatch`、`ticket_split`、`ticket_assign_subtask`、`ticket_complete_subtask` 已删除，旧的 Agile、Backlog、mission、test_report、report_write 也不再存在
 - 用户看不到架构师和任务 Agent 的对话，所以所有需要同步的东西都必须变成报告：`ticket_progress` 在做出成果但工单还没完成时写进展并更新状态；`ticket_report` 记录决策、验证和阻塞；`ticket_question` 提问并把问题和用户回答都写成报告；`ticket_complete` 正式完成时生成完成报告。报告是独立的 Markdown 说明文档，不是打开工单的快捷方式；点击报告卡会打开 Markdown 阅读器，可复制或下载 `.md` 文件。支持标题、段落、粗体/斜体/删除线/高亮、行内代码、带语言代码块、有序/无序/嵌套/任务列表、GFM 表格、引用、链接/自动链接/引用链接、图片、分隔线、脚注、定义列表、Callout、details、frontmatter、数学、mermaid 代码块和安全 HTML。首页报告流按提交 / 进展 / 任务 / 结果 / 验收 / 提问 / 回答 / 完成 / 错误显示对应标签
-- 项目知识：项目知识是项目的说明书 / TDD，保存在每个项目第一个目录的 `.yah/knowledge.json`。顶部「项目知识」tab 支持搜索、按 key 分组、分页、格式化 JSON 树查看和按 key 新建 / 编辑 / 删除，适合上万条知识；值支持纯文本或 JSON。`knowledge_get` / `knowledge_update` / `knowledge_delete` 给 Agent 使用；「知识管理」Agent 可以读取项目文件、查看 Git 状态和 diff，并随时更新项目知识。发现知识不正确或过时时，应通过工单提交修正，而不是让 Agent 猜测
+- 项目知识：项目知识是项目的说明书 / TDD，保存在每个项目第一个目录的 `.yah/knowledge.json`。顶部「项目知识」tab 顶部只有一个大搜索栏，下面是一条一条的知识条目，点击条目查看格式化 JSON、编辑已有值或删除；没有手工新建知识的功能，也没有知识 Agent。知识条目由架构师和相关任务 Agent 通过 `knowledge_get` / `knowledge_update` / `knowledge_delete` 维护；发现知识不正确或过时时，应通过工单提交修正，而不是让 Agent 猜测
 - 系统 node：项目经理启动后自动创建后台管理 node；文件访问审批会生成审批 node，工单架构师 / 任务 Agent 的提问会生成询问 node。首页右侧显示待处理审批和询问，可以直接允许 / 拒绝，或打开对应对话回答。调度器已删除，工单流转由工单服务和工单架构师 / 任务 Agent 的工单工具驱动
 - 「团队」tab 只列出独立工作节点，不显示工单内部的架构师 / 任务对话；所有工单对话都在工单详情的「项目经理对话 / 架构师对话」和任务页里查看，避免同一工单的任务上下文混在一起
 - 每个对话顶部只显示一个 MCP 摘要按钮（如 `MCP 5/12`）；点击打开居中的磨砂玻璃配置页，以 grid 按钮墙列出所有服务器，点击按钮切换该对话的开启 / 关闭；开关按会话持久化，关闭的服务器不会出现在该对话的工具列表里（会让 prompt cache 失效）
@@ -81,8 +81,8 @@ YAH 是 `D:\Dev\Harness\yah` 里的 Electron 聊天 harness，保留原来 minih
 - 在输入框开头输入 `/` 会在光标位置弹出搜索式 Skill 联想：按名称、描述、关键词匹配当前对话可用的 Skill，上下键移动、回车或点击选择；输入完整的 Skill 名称或 id 后会自动识别并关闭联想，后面可以直接跟空格、参数或正文，不需要回车选择；只有部分匹配时才需要上下键 / 回车选择。选中后输入框本身不变色，只在输入框上方显示一个带颜色的 `/ Skill` 标记，按 Backspace 或点 × 整体删除；带参数的 MCP Skill 会先弹出参数表单
 - 附加的 Skill 在发送时解析并注入该次请求的 system prompt（`# Active Skills`），不会写进用户输入；排队消息会一起保存自己的 Skill
 - 已连接且当前对话启用的 MCP 服务器会把 prompts 暴露为临时 Skill；切换 MCP 开关后列表实时更新
-- Agent 面板从标题栏的 Agent 入口打开，左右分栏：左侧按「管理 / Subagent」分组列出固定配置，右侧显示名称、提示词和工具权限；管理只有项目经理；具体工作角色全部在 Subagent：知识管理、架构师、信息收集、程序员、测试员、文档写作、代码审查，没有调度器。配置完全只读，不能新增、删除或修改
-- Agent 提示词会以 `# Agent Context · 名称` 的形式插入该次请求的 system prompt（在对话上下文之前）；每个角色的提示词第一句都是先阅读整个项目目录、README、AGENTS.md、依赖清单和关键源码，理解开发方式后再开始工作。每个 Subagent 的工具权限按角色区分：架构师有工单任务工具 `ticket_task_create` / `ticket_task_update` / `ticket_task_run` / `ticket_task_complete`、报告工具 `ticket_report` / `ticket_progress` / `ticket_question` / `ticket_complete`、只读代码工具、shell、Git 检查和 `git_merge` 合并工具，但没有 `write` / `edit`；程序员 / 测试员 / 文档写作 / 代码审查 / 信息收集有代码或只读工具、自己的 worktree 分支、`ticket_get` / `ticket_report` / `ticket_question`，没有合并 / 推送工具；知识管理有 `knowledge_get` / `knowledge_update` / `knowledge_delete`。工具权限和工具目录一样左右分栏：左列第一行是「允许所有工具」，下面是分类，右列第一行是搜索框，下面是当前分类的工具；可以浏览分类和搜索，但复选框只展示状态、不响应点击，显示保持原样不做灰色禁用；MCP 工具不进入 Agent 工具权限，也不受 Agent 工具勾选限制，仍由对话的 MCP 开关控制，并继续在 tool 面板里查看
+- Agent 面板从标题栏的 Agent 入口打开，左右分栏：左侧按「管理 / Subagent」分组列出固定配置，右侧显示名称、提示词和工具权限；管理只有项目经理；具体工作角色全部在 Subagent：架构师、信息收集、程序员、测试员、文档写作、代码审查，没有调度器，也没有知识管理 Agent。配置完全只读，不能新增、删除或修改
+- Agent 提示词会以 `# Agent Context · 名称` 的形式插入该次请求的 system prompt（在对话上下文之前）；每个角色的提示词第一句都是先阅读整个项目目录、README、AGENTS.md、依赖清单和关键源码，理解开发方式后再开始工作。每个 Subagent 的工具权限按角色区分：架构师有工单任务工具 `ticket_task_create` / `ticket_task_update` / `ticket_task_run` / `ticket_task_complete`、报告工具 `ticket_report` / `ticket_progress` / `ticket_question` / `ticket_complete`、只读代码工具、shell、Git 检查和 `git_merge` 合并工具，以及 `knowledge_get` / `knowledge_update` / `knowledge_delete`，但没有 `write` / `edit`；程序员 / 测试员 / 文档写作 / 代码审查 / 信息收集有代码或只读工具、自己的 worktree 分支、`ticket_get` / `ticket_report` / `ticket_question` 和 `knowledge_get`，没有合并 / 推送工具。工具权限和工具目录一样左右分栏：左列第一行是「允许所有工具」，下面是分类，右列第一行是搜索框，下面是当前分类的工具；可以浏览分类和搜索，但复选框只展示状态、不响应点击，显示保持原样不做灰色禁用；MCP 工具不进入 Agent 工具权限，也不受 Agent 工具勾选限制，仍由对话的 MCP 开关控制，并继续在 tool 面板里查看
 - 项目经理的主流程是 `question` / `ticket_submit` / `ticket_list` / `ticket_get` / `ticket_report`：项目经理对话只出现在「工单」里未开始草稿的「项目经理对话」页；需求不清楚时先用 `question` 问清楚；信息足够后，用 `ticket_submit` 把当前这段对话固定成工单（标题、目标、验收标准、优先级），系统为它创建专属架构师会话并开始工作。提交后同一页面变成「架构师对话」。项目经理不亲自执行、不拆解实现任务；之后用 `ticket_list` / `ticket_get` 查看任务、报告和结果，把结论整理给用户；项目知识是项目说明书，回答项目问题时先查 `knowledge_get`
 - 工单架构师是一个独立 Agent，但每个工单只有一个架构师会话，只处理这一张工单。它用 `ticket_task_create` 创建任务对话，给每个任务写清 prompt、验收标准、Agent 和原因；任务结束后检查结果，用 `ticket_task_update` 修改下一次的 prompt / Agent，用 `ticket_task_run` 继续同一个任务，用 `ticket_task_complete` 验收；所有任务验收后用 `git_merge` 合并分支，最后 `ticket_complete`。它不能直接编辑产品代码。用户看不到架构师对话，所以架构师必须用 `ticket_progress` 同步阶段性成果、用 `ticket_question` 提问、用 `ticket_complete` 生成完成报告；最终回复保持简短
 - 每个任务是一个独立对话：拥有自己的 Agent、工具集、worktree、分支和历史。任务 Agent 只在自己的任务对话里工作，用 `ticket_get` 读取上下文，用 `ticket_report` 记录进展，用 `ticket_question` 提问；任务结束时的结果也会自动写入工单报告。架构师可以给下一次运行换一个 Agent（例如先用程序员实现，再用测试员测试），同一个任务的历史保留
@@ -143,7 +143,7 @@ server/index.js    本地后端：HTTP API、SSE、静态页面、远程 Basic A
 server/usage.js    OpenCode Go 额度查询（/api/usage，60 秒缓存）
 server/runner.js   agent 主循环、工具执行、消息/事件持久化
 server/system-nodes.js 系统 node 服务：后台 node、审批 node、后台状态刷新
-server/knowledge.js 项目知识 JSON 服务：按 key 读写删除、知识 Agent session
+server/knowledge.js 项目知识 JSON 服务：按 key 读写删除
 server/git-worktrees.js Git 仓库初始化、任务 worktree 和分支、完成时提交
 server/tickets.js 工单服务：临时工单、转正、专属架构师、任务对话、报告、自动检查和完成
 src/tools/tickets.js 工单提交、任务创建 / 修改 / 继续 / 验收、报告、备注和完成工具
@@ -257,7 +257,7 @@ YAH 的本地工具注册表合并了 OpenCode 内置工具和 oh-my-opencode（
 - OMO 优先：`glob`、`grep`、`edit`（LINE#ID hashline）
 - OMO 常驻 / 条件工具：`background_start/list/stop`、`monitor_start/stop/list`
 - 工单闭环：`ticket_submit`（项目经理把当前对话的临时工单转正）、`ticket_task_create`（架构师创建任务对话）、`ticket_task_update`（修改任务下一次的 prompt / Agent / 验收标准）、`ticket_task_run`（继续同一个任务对话）、`ticket_task_complete`（架构师验收任务）、`ticket_progress`（阶段性成果写进展报告并更新状态）、`ticket_question`（提问并记录问题 / 回答报告）、`ticket_complete`（检查并完成工单，生成完成报告）、`ticket_report`（写入进展报告）、`ticket_comment`（记录阻塞、决策和说明）、`ticket_list` / `ticket_get`（读取工单）
-- 项目知识：`knowledge_get`（读全部或单个 key）、`knowledge_update`（按 key 新建或修改 JSON 值）、`knowledge_delete`（按 key 删除）；知识管理 Agent 可以读取项目文件、查看 Git 变化并维护这些内容
+- 项目知识：`knowledge_get`（读全部或单个 key）、`knowledge_update`（按 key 新建或修改 JSON 值）、`knowledge_delete`（按 key 删除）；架构师和相关任务 Agent 可以读取、更新这些内容，项目知识页只用于搜索、查看、编辑和删除已有条目，不提供手工新建入口
 - 兼容别名：`hashline_edit`；`read_file`、`web_search`、`interactive_bash`、`SystemInfo`、`system_info` 只保留为旧调用的隐藏执行别名，不再作为工具暴露
 - `read` 输出 `LINE#ID|content`；`edit` 用 LINE#ID 锚点批量修改，也支持 `path` + `oldString` + `newString`
 - `background_*`、`monitor_*` 是按项目绑定的常驻服务管理：必须填写备注，只暴露运行 / 停止状态，不提供输出，也不会把完成结果送回对话；创建者或项目经理可以停止。每张工单只有一个专属架构师，架构师负责任务拆分、prompt / Agent 选择、检查、重试、合并和收尾；每个任务是一个独立对话，`interactive_bash` 已合并为 `shell` 的隐藏别名

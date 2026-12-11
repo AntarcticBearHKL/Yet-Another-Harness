@@ -1232,21 +1232,6 @@ function handleApi(req, res, url) {
     return true;
   }
 
-  if (req.method === 'POST' && pathname === '/api/knowledge/agent') {
-    readJson(req)
-      .then((body) => {
-        const managerId = String(body?.managerId || '').trim();
-        const session = knowledgeService.ensureAgentSession(managerId);
-        if (!session) {
-          sendJson(res, 404, { error: 'manager not found' });
-          return;
-        }
-        sendJson(res, 200, { ok: true, session });
-      })
-      .catch((error) => sendJson(res, 400, { error: error.message }));
-    return true;
-  }
-
   if (req.method === 'POST' && pathname === '/api/tickets') {
     readJson(req)
       .then(async (body) => {

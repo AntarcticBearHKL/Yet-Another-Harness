@@ -798,7 +798,7 @@ const TICKET_TOOLS = [
     {
       title: str('Task title'),
       prompt: str('Complete prompt for this task conversation'),
-      agentId: str('sub-programmer, sub-tester, sub-writer, sub-reviewer, sub-research or knowledge'),
+      agentId: str('sub-programmer, sub-tester, sub-writer, sub-reviewer or sub-research'),
       acceptance: str('Task acceptance criteria'),
       reason: str('Why this task exists and why this agent was chosen'),
       start: bool('Start the task conversation immediately; default true'),

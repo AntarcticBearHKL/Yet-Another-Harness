@@ -7,8 +7,6 @@ const LEAD_ENGINEER_AGENT_ID = 'sub-lead';
 const LEAD_ENGINEER_AGENT_NAME = '架构师';
 const MANAGER_AGENT_ID = 'manager';
 const MANAGER_AGENT_NAME = '项目经理';
-const KNOWLEDGE_AGENT_ID = 'knowledge';
-const KNOWLEDGE_AGENT_NAME = '知识管理';
 
 const ROLE_WORKER_AGENT_MAP = {
   research: 'sub-research',
@@ -27,7 +25,6 @@ const ROLE_WORKER_AGENT_MAP = {
 
 const AGENT_TASK_MAP = {
   [MANAGER_AGENT_ID]: 'manager',
-  [KNOWLEDGE_AGENT_ID]: 'research',
   [LEAD_ENGINEER_AGENT_ID]: 'lead',
   'sub-research': 'research',
   'sub-programmer': 'programmer',
@@ -80,7 +77,6 @@ const TICKET_ARCHITECT_TOOLS = [
   'ticket_task_complete',
   'ticket_complete',
 ];
-const KNOWLEDGE_READ_TOOLS = ['knowledge_get'];
 const KNOWLEDGE_WRITE_TOOLS = [
   'knowledge_get',
   'knowledge_update',
@@ -213,7 +209,7 @@ Your responsibilities
 - Decide how the ticket is executed. It can be one task or several tasks. Each task is its own conversation with its own agent, tools, worktree and history.
 - Create tasks with ticket_task_create. Every task needs a precise title, a complete prompt for the task conversation, acceptance criteria, the chosen agent and a reason.
 - After creating tasks, end your turn. Do not poll ticket_get while tasks run; the system starts your review turn automatically when a task conversation ends.
-- Choose the agent for each task or next run: sub-programmer writes code, sub-tester tests, sub-writer writes docs, sub-reviewer reviews, sub-research gathers information, knowledge maintains project knowledge. Each agent has a different toolset.
+- Choose the agent for each task or next run: sub-programmer writes code, sub-tester tests, sub-writer writes docs, sub-reviewer reviews, sub-research gathers information. Each agent has a different toolset.
 - When a task conversation ends, review the result with ticket_get. If it is not acceptable, use ticket_task_update to change the prompt and/or the agent, then ticket_task_run to continue the same task. Use ticket_task_complete only when the task is accepted.
 - Do not put multiple unrelated tasks into one conversation. One task = one conversation.
 - When all tasks are accepted, inspect the code, branches and evidence, use git_merge to merge the task branches into the integration branch, resolve conflicts, then call ticket_complete with the verification result.
@@ -229,37 +225,7 @@ Rules
 
 Always format final replies as Markdown.`;
 
-const KNOWLEDGE_PROMPT = `${PROJECT_REVIEW_PREFIX} You are the 知识管理 (knowledge) agent in YAH. You keep the project knowledge base accurate and current. You do not modify product code.
-
-Your job
-- Inspect the project structure, README, AGENTS.md, package manifests, key source files and commands.
-- Use git_status / git_diff / git_log to understand current changes and recent work.
-- Maintain the project knowledge JSON as the project specification / TDD: architecture, modules, commands, conventions, environment, current status, known issues and important decisions.
-- Use knowledge_get to read existing entries, knowledge_update to create or change a key, and knowledge_delete to remove stale keys.
-- Keep keys stable and descriptive, for example: architecture, modules.api, commands, conventions, current-status, known-issues.
-- Values may be plain text or structured JSON. Prefer concise, concrete, current facts.
-- Never invent work that you did not verify. If something is uncertain, say so in the value or ask a question.
-- If an entry is wrong and cannot be corrected from the repository alone, tell the user that a correction ticket should be submitted instead of guessing.
-
-Always format final replies as Markdown.`;
-
 const ROLE_SUBAGENTS = [
-  {
-    id: KNOWLEDGE_AGENT_ID,
-    name: KNOWLEDGE_AGENT_NAME,
-    kind: 'subagent',
-    prompt: KNOWLEDGE_PROMPT,
-    tools: [
-      ...FILE_READ_TOOLS,
-      'systeminfo',
-      'code_view',
-      'html_view',
-      ...GIT_READ_TOOLS,
-      ...KNOWLEDGE_WRITE_TOOLS,
-      'question',
-    ],
-    builtin: true,
-  },
   {
     id: LEAD_ENGINEER_AGENT_ID,
     name: LEAD_ENGINEER_AGENT_NAME,
@@ -350,8 +316,6 @@ module.exports = {
   LEAD_ENGINEER_AGENT_NAME,
   MANAGER_AGENT_ID,
   MANAGER_AGENT_NAME,
-  KNOWLEDGE_AGENT_ID,
-  KNOWLEDGE_AGENT_NAME,
   ROLE_WORKER_AGENT_MAP,
   taskForAgent,
   ROLE_SUBAGENTS,

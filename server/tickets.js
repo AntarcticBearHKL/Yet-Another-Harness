@@ -6,7 +6,6 @@ const path = require('node:path');
 const store = require('../src/store');
 const {
   LEAD_ENGINEER_AGENT_ID,
-  KNOWLEDGE_AGENT_ID,
   MANAGER_AGENT_ID,
   DEFAULT_WORKER_AGENT_ID,
 } = require('../src/agent-defaults');
@@ -17,7 +16,6 @@ const TASK_AGENT_IDS = [
   'sub-writer',
   'sub-reviewer',
   'sub-research',
-  KNOWLEDGE_AGENT_ID,
 ];
 
 const OPEN_STATUSES = new Set([
@@ -319,7 +317,7 @@ function createTicketService({
       '你的职责：',
       '- 把工单拆成边界清晰、可独立验收的任务；每个任务是一个单独对话，不要混入无关任务。',
       '- 用 ticket_task_create 创建任务。必须填写 title、prompt、agentId；prompt 要足以让任务 Agent 独立完成工作。',
-      '- 不同 Agent 的工具不同：sub-programmer 写代码、sub-tester 测试、sub-writer 写文档、sub-reviewer 审查、sub-research 只读收集、knowledge 维护项目知识。',
+      '- 不同 Agent 的工具不同：sub-programmer 写代码、sub-tester 测试、sub-writer 写文档、sub-reviewer 审查、sub-research 只读收集。',
       '- 任务结束后用 ticket_task_update 修改下一次使用的 prompt 或 agentId，再用 ticket_task_run 继续同一个任务；验收通过后 ticket_task_complete。',
       '- 所有任务完成后检查代码和结果，用 git_merge 合并任务分支并处理冲突，然后 ticket_complete。',
       '- 用户看不到这个对话。工单还没完成但已经做出成果时，用 ticket_progress 写进展报告并更新状态；需要用户确认时用 ticket_question（问题和回答都会变成报告）；最终完成时用 ticket_complete，它会生成完成报告。',

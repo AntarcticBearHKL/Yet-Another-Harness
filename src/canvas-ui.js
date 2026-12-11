@@ -2839,66 +2839,25 @@ function knowledgeGroupName(key) {
 
 function workspaceKnowledgePage(manager) {
   const page = el('div', 'workspace-knowledge-page');
-  const head = el('div', 'workspace-knowledge-head');
-  const titleWrap = el('div', 'workspace-knowledge-title-wrap');
-  titleWrap.append(el('span', 'workspace-page-title', '项目知识'));
-  const count = el('span', 'workspace-knowledge-count', '加载中…');
-  titleWrap.append(count);
-  const actions = el('div', 'workspace-knowledge-actions');
-  const createButton = el('button', 'workspace-knowledge-button', '新建');
-  createButton.type = 'button';
-  const refresh = el('button', 'workspace-knowledge-button', '刷新');
-  refresh.type = 'button';
-  const agentButton = el('button', 'workspace-knowledge-button', '知识 Agent');
-  agentButton.type = 'button';
-  actions.append(createButton, refresh, agentButton);
-  head.append(titleWrap, actions);
-
-  const toolbar = el('div', 'workspace-knowledge-toolbar');
+  const topbar = el('div', 'workspace-knowledge-topbar');
   const search = document.createElement('input');
-  search.className = 'workspace-knowledge-search';
-  search.placeholder = '搜索 key 或内容…';
+  search.className = 'workspace-knowledge-search-large';
+  search.type = 'search';
+  search.placeholder = '搜索项目知识：key、内容…';
   search.autocomplete = 'off';
-  const searchNote = el(
-    'span',
-    'workspace-knowledge-search-note',
-    '按 key 分组，点击条目查看格式化 JSON'
-  );
-  toolbar.append(search, searchNote);
-
-  const layout = el('div', 'workspace-knowledge-layout');
-  const list = el('aside', 'workspace-knowledge-list');
-  const editor = el('section', 'workspace-knowledge-editor');
-  const keyRow = el('div', 'workspace-knowledge-key-row');
-  const keyInput = document.createElement('input');
-  keyInput.className = 'workspace-knowledge-key-input';
-  keyInput.placeholder = 'key，例如 architecture.modules';
-  keyInput.autocomplete = 'off';
-  const keyMeta = el('span', 'workspace-knowledge-key-meta', '');
-  keyRow.append(keyInput, keyMeta);
-  const body = el('div', 'workspace-knowledge-body');
-  const footer = el('div', 'workspace-knowledge-editor-foot');
-  const status = el('span', 'workspace-knowledge-status', '');
-  const cancel = el('button', 'workspace-knowledge-button', '取消');
-  cancel.type = 'button';
-  const remove = el('button', 'workspace-knowledge-button danger', '删除');
-  remove.type = 'button';
-  const edit = el('button', 'workspace-knowledge-button', '编辑');
-  edit.type = 'button';
-  const save = el('button', 'workspace-knowledge-button primary', '保存');
-  save.type = 'button';
-  footer.append(status, cancel, remove, edit, save);
-  editor.append(keyRow, body, footer);
-  layout.append(list, editor);
-  page.append(head, toolbar, layout);
+  search.spellcheck = false;
+  const count = el('span', 'workspace-knowledge-count', '加载中…');
+  const status = el('span', 'workspace-knowledge-inline-status', '');
+  topbar.append(search, count, status);
+  const list = el('div', 'workspace-knowledge-feed');
+  page.append(topbar, list);
 
   let data = {};
-  let selectedKey = '';
   let query = '';
   let pageIndex = 0;
   const pageSize = 80;
-  let mode = 'view';
-  let originalKey = '';
+  let editingKey = '';
+  let openKey = '';
   const previews = new Map();
 
   const setStatus = (value) => {
@@ -2917,62 +2876,130 @@ function workspaceKnowledgePage(manager) {
     });
   };
 
-  const renderViewer = () => {
-    keyInput.value = mode === 'new' ? '' : selectedKey;
-    keyInput.disabled = mode === 'view';
-    cancel.classList.toggle('hidden', mode === 'view');
-    save.classList.toggle('hidden', mode === 'view');
-    edit.classList.toggle('hidden', mode !== 'view' || !selectedKey);
-    remove.classList.toggle(
-      'hidden',
-      mode !== 'view' || !selectedKey || !(selectedKey in data)
-    );
-    body.replaceChildren();
-    if (mode === 'view') {
-      const value = data[selectedKey];
-      if (selectedKey === undefined || !(selectedKey in data)) {
-        keyMeta.textContent = '';
-        body.append(
-          el(
-            'div',
-            'workspace-dashboard-empty',
-            Object.keys(data).length === 0
-              ? '还没有项目知识。点击「新建」写入第一条。'
-              : '从左侧选择一条知识，或点击「新建」。'
-          )
-        );
-        return;
-      }
-      keyMeta.textContent = `${knowledgeByteLabel(
-        knowledgeBytes(value)
-      )} · 点击「编辑」修改`;
-      const parsed = knowledgeParsed(value);
-      if (parsed.json) {
-        const tree = el('div', 'workspace-knowledge-tree');
-        tree.append(knowledgeTree(parsed.value, selectedKey, 0));
-        body.append(tree);
-      } else {
-        const pre = el('pre', 'workspace-knowledge-text');
-        pre.textContent = String(value ?? '');
-        body.append(pre);
-      }
-      return;
+  const typeLabel = (value) => {
+    if (value === null) return 'null';
+    if (Array.isArray(value)) return 'array';
+    return typeof value === 'object' ? 'object' : typeof value;
+  };
+
+  const valueView = (key) => {
+    const value = data[key];
+    const parsed = knowledgeParsed(value);
+    if (parsed.json) {
+      const tree = el('div', 'workspace-knowledge-tree');
+      tree.append(knowledgeTree(parsed.value, key, 0));
+      return tree;
     }
-    keyMeta.textContent =
-      mode === 'new'
-        ? '新建条目：值支持纯文本或 JSON'
-        : '编辑中：值支持纯文本或 JSON';
-    const valueInput = document.createElement('textarea');
-    valueInput.className = 'workspace-knowledge-value-input';
-    valueInput.placeholder = '值：纯文本或 JSON';
-    valueInput.spellcheck = false;
-    valueInput.value =
-      mode === 'edit' ? knowledgeValueText(data[selectedKey]) : '';
-    body.append(valueInput);
-    requestAnimationFrame(() => {
-      if (mode === 'new') keyInput.focus();
-      else valueInput.focus();
+    const pre = el('pre', 'workspace-knowledge-text');
+    pre.textContent = String(value ?? '');
+    return pre;
+  };
+
+  const saveValue = async (key, textarea) => {
+    try {
+      await requestJson('/api/knowledge', {
+        method: 'POST',
+        body: {
+          managerId: manager.id,
+          key,
+          value: knowledgeValueForSave(textarea.value),
+        },
+      });
+      editingKey = '';
+      openKey = key;
+      await load(key);
+      setStatus('已保存');
+    } catch (error) {
+      setStatus(error.message);
+    }
+  };
+
+  const removeValue = async (key) => {
+    const confirmed = window.confirm(`删除项目知识「${key}」？`);
+    if (!confirmed) return;
+    try {
+      await requestJson(
+        `/api/knowledge?managerId=${encodeURIComponent(
+          manager.id
+        )}&key=${encodeURIComponent(key)}`,
+        { method: 'DELETE' }
+      );
+      editingKey = '';
+      openKey = '';
+      await load();
+      setStatus('已删除');
+    } catch (error) {
+      setStatus(error.message);
+    }
+  };
+
+  const renderItem = (key) => {
+    const details = document.createElement('details');
+    details.className = 'workspace-knowledge-item';
+    details.open = key === openKey || key === editingKey;
+    details.addEventListener('toggle', () => {
+      if (details.open) openKey = key;
+      else if (openKey === key) openKey = '';
     });
+
+    const summary = el('summary', 'workspace-knowledge-item-summary');
+    const head = el('div', 'workspace-knowledge-item-head');
+    head.append(el('span', 'workspace-knowledge-item-key', key));
+    const value = data[key];
+    head.append(
+      el(
+        'span',
+        'workspace-knowledge-item-meta',
+        `${typeLabel(value)} · ${knowledgeByteLabel(knowledgeBytes(value))}`
+      )
+    );
+    summary.append(head);
+    const preview = previews.get(key) || '';
+    if (preview) {
+      summary.append(
+        el('span', 'workspace-knowledge-item-preview', preview.slice(0, 160))
+      );
+    }
+    details.append(summary);
+
+    const body = el('div', 'workspace-knowledge-item-body');
+    if (editingKey === key) {
+      const textarea = document.createElement('textarea');
+      textarea.className = 'workspace-knowledge-value-input';
+      textarea.value = knowledgeValueText(value);
+      textarea.spellcheck = false;
+      const actions = el('div', 'workspace-knowledge-item-actions');
+      const cancel = el('button', 'workspace-knowledge-button', '取消');
+      cancel.type = 'button';
+      cancel.addEventListener('click', () => {
+        editingKey = '';
+        openKey = key;
+        renderList();
+      });
+      const save = el('button', 'workspace-knowledge-button primary', '保存');
+      save.type = 'button';
+      save.addEventListener('click', () => void saveValue(key, textarea));
+      actions.append(cancel, save);
+      body.append(textarea, actions);
+      requestAnimationFrame(() => textarea.focus());
+    } else {
+      body.append(valueView(key));
+      const actions = el('div', 'workspace-knowledge-item-actions');
+      const edit = el('button', 'workspace-knowledge-button', '编辑');
+      edit.type = 'button';
+      edit.addEventListener('click', () => {
+        editingKey = key;
+        openKey = key;
+        renderList();
+      });
+      const remove = el('button', 'workspace-knowledge-button danger', '删除');
+      remove.type = 'button';
+      remove.addEventListener('click', () => void removeValue(key));
+      actions.append(edit, remove);
+      body.append(actions);
+    }
+    details.append(body);
+    return details;
   };
 
   const renderList = () => {
@@ -2983,7 +3010,13 @@ function workspaceKnowledgePage(manager) {
       ? `${keys.length} / ${total} 条`
       : `${total} 条`;
     if (total === 0) {
-      list.append(el('div', 'workspace-dashboard-empty', '还没有项目知识'));
+      list.append(
+        el(
+          'div',
+          'workspace-dashboard-empty',
+          '还没有项目知识。项目知识由架构师和任务 Agent 在工单中维护。'
+        )
+      );
       return;
     }
     if (keys.length === 0) {
@@ -2995,7 +3028,9 @@ function workspaceKnowledgePage(manager) {
     const pages = Math.max(1, Math.ceil(keys.length / pageSize));
     pageIndex = Math.max(0, Math.min(pageIndex, pages - 1));
     const start = pageIndex * pageSize;
-    const pageKeys = keys.slice(start, start + pageSize);
+    for (const key of keys.slice(start, start + pageSize)) {
+      list.append(renderItem(key));
+    }
     if (pages > 1) {
       const pager = el('div', 'workspace-knowledge-pager');
       const prev = el('button', 'workspace-knowledge-button', '上一页');
@@ -3019,47 +3054,6 @@ function workspaceKnowledgePage(manager) {
       );
       list.append(pager);
     }
-    let group = '';
-    for (const key of pageKeys) {
-      const name = knowledgeGroupName(key);
-      if (name !== group) {
-        group = name;
-        list.append(el('div', 'workspace-knowledge-group', name));
-      }
-      const button = el('button', 'workspace-knowledge-key');
-      button.type = 'button';
-      button.dataset.key = key;
-      button.classList.toggle(
-        'active',
-        mode !== 'new' && key === selectedKey
-      );
-      button.append(el('span', 'workspace-knowledge-key-name', key));
-      const preview = previews.get(key) || '';
-      if (preview) {
-        button.append(el('span', 'workspace-knowledge-key-preview', preview));
-      }
-      button.addEventListener('click', () => selectKey(key));
-      list.append(button);
-    }
-  };
-
-  const selectKey = (key) => {
-    if (!(key in data)) return;
-    selectedKey = key;
-    mode = 'view';
-    originalKey = key;
-    setStatus('');
-    renderList();
-    renderViewer();
-  };
-
-  const startNew = () => {
-    mode = 'new';
-    selectedKey = '';
-    originalKey = '';
-    setStatus('');
-    renderList();
-    renderViewer();
   };
 
   const load = async (preferredKey = '') => {
@@ -3072,86 +3066,12 @@ function workspaceKnowledgePage(manager) {
       const keys = sortedKeys();
       previews.clear();
       for (const key of keys) previews.set(key, knowledgePreviewText(data[key]));
-      const next =
-        preferredKey && preferredKey in data
-          ? preferredKey
-          : keys.includes(selectedKey)
-            ? selectedKey
-            : keys[0] || '';
-      selectedKey = next;
-      if (!next) mode = 'new';
-      else if (mode !== 'new') mode = 'view';
+      if (preferredKey && preferredKey in data) openKey = preferredKey;
+      if (!editingKey && openKey && !(openKey in data)) openKey = '';
       renderList();
-      renderViewer();
       setStatus('');
     } catch (error) {
       count.textContent = '加载失败';
-      setStatus(error.message);
-    }
-  };
-
-  const saveValue = async () => {
-    const key = keyInput.value.trim();
-    if (!key) {
-      setStatus('请填写 key');
-      keyInput.focus();
-      return;
-    }
-    const valueInput = body.querySelector('.workspace-knowledge-value-input');
-    const raw = valueInput ? valueInput.value : '';
-    try {
-      if (originalKey && originalKey !== key && originalKey in data) {
-        const confirmed = window.confirm(
-          `key 从「${originalKey}」改成「${key}」？原条目会被删除。`
-        );
-        if (!confirmed) return;
-      }
-      await requestJson('/api/knowledge', {
-        method: 'POST',
-        body: {
-          managerId: manager.id,
-          key,
-          value: knowledgeValueForSave(raw),
-        },
-      });
-      if (originalKey && originalKey !== key && originalKey in data) {
-        await requestJson(
-          `/api/knowledge?managerId=${encodeURIComponent(
-            manager.id
-          )}&key=${encodeURIComponent(originalKey)}`,
-          { method: 'DELETE' }
-        );
-      }
-      selectedKey = key;
-      mode = 'view';
-      originalKey = key;
-      await load(key);
-      setStatus('已保存');
-    } catch (error) {
-      setStatus(error.message);
-    }
-  };
-
-  const deleteSelected = async () => {
-    const key = selectedKey;
-    if (!key || !(key in data)) {
-      setStatus('这个 key 还不存在');
-      return;
-    }
-    const confirmed = window.confirm(`删除项目知识「${key}」？`);
-    if (!confirmed) return;
-    try {
-      await requestJson(
-        `/api/knowledge?managerId=${encodeURIComponent(
-          manager.id
-        )}&key=${encodeURIComponent(key)}`,
-        { method: 'DELETE' }
-      );
-      selectedKey = '';
-      mode = 'view';
-      await load();
-      setStatus('已删除');
-    } catch (error) {
       setStatus(error.message);
     }
   };
@@ -3162,59 +3082,10 @@ function workspaceKnowledgePage(manager) {
     searchTimer = setTimeout(() => {
       query = search.value;
       pageIndex = 0;
+      editingKey = '';
+      openKey = '';
       renderList();
     }, 120);
-  });
-
-  createButton.addEventListener('click', startNew);
-  refresh.addEventListener('click', () => void load(selectedKey));
-  edit.addEventListener('click', () => {
-    if (!selectedKey || !(selectedKey in data)) return;
-    mode = 'edit';
-    originalKey = selectedKey;
-    renderList();
-    renderViewer();
-  });
-  cancel.addEventListener('click', () => {
-    mode = selectedKey && selectedKey in data ? 'view' : 'new';
-    renderList();
-    renderViewer();
-  });
-  save.addEventListener('click', () => void saveValue());
-  remove.addEventListener('click', () => void deleteSelected());
-  keyInput.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter') {
-      event.preventDefault();
-      const valueInput = body.querySelector(
-        '.workspace-knowledge-value-input'
-      );
-      valueInput?.focus();
-    }
-  });
-  agentButton.addEventListener('click', async () => {
-    setStatus('正在打开知识 Agent…');
-    try {
-      const result = await requestJson('/api/knowledge/agent', {
-        method: 'POST',
-        body: { managerId: manager.id },
-      });
-      const session = result?.session;
-      if (!session?.id) throw new Error('知识 Agent 不可用');
-      if (!state.sessions.some((item) => item.id === session.id)) {
-        state.sessions.push(session);
-      }
-      if (window.yah?.openChatWindowExternal) {
-        await window.yah.openChatWindowExternal(session.id);
-      } else {
-        window.open(
-          `/?chat=1&sessionId=${encodeURIComponent(session.id)}`,
-          '_blank'
-        );
-      }
-      setStatus('');
-    } catch (error) {
-      setStatus(error.message);
-    }
   });
 
   void load();

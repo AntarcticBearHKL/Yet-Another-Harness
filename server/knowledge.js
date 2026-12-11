@@ -2,10 +2,8 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const crypto = require('node:crypto');
 const store = require('../src/store');
 const { ensureYahDir } = require('../src/project-cache');
-const { KNOWLEDGE_AGENT_ID } = require('../src/agent-defaults');
 
 function text(value, limit = 4000) {
   return String(value ?? '').trim().slice(0, limit);
@@ -136,68 +134,11 @@ function createKnowledgeService({
     return { removed: true, key: safeKey, keys: Object.keys(data).length };
   }
 
-  function ensureAgentSession(managerId) {
-    const manager = managerFor(managerId);
-    if (!manager) return null;
-    const existing = sessionStore
-      .listWorkNodesMeta(manager.id)
-      .find(
-        (session) =>
-          !session.archivedAt &&
-          (session.agentId === KNOWLEDGE_AGENT_ID ||
-            session.nodeConfig?.knowledge === true)
-      );
-    const project = sessionStore.getProject(manager.projectId);
-    const directories = Array.isArray(project?.directories)
-      ? project.directories
-      : [];
-    if (existing) {
-      if (
-        existing.agentId === KNOWLEDGE_AGENT_ID &&
-        existing.title === '知识管理' &&
-        existing.nodeConfig?.knowledge === true
-      ) {
-        return existing;
-      }
-      return (
-        sessionStore.updateSessionNode(existing.id, {
-          title: '知识管理',
-          agentId: KNOWLEDGE_AGENT_ID,
-          nodeConfig: {
-            ...(existing.nodeConfig || {}),
-            kind: 'work',
-            knowledge: true,
-            directories,
-          },
-        }) || existing
-      );
-    }
-    const id = crypto.randomUUID();
-    sessionStore.createSession({
-      id,
-      title: '知识管理',
-      system: store.DEFAULT_SYSTEM_PROMPT,
-      agentId: KNOWLEDGE_AGENT_ID,
-      projectId: manager.projectId,
-      nodeRole: 'work',
-      managerId: manager.id,
-      nodeConfig: {
-        kind: 'work',
-        knowledge: true,
-        directories,
-      },
-      mcpDisabled: [],
-      pendingQueue: [],
-    });
-    return sessionStore.getSession(id);
-  }
-
   return {
     list,
     get,
     update,
     remove,
-    ensureAgentSession,
   };
 }
 

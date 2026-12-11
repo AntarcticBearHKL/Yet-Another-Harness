@@ -240,7 +240,7 @@ const TOOL_I18N = {
   ticket_task_create: t('创建任务', '架构师专用。创建一个独立任务对话，指定 Agent、完整 prompt 和验收标准。', {
     title: '任务标题',
     prompt: '给任务对话的完整 prompt',
-    agentId: '任务 Agent：程序员、测试员、文档写作、代码审查、信息收集或知识管理',
+    agentId: '任务 Agent：程序员、测试员、文档写作、代码审查或信息收集',
     acceptance: '任务验收标准',
     reason: '为什么创建这个任务、为什么选这个 Agent',
     start: '是否立即开始，默认 true',
