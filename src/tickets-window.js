@@ -490,10 +490,12 @@ function renderReports(ticket, hostId, limit = 0) {
   const host = document.getElementById(hostId);
   if (!host) return;
   clear(host);
-  const reports = Array.isArray(ticket.reports)
-    ? ticket.reports.slice().reverse()
-    : [];
-  const items = limit > 0 ? reports.slice(0, limit) : reports;
+  const reports = Array.isArray(ticket.reports) ? ticket.reports : [];
+  const count = document.getElementById('ticket-report-count');
+  if (hostId === 'ticket-reports' && count) {
+    count.textContent = reports.length > 0 ? `${reports.length} 份` : '';
+  }
+  const items = limit > 0 ? reports.slice(-limit) : reports;
   if (items.length === 0) {
     host.append(el('div', 'tickets-empty', '还没有报告。'));
     return;

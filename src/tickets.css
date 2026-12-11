@@ -1099,6 +1099,10 @@ summary.convo-tool-head::-webkit-details-marker {
   gap: 8px;
 }
 
+.ticket-report-head {
+  padding: 0 2px;
+}
+
 .ticket-report {
   display: flex;
   flex-direction: column;
