@@ -2346,10 +2346,17 @@ async function openManagerDraftTicket(managerId) {
   const id = String(managerId || '').trim();
   if (!id) return;
   try {
-    const draft = await ensureManagerDraft(id);
-    if (draft?.id) {
-      if (typeof window.yahOpenTicket === 'function') window.yahOpenTicket(draft.id);
-      else openTicketDetailWindow(draft.id, id);
+    const data = await requestJson(
+      `/api/tickets?managerId=${encodeURIComponent(id)}`
+    );
+    const draft = (data?.tickets || []).find(
+      (ticket) => ticket.status === 'draft'
+    );
+    if (!draft?.id) return;
+    if (typeof window.yahOpenTicket === 'function') {
+      window.yahOpenTicket(draft.id);
+    } else {
+      openTicketDetailWindow(draft.id, id);
     }
   } catch (error) {
     console.error('open manager draft ticket failed', error);

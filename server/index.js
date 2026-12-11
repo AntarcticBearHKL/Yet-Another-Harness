@@ -1326,7 +1326,6 @@ function handleApi(req, res, url) {
 
   if (req.method === 'GET' && pathname === '/api/tickets') {
     const managerId = String(url.searchParams.get('managerId') || '');
-    if (managerId) ticketService.ensureDraft(managerId);
     const tickets = ticketService.list(managerId).map((ticket) => ({
       id: ticket.id,
       key: ticket.key,

@@ -1670,13 +1670,6 @@ function createTicketService({
     const state = readState();
     state.tickets = state.tickets.filter((item) => item.id !== ticket.id);
     writeState(state);
-    if (ticket.status === 'draft' && ticket.managerId) {
-      try {
-        ensureDraft(ticket.managerId);
-      } catch (error) {
-        console.error('create next draft after delete failed', error);
-      }
-    }
     notifyTicket({ id: null, managerId: ticket.managerId });
     notifyWorknodes(ticket.managerId);
     return {
