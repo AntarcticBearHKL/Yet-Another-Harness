@@ -1401,7 +1401,15 @@ function buildSystemNodeCard(node, options = {}) {
         );
         const head = el('div', 'system-node-job-head');
         head.append(
-          el('span', 'system-node-job-note', job.note || '(无备注)')
+          el(
+            'span',
+            'system-node-job-note',
+            job.note ||
+              job.creatorTitle ||
+              job.command ||
+              job.id ||
+              '(无名称)'
+          )
         );
         head.append(
           el(
@@ -2745,14 +2753,67 @@ function workspaceQuestionSection(nodes, onResolved) {
   return section.children.length > 0 ? section : null;
 }
 
+function workspaceApprovalSection(nodes, onResolved) {
+  const pending = (nodes || []).filter(
+    (node) => node.type === 'approval' && node.status === 'pending'
+  );
+  if (pending.length === 0) return null;
+  const section = el('div', 'workspace-home-questions');
+  for (const node of pending) {
+    const card = el('section', 'workspace-question-card');
+    const head = el('div', 'workspace-question-head');
+    head.append(
+      el('span', 'workspace-question-title', node.title || '审批'),
+      el('span', 'workspace-question-source', node.payload?.sourceTitle || '')
+    );
+    card.append(head);
+    const detail = [
+      node.payload?.tool ? `工具：${node.payload.tool}` : '',
+      node.payload?.path ? `路径：${node.payload.path}` : '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
+    if (detail) card.append(el('div', 'workspace-question-text', detail));
+    const foot = el('div', 'workspace-question-foot');
+    const error = el('span', 'workspace-question-error', '');
+    const allow = el('button', 'workspace-knowledge-button primary', '允许一次');
+    allow.type = 'button';
+    const deny = el('button', 'workspace-knowledge-button danger', '拒绝');
+    deny.type = 'button';
+    const decide = async (action) => {
+      allow.disabled = true;
+      deny.disabled = true;
+      error.textContent = '';
+      try {
+        await requestJson(
+          `/api/system-nodes/${encodeURIComponent(node.id)}/action`,
+          { method: 'POST', body: { action } }
+        );
+        card.remove();
+        onResolved?.();
+      } catch (submitError) {
+        error.textContent = submitError.message;
+        allow.disabled = false;
+        deny.disabled = false;
+      }
+    };
+    allow.addEventListener('click', () => void decide('approve'));
+    deny.addEventListener('click', () => void decide('deny'));
+    foot.append(error, allow, deny);
+    card.append(foot);
+    section.append(card);
+  }
+  return section.children.length > 0 ? section : null;
+}
+
 function workspaceHomePage(manager) {
   const page = el('div', 'workspace-home-page');
-  const questionsHost = el('div', 'workspace-home-questions-host');
+  const pendingHost = el('div', 'workspace-home-questions-host');
   const feed = el('div', 'workspace-home-feed');
-  page.append(questionsHost, feed);
+  page.append(pendingHost, feed);
 
   let signature = '';
-  let questionSignature = '';
+  let pendingSignature = '';
   const load = async () => {
     try {
       const [reportsResult, nodesResult] = await Promise.all([
@@ -2782,25 +2843,45 @@ function workspaceHomePage(manager) {
         for (const report of items) feed.append(workspaceReportCard(report));
       }
       const nodes = Array.isArray(nodesResult?.nodes) ? nodesResult.nodes : [];
-      const pending = nodes.filter(
+      const pendingApprovals = nodes.filter(
+        (node) => node.type === 'approval' && node.status === 'pending'
+      );
+      const pendingQuestions = nodes.filter(
         (node) => node.type === 'questionnaire' && node.status === 'pending'
       );
-      const nextQuestions = JSON.stringify(
-        pending.map((node) => [
+      const nextPending = JSON.stringify([
+        pendingApprovals.map((node) => [
+          node.id,
+          node.status,
+          node.title,
+          node.payload?.tool,
+          node.payload?.path,
+          node.payload?.sourceTitle,
+        ]),
+        pendingQuestions.map((node) => [
           node.id,
           node.status,
           node.payload?.questionId,
           node.title,
           node.payload?.questions,
-        ])
-      );
-      if (nextQuestions !== questionSignature) {
-        questionSignature = nextQuestions;
-        questionsHost.replaceChildren();
-        const section = workspaceQuestionSection(pending, () => {
+        ]),
+      ]);
+      if (nextPending !== pendingSignature) {
+        pendingSignature = nextPending;
+        pendingHost.replaceChildren();
+        const onResolved = () => {
           setTimeout(() => void load(), 400);
-        });
-        if (section) questionsHost.append(section);
+        };
+        const approvals = workspaceApprovalSection(
+          pendingApprovals,
+          onResolved
+        );
+        const questions = workspaceQuestionSection(
+          pendingQuestions,
+          onResolved
+        );
+        if (approvals) pendingHost.append(approvals);
+        if (questions) pendingHost.append(questions);
       }
     } catch (error) {
       console.error('load reports failed', error);
