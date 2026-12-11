@@ -93,7 +93,7 @@ YAH 是 `D:\Dev\Harness\yah` 里的 Electron 聊天 harness，保留原来 minih
 - 每个管理 group 导入目录时自动检查 Git：目录已有 Git 就复用，没有就执行 `git init` 并建立初始提交；架构师在项目根目录检查和合并，每个任务都在项目目录 `.yah/worktrees/` 下的独立 worktree / branch（`yah/...`）上工作，完成时自动提交自己的变更
 - 项目经理的工具权限是 `ticket_submit`、`ticket_list`、`ticket_get`、`ticket_report`、`ticket_comment`、`knowledge_get`、`question`、`systeminfo`；它不读文件、不搜索、不执行命令、不写代码，也不拆实现任务，所有执行和拆解都交给工单架构师和任务 Agent。项目经理对话绑定的临时工单在提交前显示为「未开始」，提交后转正；每次提交后会立即准备下一张临时工单
 - 项目经理不再配置工程师数量，也不再预先创建架构师 / 工程师团队；没有团队 tab。不同任务的对话始终彼此独立，不会共享上下文，任务内容统一在「任务」tab 查看
-- 输入框底部从左到右是：当前 Agent 名字（如 `程序员`，琥珀色、左对齐，可点击展开暖色磨砂下拉菜单）、模型选择器（只列出模型配置中暴露的模型，按任务路由，未手动选择时显示当前 Agent 任务对应的模型）、思考强度滑条、极简回车图标发送按钮；输入框默认不显示 placeholder。每个对话必须有一个 Agent，新对话默认使用「程序员」；按对话保存选择，新对话继承同项目上一个对话的 Agent；对话开始（有第一条消息）后 Agent 固定，选择器变灰锁定，不能再切换；排队消息会保存自己的 Agent
+- 输入框底部从左到右是：当前 Agent 名字（如 `程序员`，琥珀色、左对齐，可点击展开暖色磨砂下拉菜单）、固定模型标签「DeepSeek V4.1 Flash」、思考强度滑条、极简回车图标发送按钮；输入框默认不显示 placeholder。每个对话必须有一个 Agent，新对话默认使用「程序员」；按对话保存选择，新对话继承同项目上一个对话的 Agent；对话开始（有第一条消息）后 Agent 固定，选择器变灰锁定，不能再切换；排队消息会保存自己的 Agent。模型不可选择，所有 Agent 和所有对话统一使用 DeepSeek V4.1 Flash
 - 思考强度滑条是一条极简平面细线 + 小圆点，不显示「思考强度」文字和 low/high/max 挡位文字，鼠标指针保持默认；拖动时圆点自由跟随指针、没有吸附阈限，松开后自动吸附到最近的 `low` / `high` / `max` 挡位；也可以用方向键切换，选择保存在 `settings.json`，发送时作为 `reasoning_effort` 传给 DeepSeek
 - 圆环外侧第一个位置是一个只读的 `usage` 圆角面板：显示 OpenCode Go 的 5 小时 / 本周 / 本月额度百分比和重置时间，不参与鼠标交互；数据由后端 `/api/usage` 获取并缓存 60 秒
 - tool 和 Skill 面板是无标题的左右分栏：tool 页左侧按分类列出内置工具（搜索 / 文件 / 系统），代理类工具不在 tool 面板显示（仍可用于 Agent），右侧每个工具是一张独立卡片，默认折叠，只显示名称、参数数量和 chevron；点击展开说明和参数，一次最多只展开一个工具。Skill 页使用同样的分类侧栏和折叠卡片：左侧平铺系统、本地分类（内置 / 用户 / 绘画等，由 frontmatter `category` 决定）和 MCP 服务器（显示为 `MCP · 名称`），右侧每个 Skill 是一张和工具相同的卡片，默认折叠，展开后显示说明、固定指令和 MCP 参数；MCP 工具只出现在独立的 MCP 工作区，不混进 tool 面板；MCP 工作区左侧服务器、右侧概览 / 工具 / 资源 / 提示词 / 日志，概览是第一个 tab；没有内容时显示空状态
@@ -206,7 +206,7 @@ agent 循环、工具、SQLite、API key 都在本地后端。`contextIsolation:
 - 默认直连端点：`https://opencode.ai/inference/go/openai/v1/chat/completions`
 - 默认模型：`deepseek-v4.1-flash`
 - 鉴权：OpenCode Go 的 API key（Bearer）
-- YAH 按任务（`chat` / `manager` / `lead` / `research` / `programmer` / `tester` / `writer` / `reviewer`）路由到模型配置文件（默认 `%APPDATA%\yah\llm.json`，首次运行从 `llm-gateway/config.example.json` 生成）中暴露的模型；输入框的模型选择器只列出这些模型，手动选择会固定到当前对话
+- 整个软件固定使用 DeepSeek V4.1 Flash（provider `opencode-go`，model `deepseek-v4.1-flash`）；`chat` / `manager` / `lead` / `research` / `programmer` / `tester` / `writer` / `reviewer` 全部路由到这一个模型。服务端会把模型配置强制重写为这一项，并忽略会话级模型覆盖；输入框只显示固定模型标签，设置页的模型选择和路由编辑已隐藏
 - 请求带 `User-Agent: yah/0.3.0`，并为每个会话带稳定的
   `x-opencode-session`，方便网关路由和 prompt cache
 

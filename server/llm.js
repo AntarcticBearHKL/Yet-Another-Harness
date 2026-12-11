@@ -4,13 +4,14 @@ const fs = require('node:fs');
 const path = require('node:path');
 const store = require('../src/store');
 const {
-  loadConfig,
-  saveConfig,
+  normalizeConfig,
   publicModels,
 } = require('../llm-gateway/src/config');
 
-const EXAMPLE_FILE = path.join(__dirname, '..', 'llm-gateway', 'config.example.json');
-const LEGACY_FILE = path.join(__dirname, '..', 'llm-gateway', 'config.json');
+const FLASH_MODEL_ID = 'deepseek-v4.1-flash';
+const FLASH_MODEL_NAME = 'deepseek-v4.1-flash';
+const FLASH_PROVIDER = 'opencode-go';
+const FLASH_LABEL = 'DeepSeek V4.1 Flash';
 
 function configFile() {
   const override = String(process.env.YAH_LLM_CONFIG || '').trim();
@@ -18,15 +19,46 @@ function configFile() {
   return store.dataPath('llm.json');
 }
 
-function ensureConfigFile(file) {
-  if (fs.existsSync(file)) return;
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  const seed = fs.existsSync(LEGACY_FILE)
-    ? LEGACY_FILE
-    : fs.existsSync(EXAMPLE_FILE)
-      ? EXAMPLE_FILE
-      : '';
-  if (seed) fs.copyFileSync(seed, file);
+function canonicalRaw() {
+  const tasks = normalizeConfig({}).tasks;
+  return {
+    models: [
+      {
+        id: FLASH_MODEL_ID,
+        label: FLASH_LABEL,
+        description: '所有任务统一使用的唯一模型',
+        provider: FLASH_PROVIDER,
+        model: FLASH_MODEL_NAME,
+        apiKeyFromRequest: true,
+        tasks,
+      },
+    ],
+    routes: Object.fromEntries(
+      tasks.map((task) => [task, FLASH_MODEL_ID])
+    ),
+    defaultModel: FLASH_MODEL_ID,
+  };
+}
+
+function canonicalConfig() {
+  return normalizeConfig(canonicalRaw());
+}
+
+function canonicalText() {
+  return `${JSON.stringify(canonicalRaw(), null, 2)}\n`;
+}
+
+function syncConfigFile(file) {
+  const target = path.resolve(String(file || ''));
+  if (!target) return;
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  const text = canonicalText();
+  try {
+    if (fs.readFileSync(target, 'utf8') === text) return;
+  } catch {
+    /* file missing or unreadable: rewrite it */
+  }
+  fs.writeFileSync(target, text, 'utf8');
 }
 
 function viewOf(config, file) {
@@ -42,21 +74,20 @@ function viewOf(config, file) {
 
 function getConfig() {
   const file = configFile();
-  ensureConfigFile(file);
-  return loadConfig(file);
+  syncConfigFile(file);
+  return canonicalConfig();
 }
 
 function view() {
   const file = configFile();
-  ensureConfigFile(file);
-  return viewOf(loadConfig(file), file);
+  syncConfigFile(file);
+  return viewOf(canonicalConfig(), file);
 }
 
-function save(raw) {
+function save() {
   const file = configFile();
-  ensureConfigFile(file);
-  const config = saveConfig(file, raw, loadConfig(file));
-  return viewOf(config, file);
+  syncConfigFile(file);
+  return viewOf(canonicalConfig(), file);
 }
 
 module.exports = {
@@ -64,4 +95,8 @@ module.exports = {
   getConfig,
   view,
   save,
+  FLASH_MODEL_ID,
+  FLASH_MODEL_NAME,
+  FLASH_PROVIDER,
+  FLASH_LABEL,
 };

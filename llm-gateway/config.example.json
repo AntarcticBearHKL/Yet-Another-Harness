@@ -1,33 +1,33 @@
 {
   "models": [
     {
-      "id": "fast",
-      "label": "快速",
-      "description": "日常对话、信息收集、测试和文档",
+      "id": "deepseek-v4.1-flash",
+      "label": "DeepSeek V4.1 Flash",
+      "description": "所有任务统一使用的唯一模型",
       "provider": "opencode-go",
       "model": "deepseek-v4.1-flash",
       "apiKeyFromRequest": true,
-      "tasks": ["chat", "research", "tester", "writer"]
-    },
-    {
-      "id": "deep",
-      "label": "深度",
-      "description": "产品经理、架构师、程序员和代码审查",
-      "provider": "opencode-go",
-      "model": "deepseek-v4-pro",
-      "apiKeyFromRequest": true,
-      "tasks": ["manager", "lead", "programmer", "reviewer"]
+      "tasks": [
+        "chat",
+        "manager",
+        "lead",
+        "research",
+        "programmer",
+        "tester",
+        "writer",
+        "reviewer"
+      ]
     }
   ],
   "routes": {
-    "chat": "fast",
-    "manager": "deep",
-    "lead": "deep",
-    "research": "fast",
-    "programmer": "deep",
-    "tester": "fast",
-    "writer": "fast",
-    "reviewer": "deep"
+    "chat": "deepseek-v4.1-flash",
+    "manager": "deepseek-v4.1-flash",
+    "lead": "deepseek-v4.1-flash",
+    "research": "deepseek-v4.1-flash",
+    "programmer": "deepseek-v4.1-flash",
+    "tester": "deepseek-v4.1-flash",
+    "writer": "deepseek-v4.1-flash",
+    "reviewer": "deepseek-v4.1-flash"
   },
-  "defaultModel": "fast"
+  "defaultModel": "deepseek-v4.1-flash"
 }

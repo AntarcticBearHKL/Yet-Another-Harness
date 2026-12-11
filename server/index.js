@@ -296,7 +296,7 @@ function settingsView() {
     hasApiKey,
     apiKey: '',
     reasoningEffort: normalizeReasoningEffort(settings.reasoningEffort),
-    sessionModels: settings.sessionModels,
+    sessionModels: {},
   };
 }
 
@@ -481,12 +481,7 @@ function handleApi(req, res, url) {
             body.reasoningEffort
           );
         }
-        if (
-          body &&
-          Object.prototype.hasOwnProperty.call(body, 'sessionModels')
-        ) {
-          next.sessionModels = body.sessionModels;
-        }
+        next.sessionModels = {};
         store.saveSettings(next);
         sendJson(res, 200, settingsView());
       })

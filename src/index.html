@@ -62,21 +62,8 @@
                         <span id="agent-picker-value" class="agent-picker-value">Build</span>
                       </button>
                     </div>
-                    <div id="model-picker" class="model-picker">
-                      <button
-                        id="model-picker-button"
-                        class="model-picker-button"
-                        type="button"
-                        aria-haspopup="listbox"
-                        aria-expanded="false"
-                        aria-controls="model-menu"
-                      >
-                        <span id="model-picker-value" class="model-picker-value">默认</span>
-                        <svg class="model-picker-chevron" viewBox="0 0 24 24" aria-hidden="true">
-                          <path d="M6 9l6 6 6-6" />
-                        </svg>
-                      </button>
-                      <div id="model-menu" class="model-menu hidden" role="listbox" aria-label="Model"></div>
+                    <div id="model-picker" class="model-picker model-fixed" title="所有任务固定使用 DeepSeek V4.1 Flash">
+                      <span class="model-picker-value">DeepSeek V4.1 Flash</span>
                     </div>
                   </div>
                   <div id="composer-effort" class="composer-effort">
@@ -731,12 +718,16 @@
 
         <div class="setting-col gateway-routing-col">
           <div class="setting-row">
-            <span>模型路由</span>
-            <span id="gateway-state" class="muted small">未配置</span>
+            <span>模型</span>
+            <span class="muted small">DeepSeek V4.1 Flash · 所有任务统一</span>
           </div>
-          <div id="llm-config-file" class="gateway-config-path"></div>
-          <div id="gateway-routes" class="gateway-routes"></div>
-          <details class="gateway-models">
+          <div class="setting-row">
+            <span>模型路由</span>
+            <span class="muted small">固定，不可修改</span>
+          </div>
+          <div id="llm-config-file" class="gateway-config-path" hidden></div>
+          <div id="gateway-routes" class="gateway-routes" hidden></div>
+          <details class="gateway-models" hidden>
             <summary>
               <span>暴露的模型</span>
               <span id="gateway-model-count" class="muted small"></span>
@@ -770,7 +761,7 @@
               <button id="gateway-model-add" class="pill" type="button">添加</button>
             </div>
           </details>
-          <div class="setting-row">
+          <div class="setting-row" hidden>
             <span id="gateway-save-state" class="muted small"></span>
             <button id="gateway-save" class="pill" type="button">保存模型配置</button>
           </div>

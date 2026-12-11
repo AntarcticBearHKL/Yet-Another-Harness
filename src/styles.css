@@ -16,6 +16,10 @@
   font-display: swap;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 :root {
   /* 单一暖色浅色主题：奶油底 + 琥珀/陶土色强调 */
   color-scheme: light;
@@ -2299,6 +2303,17 @@ body.panel-window[data-panel='settings'] #settings-overlay .settings-panel {
   position: relative;
   flex: 0 1 auto;
   min-width: 0;
+}
+
+.model-fixed {
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 8px;
+  color: var(--faint);
+  font-size: 11px;
+  cursor: default;
 }
 
 .model-picker-button {

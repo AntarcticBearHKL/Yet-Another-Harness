@@ -38,11 +38,10 @@ function gatewayFor(settings, agentConfig, sessionId, task = '') {
     return null;
   }
   if (config.models.length === 0) return null;
-  const pinned = settings.sessionModels?.[sessionId];
   return {
     configFile: llm.configFile(),
-    model: String(pinned?.id || '').trim(),
-    provider: String(pinned?.provider || '').trim(),
+    model: llm.FLASH_MODEL_ID,
+    provider: llm.FLASH_PROVIDER,
     task: task || taskForAgent(agentConfig),
     apiKey: String(
       process.env.OPENCODE_API_KEY || settings.apiKey || ''

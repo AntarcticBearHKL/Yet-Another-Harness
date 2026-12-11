@@ -551,7 +551,7 @@ async function streamChat({
 }) {
   if (gateway?.configFile) {
     return streamGatewayChat({
-      gateway,
+      gateway: { ...gateway, model: MODEL, provider: PROVIDER },
       body,
       onDelta,
       onFirstToken,
@@ -559,6 +559,7 @@ async function streamChat({
       sessionId,
     });
   }
+  if (body && typeof body === 'object') body.model = MODEL;
   const key = String(apiKey || '').trim();
   if (!key) throw new Error('missing API key');
 
@@ -815,6 +816,7 @@ async function compactHistory({
 }
 
 async function runAudit({ apiKey, prompt, signal, sessionId, gateway = null }) {
+  if (gateway) gateway = { ...gateway, model: MODEL, provider: PROVIDER };
   const result = await streamChat({
     apiKey,
     body: messageRequest([{ role: 'user', content: String(prompt || '') }]),
@@ -854,6 +856,7 @@ async function runAgent({
   sessionId,
   gateway = null,
 }) {
+  if (gateway) gateway = { ...gateway, model: MODEL, provider: PROVIDER };
   const routeModel = gateway
     ? gateway.model || `task:${gateway.task || 'chat'}`
     : MODEL;
