@@ -599,32 +599,39 @@ function createTicketService({
       mcpDisabled: [],
       pendingQueue: [],
     });
-    const start = Math.max(0, Number(ticket.draftStartSeq) || 0);
-    const source = sessionStore.getSession(manager.id);
-    const messages = Array.isArray(source?.msgs) ? source.msgs.slice(start) : [];
-    let last = messages.length - 1;
-    while (
-      last >= 0 &&
-      messages[last]?.role === 'Agent' &&
-      !String(messages[last]?.text || '').trim()
-    ) {
-      last -= 1;
-    }
-    for (let index = 0; index <= last; index += 1) {
-      const message = messages[index];
-      const seq = sessionStore.appendMessage(
-        sessionId,
-        message.role,
-        message.text,
-        message.request,
-        message.usage
-      );
-      sessionStore.updateMessage(sessionId, seq, message);
-    }
     const session = sessionStore.getSession(sessionId);
     if (session) watchTicketSession?.(session);
     notifyWorknodes(manager.id);
     return session || { id: sessionId, title: `架构师 · ${ticket.key}` };
+  }
+
+  function trimArchitectContext(ticket) {
+    const sessionId = String(ticket?.architect?.sessionId || '').trim();
+    if (!sessionId) return 0;
+    if (runner?.activeRunForSession?.(sessionId)) return 0;
+    const session = sessionStore.getSession(sessionId);
+    if (!session) return 0;
+    const messages = Array.isArray(session.msgs) ? session.msgs : [];
+    const marker = `你是工单 ${ticket.key} 的专属架构师`;
+    const index = messages.findIndex(
+      (message) =>
+        message.role === 'User' &&
+        String(message.text || '').startsWith(marker)
+    );
+    if (index <= 0) return 0;
+    return sessionStore.deleteSessionMessagePrefix(sessionId, index);
+  }
+
+  function trimArchitectContexts() {
+    let removed = 0;
+    for (const ticket of readState().tickets) {
+      try {
+        removed += trimArchitectContext(ticket);
+      } catch (error) {
+        console.error('trim architect context failed', ticket.key, error);
+      }
+    }
+    return removed;
   }
 
   async function submitForManager(managerId, input = {}) {
@@ -714,6 +721,7 @@ function createTicketService({
     if (ticket.status === 'draft') {
       return { ok: false, error: 'ticket is still a draft' };
     }
+    trimArchitectContext(ticket);
     const manager = getManagerForTicket(ticket);
     if (!manager) return { ok: false, error: 'manager not found' };
     const session = architectSession(ticket);
@@ -1548,6 +1556,7 @@ function createTicketService({
   function start() {
     if (timer) return;
     fs.mkdirSync(path.dirname(file), { recursive: true });
+    trimArchitectContexts();
     for (const ticket of readState().tickets) {
       if (ticket.status === 'done' || ticket.status === 'cancelled') continue;
       if (ticket.architect?.sessionId) {

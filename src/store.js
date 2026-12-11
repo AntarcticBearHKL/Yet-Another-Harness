@@ -2141,6 +2141,46 @@ function truncateSessionMessages(sessionId, fromSeq) {
   }
 }
 
+function deleteSessionMessagePrefix(sessionId, count) {
+  const id = String(sessionId || '').trim();
+  const wanted = Math.max(0, Math.round(Number(count) || 0));
+  if (!id || wanted <= 0) return 0;
+  const database = openDb();
+  const rows = database
+    .prepare(
+      'SELECT seq FROM messages WHERE session_id = ? ORDER BY seq LIMIT ?'
+    )
+    .all(id, wanted);
+  if (rows.length === 0) return 0;
+  const beforeSeq = Number(rows[rows.length - 1].seq) + 1;
+  database.exec('BEGIN IMMEDIATE');
+  try {
+    database
+      .prepare('DELETE FROM steps WHERE session_id = ? AND message_seq < ?')
+      .run(id, beforeSeq);
+    database
+      .prepare('DELETE FROM requests WHERE session_id = ? AND message_seq < ?')
+      .run(id, beforeSeq);
+    const result = database
+      .prepare('DELETE FROM messages WHERE session_id = ? AND seq < ?')
+      .run(id, beforeSeq);
+    database
+      .prepare(
+        'UPDATE sessions SET compaction = NULL, updated_at = ? WHERE id = ?'
+      )
+      .run(Date.now(), id);
+    database.exec('COMMIT');
+    return Number(result.changes) || 0;
+  } catch (error) {
+    try {
+      database.exec('ROLLBACK');
+    } catch {
+      /* ignore */
+    }
+    throw error;
+  }
+}
+
 function replaceSessionMessages(sessionId, messages) {
   const id = String(sessionId || '').trim();
   if (!id) return [];
@@ -2865,6 +2905,7 @@ module.exports = {
   appendMessage,
   replaceSessionMessages,
   truncateSessionMessages,
+  deleteSessionMessagePrefix,
   createSession,
   getSession,
   getProject,
