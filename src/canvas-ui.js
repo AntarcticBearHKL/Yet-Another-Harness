@@ -1505,6 +1505,33 @@ async function openSystemNodePage(nodeId) {
     })
   );
   document.body.append(page);
+  if (node.type === 'background') {
+    let signature = JSON.stringify([node.status, node.payload?.jobs || []]);
+    const timer = setInterval(async () => {
+      if (!page.isConnected) {
+        clearInterval(timer);
+        return;
+      }
+      try {
+        const data = await requestJson(
+          `/api/system-nodes/${encodeURIComponent(nodeId)}`
+        );
+        const next = data?.node;
+        if (!next || next.type !== 'background') return;
+        const nextSignature = JSON.stringify([
+          next.status,
+          next.payload?.jobs || [],
+        ]);
+        if (nextSignature === signature) return;
+        signature = nextSignature;
+        page.replaceChildren(
+          buildSystemNodeCard(next, { onClose: closeSystemNodeWindow })
+        );
+      } catch {
+        /* ignore transient background page refresh errors */
+      }
+    }, 2000);
+  }
 }
 
 function buildCanvasSystemNode(node) {
@@ -4271,21 +4298,22 @@ function inlineChatUrl(sessionId, compose = false, workspace = false) {
   return `/?${params.toString()}`;
 }
 
-function showInlineFrame(src) {
+function showInlineFrame(src, options = {}) {
+  const force = options.force === true;
   const host = ensureInlineChatHost();
   canvasState.inlineDetailOpen = true;
   canvasDom.nodes?.querySelector('.workspace-main-list')?.classList.add('has-inline');
   host.classList.remove('hidden');
   host.classList.add('has-chat');
   const active = canvasState.inlineActiveFrame;
-  if (active && active.dataset.readySrc === src) {
+  if (!force && active && active.dataset.readySrc === src) {
     activateInlineChatFrame(active);
     return;
   }
   const cached = canvasState.inlineFrames.find(
     (frame) => frame !== active && frame.dataset.readySrc === src
   );
-  if (cached) {
+  if (!force && cached) {
     activateInlineChatFrame(cached);
     return;
   }
@@ -4293,7 +4321,7 @@ function showInlineFrame(src) {
     canvasState.inlineFrames.find((frame) => frame !== active) ||
     canvasState.inlineFrames[0];
   if (!target) return;
-  if (target.dataset.pendingSrc === src) {
+  if (!force && target.dataset.pendingSrc === src) {
     placeInlineChatHost();
     return;
   }
@@ -4350,7 +4378,9 @@ function openInlineNode(nodeId) {
   canvasState.selectedId = id;
   canvasState.selectedChildId = null;
   canvasApplySelection();
-  showInlineFrame(`/?systemNode=${encodeURIComponent(id)}&embed=1`);
+  showInlineFrame(`/?systemNode=${encodeURIComponent(id)}&embed=1`, {
+    force: true,
+  });
   return true;
 }
 
