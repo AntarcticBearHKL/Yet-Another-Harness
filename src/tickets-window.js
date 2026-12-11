@@ -256,7 +256,9 @@ function renderTicketRow(ticket) {
   const main = el('div', 'ticket-row-main');
   const head = el('div', 'ticket-row-head');
   head.append(el('span', 'ticket-row-key', ticket.key));
-  head.append(el('span', 'ticket-row-title', ticket.title));
+  const titleNode = el('span', 'ticket-row-title', ticket.title);
+  if (ticket.titlePending === true) titleNode.classList.add('untitled');
+  head.append(titleNode);
   head.append(
     el(
       'span',
@@ -373,6 +375,7 @@ let detailSignature = '';
 function stageText(stage) {
   const labels = {
     draft: '临时工单',
+    title: '标题',
     submitted: '提交',
     architecture: '架构',
     planning: '拆分',
@@ -557,7 +560,10 @@ function renderTicket(ticket) {
   const key = document.getElementById('ticket-key');
   if (key) key.textContent = ticket.key;
   const title = document.getElementById('ticket-title');
-  if (title) title.textContent = ticket.title;
+  if (title) {
+    title.textContent = ticket.title;
+    title.classList.toggle('untitled', ticket.titlePending === true);
+  }
   const status = document.getElementById('ticket-status');
   if (status) {
     status.textContent = statusLabel(ticket.status);

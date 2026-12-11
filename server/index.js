@@ -840,7 +840,7 @@ function handleApi(req, res, url) {
         const session = store.getSession(sessionId);
         if (session?.nodeRole === 'manager') {
           try {
-            ticketService.beginManagerTurn(session.id);
+            ticketService.beginManagerTurn(session.id, String(body?.text || ''));
           } catch (error) {
             console.error('begin manager ticket turn failed', error);
           }
@@ -1260,6 +1260,7 @@ function handleApi(req, res, url) {
       id: ticket.id,
       key: ticket.key,
       title: ticket.title,
+      titlePending: ticket.titlePending === true,
       description: ticket.description,
       acceptance: ticket.acceptance,
       status: ticket.status,

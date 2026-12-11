@@ -4,6 +4,8 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const store = require('../src/store');
+const deepseek = require('../src/deepseek');
+const llm = require('./llm');
 const {
   LEAD_ENGINEER_AGENT_ID,
   MANAGER_AGENT_ID,
@@ -86,6 +88,7 @@ function createTicketService({
 } = {}) {
   const file = path.join(dataDir, 'tickets.json');
   const watchers = new Map();
+  const titleJobs = new Map();
   let timer = null;
 
   function readState() {
@@ -131,6 +134,90 @@ function createTicketService({
     } catch {
       /* ignore notifications */
     }
+  }
+
+  function cleanTicketTitle(value) {
+    let title = String(value || '')
+      .replace(/\r?\n+/g, ' ')
+      .replace(/^["'`“”‘’]+|["'`“”‘’]+$/g, '')
+      .replace(/^(工单标题|标题)\s*[:：]\s*/i, '')
+      .replace(/[。.!！?？]+$/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    title = title.replace(/^#+\s*/, '').slice(0, 40).trim();
+    if (!title || /^(未命名|新需求)$/.test(title)) return '';
+    return title;
+  }
+
+  function generateDraftTitle(ticketId, sourceText) {
+    const key = String(ticketId || '').trim();
+    const textValue = String(sourceText || '').trim();
+    if (!key || !textValue) return Promise.resolve(null);
+    if (titleJobs.has(key)) return titleJobs.get(key);
+    const job = (async () => {
+      try {
+        const ticket = get(key);
+        if (
+          !ticket ||
+          ticket.status !== 'draft' ||
+          ticket.titlePending !== true
+        ) {
+          return null;
+        }
+        const settings = sessionStore.loadSettings();
+        const apiKey = String(
+          process.env.OPENCODE_API_KEY || settings.apiKey || ''
+        ).trim();
+        if (!apiKey) return null;
+        let config = null;
+        try {
+          config = llm.getConfig();
+        } catch {
+          return null;
+        }
+        if (!Array.isArray(config?.models) || config.models.length === 0) {
+          return null;
+        }
+        const prompt = [
+          '把下面的用户需求总结成一个正式、简洁的工单标题。',
+          '只输出标题本身，使用中文，不超过 18 个汉字，不要引号、编号、解释或句末标点。',
+          '',
+          '用户需求：',
+          clip(textValue, 6000),
+        ].join('\n');
+        const raw = await deepseek.runAudit({
+          apiKey,
+          gateway: {
+            configFile: llm.configFile(),
+            model: '',
+            provider: '',
+            task: 'chat',
+            apiKey,
+          },
+          sessionId: crypto.randomUUID(),
+          prompt,
+          signal: AbortSignal.timeout(30000),
+        });
+        const title = cleanTicketTitle(raw);
+        if (!title) return null;
+        return updateTicket(key, (entry) => {
+          if (entry.status !== 'draft' || entry.titlePending !== true) return;
+          entry.title = title;
+          entry.titlePending = false;
+          entry.titleGenerated = true;
+          pushFlow(entry, 'title', actorFor(null), '生成工单标题', {
+            result: title,
+          });
+        });
+      } catch (error) {
+        console.warn('generate ticket title failed', error.message || error);
+        return null;
+      } finally {
+        titleJobs.delete(key);
+      }
+    })();
+    titleJobs.set(key, job);
+    return job;
   }
 
   function managerFor(managerId) {
@@ -391,7 +478,9 @@ function createTicketService({
       seq: state.seq,
       managerId: manager.id,
       projectId: manager.projectId,
-      title: '新需求',
+      title: '未命名',
+      titlePending: true,
+      titleGenerated: false,
       description: '',
       acceptance: '',
       priority: 'normal',
@@ -427,23 +516,28 @@ function createTicketService({
     return createDraft(manager);
   }
 
-  function beginManagerTurn(managerSessionId) {
+  function beginManagerTurn(managerSessionId, textValue = '') {
     const manager = managerFor(managerSessionId);
     if (!manager) return null;
     const draft = ensureDraft(manager.id);
     if (!draft) return null;
     const current = get(draft.id);
     if (!current) return null;
+    let result = current;
     if (
       current.draftStartSeq === null ||
       current.draftStartSeq === undefined
     ) {
       const start = Array.isArray(manager.msgs) ? manager.msgs.length : 0;
-      return updateTicket(current.id, (ticket) => {
-        ticket.draftStartSeq = start;
-      });
+      result =
+        updateTicket(current.id, (ticket) => {
+          ticket.draftStartSeq = start;
+        }) || current;
     }
-    return current;
+    if (result?.titlePending === true) {
+      void generateDraftTitle(result.id, textValue);
+    }
+    return result;
   }
 
   function createArchitectSession(ticket, manager) {
@@ -499,12 +593,21 @@ function createTicketService({
     if (!manager) throw new Error('manager not found');
     const draft = ensureDraft(manager.id);
     if (!draft) throw new Error('ticket draft is unavailable');
+    const currentDraft = get(draft.id) || draft;
+    const generatedTitle =
+      currentDraft.titleGenerated === true &&
+      currentDraft.title &&
+      currentDraft.title !== '未命名'
+        ? currentDraft.title
+        : '';
     const title = text(input.title || input.goal, 300);
     const description = text(input.description || input.goal, 16000);
     if (!title) throw new Error('ticket title is required');
     if (!description) throw new Error('ticket description is required');
     const ticket = updateTicket(draft.id, (entry) => {
-      entry.title = title;
+      entry.title = generatedTitle || title;
+      entry.titlePending = false;
+      entry.titleGenerated = true;
       entry.description = description;
       entry.acceptance = text(input.acceptance, 8000);
       entry.priority = ['low', 'normal', 'high', 'urgent'].includes(
@@ -524,7 +627,7 @@ function createTicketService({
         entry,
         actorFor(manager),
         '工单提交',
-        `${title}\n\n${description}`,
+        `${entry.title}\n\n${description}`,
         entry.acceptance,
         'submit'
       );

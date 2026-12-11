@@ -283,6 +283,12 @@ body.embed-ticket-window .tickets-shell {
   white-space: nowrap;
 }
 
+.ticket-row-title.untitled,
+#ticket-title.untitled {
+  color: var(--faint);
+  font-weight: 500;
+}
+
 .ticket-row-meta {
   display: flex;
   flex-wrap: wrap;
