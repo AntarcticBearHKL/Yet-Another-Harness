@@ -456,6 +456,7 @@ function stageText(stage) {
     review: '验收',
     report: '报告',
     note: '说明',
+    reply: '回复',
     retry: '重试',
     done: '完成',
     blocked: '阻塞',

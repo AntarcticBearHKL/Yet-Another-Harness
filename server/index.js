@@ -365,6 +365,32 @@ function filterSkillsForSession(sessionId, skills) {
   );
 }
 
+function watchManagerReply(session, runId, agentSeq, ticket) {
+  if (!session?.id || !runId) return;
+  const unsubscribe = runner.subscribe(session.id, (event) => {
+    if (!event || event.runId !== runId) return;
+    if (event.type !== 'run.done' && event.type !== 'run.error') return;
+    unsubscribe();
+    if (event.type !== 'run.done') return;
+    const message = store.getSession(session.id)?.msgs?.[agentSeq];
+    const steps = Array.isArray(message?.steps) ? message.steps : [];
+    const communicated = steps.some(
+      (step) =>
+        step.kind === 'result' &&
+        step.ok !== false &&
+        (step.name === 'ticket_report' || step.name === 'ticket_submit')
+    );
+    if (communicated) return;
+    const summary = String(event.payload?.text || message?.text || '').trim();
+    if (!summary) return;
+    try {
+      ticketService.managerReply(session.id, ticket?.id || '', summary);
+    } catch (error) {
+      console.error('manager reply report failed', error);
+    }
+  });
+}
+
 function handleApi(req, res, url) {
   const { pathname } = url;
 
@@ -840,10 +866,14 @@ function handleApi(req, res, url) {
           sessionMcpDisabled(sessionId)
         );
         const session = store.getSession(sessionId);
+        let managerTicket = null;
         if (session?.nodeRole === 'manager') {
           systemNodeService.watchWorkNode(session);
           try {
-            ticketService.beginManagerTurn(session.id, String(body?.text || ''));
+            managerTicket = ticketService.beginManagerTurn(
+              session.id,
+              String(body?.text || '')
+            );
           } catch (error) {
             console.error('begin manager ticket turn failed', error);
           }
@@ -862,6 +892,14 @@ function handleApi(req, res, url) {
             body?.reasoningEffort || store.loadSettings().reasoningEffort
           ),
         });
+        if (session?.nodeRole === 'manager') {
+          watchManagerReply(
+            session,
+            result.runId,
+            result.agentSeq,
+            managerTicket
+          );
+        }
         sendJson(res, 200, result);
       })
       .catch((error) => {

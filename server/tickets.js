@@ -540,6 +540,45 @@ function createTicketService({
     return result;
   }
 
+  function managerReply(managerId, ticketId, message) {
+    const manager = managerFor(managerId);
+    if (!manager) return null;
+    const summary = text(message, 32000).trim();
+    if (!summary) return null;
+    let ticket = ticketId ? get(ticketId) : null;
+    if (!ticket || ticket.managerId !== manager.id) {
+      ticket =
+        readState()
+          .tickets.filter((item) => item.managerId === manager.id)
+          .sort(
+            (left, right) =>
+              (right.updatedAt || 0) - (left.updatedAt || 0)
+          )[0] || null;
+    }
+    if (!ticket) return null;
+    const reports = Array.isArray(ticket.reports) ? ticket.reports : [];
+    if (
+      reports.some(
+        (report) => String(report.summary || '').trim() === summary
+      )
+    ) {
+      return ticket;
+    }
+    return updateTicket(ticket.id, (entry) => {
+      pushReport(
+        entry,
+        actorFor(manager),
+        '项目经理回复',
+        summary,
+        '',
+        'report'
+      );
+      pushFlow(entry, 'reply', actorFor(manager), '项目经理回复', {
+        note: summary.slice(0, 2000),
+      });
+    });
+  }
+
   function createArchitectSession(ticket, manager) {
     const directories = projectDirectories(manager);
     const sessionId = crypto.randomUUID();
@@ -1659,6 +1698,7 @@ function createTicketService({
     get,
     ensureDraft,
     beginManagerTurn,
+    managerReply,
     submitForManager,
     createTask,
     updateTask,
