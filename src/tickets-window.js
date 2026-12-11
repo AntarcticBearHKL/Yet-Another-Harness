@@ -259,73 +259,11 @@ function openTicketWindow(id) {
 /* Ticket manager                                                      */
 /* ------------------------------------------------------------------ */
 
-let ticketContextMenu = null;
-
-function closeTicketContextMenu() {
-  if (!ticketContextMenu) return;
-  const menu = ticketContextMenu;
-  ticketContextMenu = null;
-  menu.remove();
-  document.removeEventListener('click', closeTicketContextMenu);
-  document.removeEventListener('keydown', ticketContextMenuKey);
-}
-
-function ticketContextMenuKey(event) {
-  if (event.key === 'Escape') closeTicketContextMenu();
-}
-
-function showTicketContextMenu(event, ticket) {
-  closeTicketContextMenu();
-  const menu = el('div', 'ticket-context-menu');
-  menu.setAttribute('role', 'menu');
-  const remove = el('button', 'ticket-context-item danger', '删除工单');
-  remove.type = 'button';
-  remove.setAttribute('role', 'menuitem');
-  remove.addEventListener('click', async (clickEvent) => {
-    clickEvent.stopPropagation();
-    closeTicketContextMenu();
-    const label = `${ticket.key}「${ticket.title}」`;
-    const confirmed = window.confirm(
-      `删除工单 ${label}？相关架构师 / 任务对话和报告都会一起删除。`
-    );
-    if (!confirmed) return;
-    try {
-      await requestJson(`/api/tickets/${encodeURIComponent(ticket.id)}`, {
-        method: 'DELETE',
-      });
-      await loadTickets();
-    } catch (error) {
-      window.alert(error.message);
-    }
-  });
-  menu.append(remove);
-  menu.style.left = `${Math.max(8, event.clientX)}px`;
-  menu.style.top = `${Math.max(8, event.clientY)}px`;
-  document.body.append(menu);
-  const rect = menu.getBoundingClientRect();
-  if (rect.right > window.innerWidth - 8) {
-    menu.style.left = `${Math.max(8, window.innerWidth - rect.width - 8)}px`;
-  }
-  if (rect.bottom > window.innerHeight - 8) {
-    menu.style.top = `${Math.max(8, window.innerHeight - rect.height - 8)}px`;
-  }
-  window.requestAnimationFrame(() => {
-    document.addEventListener('click', closeTicketContextMenu);
-    document.addEventListener('keydown', ticketContextMenuKey);
-  });
-  ticketContextMenu = menu;
-}
-
 function renderTicketRow(ticket) {
   const row = el('button', 'ticket-row');
   row.type = 'button';
   row.classList.add(`tone-${statusTone(ticket.status)}`);
   row.addEventListener('click', () => openTicketWindow(ticket.id));
-  row.addEventListener('contextmenu', (event) => {
-    event.preventDefault();
-    event.stopPropagation();
-    showTicketContextMenu(event, ticket);
-  });
 
   const main = el('div', 'ticket-row-main');
   const head = el('div', 'ticket-row-head');
@@ -1035,32 +973,62 @@ function initManager() {
   setInterval(() => void loadTickets(), 2000);
 }
 
+function leaveTicketDetail() {
+  try {
+    if (
+      window.parent &&
+      window.parent !== window &&
+      typeof window.parent.yahCloseTicket === 'function'
+    ) {
+      window.parent.yahCloseTicket();
+      return;
+    }
+  } catch {
+    /* ignore cross-window access */
+  }
+  if (embedded) {
+    const url = new URL('/tickets.html', location.href);
+    url.searchParams.set('embed', '1');
+    if (managerId) url.searchParams.set('managerId', managerId);
+    location.href = url.toString();
+    return;
+  }
+  if (history.length > 1) history.back();
+  else window.close();
+}
+
+async function deleteCurrentTicket() {
+  const button = document.getElementById('ticket-delete');
+  const ticket = currentTicket;
+  if (!ticket || !button) return;
+  const confirmed = window.confirm(
+    `删除工单 ${ticket.key}「${ticket.title}」？相关架构师 / 任务对话和报告都会一起删除。`
+  );
+  if (!confirmed) return;
+  const label = button.textContent;
+  button.disabled = true;
+  button.textContent = '删除中…';
+  try {
+    await requestJson(`/api/tickets/${encodeURIComponent(ticket.id)}`, {
+      method: 'DELETE',
+    });
+    leaveTicketDetail();
+  } catch (error) {
+    button.disabled = false;
+    button.textContent = label;
+    window.alert(error.message);
+  }
+}
+
 function initTicket() {
   bindTitlebar();
   document.getElementById('ticket-retry')?.addEventListener('click', retryTicket);
-  document.getElementById('ticket-back')?.addEventListener('click', () => {
-    try {
-      if (
-        window.parent &&
-        window.parent !== window &&
-        typeof window.parent.yahCloseTicket === 'function'
-      ) {
-        window.parent.yahCloseTicket();
-        return;
-      }
-    } catch {
-      /* ignore cross-window access */
-    }
-    if (embedded) {
-      const url = new URL('/tickets.html', location.href);
-      url.searchParams.set('embed', '1');
-      if (managerId) url.searchParams.set('managerId', managerId);
-      location.href = url.toString();
-      return;
-    }
-    if (history.length > 1) history.back();
-    else window.close();
-  });
+  document
+    .getElementById('ticket-back')
+    ?.addEventListener('click', leaveTicketDetail);
+  document
+    .getElementById('ticket-delete')
+    ?.addEventListener('click', () => void deleteCurrentTicket());
   document
     .getElementById('ticket-architect-refresh')
     ?.addEventListener('click', () => {
