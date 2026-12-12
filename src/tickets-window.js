@@ -288,7 +288,7 @@ function renderTicketRow(ticket) {
       ticket.architect?.title
         ? `会话：${ticket.architect.title}`
         : ticket.status === 'draft'
-          ? '未开始 · 打开工单查看主题思考'
+          ? '未开始 · 打开工单查看思考'
           : '尚未创建架构师'
     )
   );
@@ -630,19 +630,6 @@ function renderTicket(ticket) {
         ? '需求确认后由项目经理提交，系统会为这张工单创建专属架构师会话。'
         : '未创建架构师会话';
   }
-  const architectAgent = document.getElementById('ticket-architect-agent');
-  if (architectAgent) {
-    architectAgent.textContent =
-      ticket.status === 'draft'
-        ? '项目经理 · 当前对话绑定这张临时工单'
-        : ticket.architect?.sessionId
-          ? `${ticket.architect.title || '架构师'} · ${ticket.architect.agentId || ''}`
-          : '尚未创建';
-  }
-  const conversationTab = document.getElementById('ticket-conversation-tab');
-  if (conversationTab) conversationTab.textContent = '主题思考';
-  const conversationLabel = document.getElementById('ticket-conversation-label');
-  if (conversationLabel) conversationLabel.textContent = '主题思考';
   renderTaskOverview(ticket);
   renderReports(ticket, 'ticket-reports');
   renderFlow(ticket);
@@ -653,7 +640,7 @@ function renderTicket(ticket) {
       !['blocked', 'review'].includes(ticket.status)
     );
   }
-  if (activeTab === 'architect') void loadArchitectPanel(ticket);
+  if (activeTab === 'thinking') void loadThinkingPanel(ticket);
 }
 
 function setTab(tab) {
@@ -668,7 +655,7 @@ function setTab(tab) {
     );
   }
   if (!currentTicket) return;
-  if (tab === 'architect') void loadArchitectPanel(currentTicket);
+  if (tab === 'thinking') void loadThinkingPanel(currentTicket);
 }
 
 /* ------------------------------ conversations ---------------------- */
@@ -751,191 +738,240 @@ function stepBlock(step) {
   return null;
 }
 
-function renderTranscript(host, session) {
-  if (!host) return;
-  const messages = Array.isArray(session?.msgs) ? session.msgs : [];
-  const size = messages.reduce(
-    (sum, msg) =>
-      sum +
-      String(msg.text || '').length +
-      (Array.isArray(msg.steps)
-        ? msg.steps.reduce(
-            (stepSum, step) =>
-              stepSum +
-              String(step.text || '').length +
-              String(step.arguments || '').length +
-              String(step.output || '').length,
-            0
-          )
-        : 0),
-    0
-  );
-  const signature = `${session?.id || ''}:${messages.length}:${size}`;
-  if (host.dataset.signature === signature) return;
-  const atBottom =
-    host.scrollHeight - host.scrollTop - host.clientHeight < 48;
-  host.dataset.signature = signature;
-  clear(host);
-  if (messages.length === 0) {
-    host.append(
-      el(
-        'div',
-        'tickets-empty',
-        '还没有主题思考。从首页发起需求后，完整的系统提示词、思考和工具调用会显示在这里。'
-      )
-    );
-    return;
-  }
-  messages.forEach((msg, index) => {
-    const role = String(msg.role || 'User');
-    if (role === 'User') {
-      const card = el('article', 'convo-msg user');
-      card.append(el('div', 'convo-role', '用户'));
-      const body = el('div', 'convo-user-text', msg.text || '');
-      card.append(body);
-      host.append(card);
-      return;
-    }
-    if (role === 'Compact') {
-      host.append(
-        el('article', 'convo-msg system', `上下文压缩：${msg.text || ''}`)
-      );
-      return;
-    }
-    const card = el('article', 'convo-msg agent');
-    const head = el('div', 'convo-head');
-    head.append(el('span', 'convo-role', 'Agent'));
-    head.append(el('span', 'convo-index', `#${index + 1}`));
-    card.append(head);
-    const steps = Array.isArray(msg.steps) ? msg.steps : [];
-    const textSteps = new Set();
-    for (const step of steps) {
-      if (step.kind === 'text') textSteps.add(String(step.text || '').trim());
-      const block = stepBlock(step);
-      if (block) card.append(block);
-    }
-    const finalText = String(msg.text || '').trim();
-    if (finalText && !textSteps.has(finalText)) {
-      card.append(el('div', 'convo-text', finalText));
-    }
-    if (steps.length === 0 && !finalText) {
-      card.append(el('div', 'convo-status', '等待输出…'));
-    }
-    host.append(card);
-  });
-  if (atBottom) host.scrollTop = host.scrollHeight;
-}
+const systemPromptCache = new Map();
 
-async function fetchSession(sessionId) {
-  const data = await requestJson(
-    `/api/sessions/${encodeURIComponent(sessionId)}`
-  );
-  return data?.session || null;
-}
-
-async function mountConversation(host, sessionId, options = {}) {
-  if (!host || !sessionId) return;
+async function fetchSystemPromptInfo(sessionId) {
+  const id = String(sessionId || '').trim();
+  if (!id) return null;
+  if (systemPromptCache.has(id)) return systemPromptCache.get(id);
   try {
-    const session = await fetchSession(sessionId);
-    if (!session) return;
-    if (Number.isInteger(options.sliceFrom) && options.sliceFrom > 0) {
-      session.msgs = (session.msgs || []).slice(options.sliceFrom);
-    }
-    renderTranscript(host, session);
-  } catch (error) {
-    host.dataset.signature = '';
-    clear(host);
-    host.append(el('div', 'tickets-empty', `对话加载失败：${error.message}`));
-  }
-}
-
-async function renderSystemPrompt(host, sessionId, agentId = '') {
-  if (!host || !sessionId) return;
-  const key = `${sessionId}:${agentId}`;
-  if (host.dataset.key === key && host.dataset.ready === '1') return;
-  host.dataset.key = key;
-  host.dataset.ready = '0';
-  clear(host);
-  host.append(el('div', 'tickets-empty', '正在读取系统提示词…'));
-  try {
-    const query = agentId ? `?agentId=${encodeURIComponent(agentId)}` : '';
     const data = await requestJson(
-      `/api/sessions/${encodeURIComponent(sessionId)}/system${query}`
+      `/api/sessions/${encodeURIComponent(id)}/system`
     );
-    clear(host);
+    const info = {
+      agent: data?.agent || null,
+      tools: Array.isArray(data?.tools) ? data.tools : [],
+      system: String(data?.system || ''),
+    };
+    systemPromptCache.set(id, info);
+    return info;
+  } catch (error) {
+    const info = { error: error.message || String(error) };
+    systemPromptCache.set(id, info);
+    return info;
+  }
+}
+
+function renderThinkingContext(phase, info) {
+  const section = el('section', 'ticket-thinking-context');
+  const head = el('div', 'ticket-thinking-context-head');
+  head.append(el('span', 'ticket-thinking-context-title', phase));
+  const agentName = info?.agent?.name || info?.agent?.id || 'Agent';
+  head.append(
+    el(
+      'span',
+      'ticket-thinking-context-meta',
+      info?.error
+        ? `系统提示词加载失败：${info.error}`
+        : `${agentName} · ${(info?.tools || []).length} 个工具 · ${
+            String(info?.system || '').length
+          } 字`
+    )
+  );
+  section.append(head);
+  if (info && !info.error) {
     const details = document.createElement('details');
-    details.className = 'convo-system';
+    details.className = 'ticket-thinking-system';
     const summary = document.createElement('summary');
+    const toggle = el('span', 'ticket-thinking-system-toggle', '展开');
     summary.append(
-      el('span', 'convo-step-label', '系统提示词'),
-      el(
-        'span',
-        'convo-step-meta',
-        `${data.agent?.name || data.agent?.id || 'Agent'} · ${
-          (data.tools || []).length
-        } 个工具 · ${String(data.system || '').length} 字`
-      )
+      el('span', 'ticket-thinking-system-label', '系统提示词'),
+      toggle
     );
     details.append(summary);
     const tools = el('div', 'convo-tools');
-    for (const tool of data.tools || []) {
+    for (const tool of info.tools || []) {
       tools.append(el('span', 'convo-tool-chip', tool));
     }
-    details.append(tools);
-    details.append(el('pre', 'convo-pre convo-system-text', data.system || ''));
-    host.append(details);
-    host.dataset.ready = '1';
-  } catch (error) {
-    clear(host);
-    host.append(
-      el('div', 'tickets-empty', `系统提示词加载失败：${error.message}`)
+    details.append(
+      tools,
+      el('pre', 'ticket-thinking-system-text', info.system || '')
     );
-    host.dataset.ready = '0';
+    details.addEventListener('toggle', () => {
+      toggle.textContent = details.open ? '收起' : '展开';
+    });
+    section.append(details);
   }
+  return section;
 }
 
-async function loadArchitectPanel(ticket) {
-  const draft = ticket?.status === 'draft';
+function renderThinkingMessage(host, message, index) {
+  const role = String(message?.role || 'User');
+  if (role === 'User') {
+    const card = el('article', 'convo-msg user');
+    card.append(el('div', 'convo-role', '用户'));
+    card.append(el('div', 'convo-user-text', message.text || ''));
+    host.append(card);
+    return;
+  }
+  if (role === 'Compact') {
+    host.append(
+      el('article', 'convo-msg system', `上下文压缩：${message.text || ''}`)
+    );
+    return;
+  }
+  const card = el('article', 'convo-msg agent');
+  const head = el('div', 'convo-head');
+  head.append(
+    el('span', 'convo-role', 'Agent'),
+    el('span', 'convo-index', `#${index + 1}`)
+  );
+  card.append(head);
+  const steps = Array.isArray(message.steps) ? message.steps : [];
+  const textSteps = new Set();
+  for (const step of steps) {
+    if (step.kind === 'text') textSteps.add(String(step.text || '').trim());
+    const block = stepBlock(step);
+    if (block) card.append(block);
+  }
+  const finalText = String(message.text || '').trim();
+  if (finalText && !textSteps.has(finalText)) {
+    card.append(el('div', 'convo-text', finalText));
+  }
+  if (steps.length === 0 && !finalText) {
+    card.append(el('div', 'convo-status', '等待输出…'));
+  }
+  host.append(card);
+}
+
+async function loadThinkingPanel(ticket) {
+  const host = document.getElementById('ticket-thinking');
+  if (!host) return;
+  if (!ticket) return;
+  const draft = ticket.status === 'draft';
   const sessionId = draft
-    ? ticket?.managerId
-    : ticket?.architect?.sessionId;
-  const convo = document.getElementById('ticket-architect-convo');
-  const system = document.getElementById('ticket-architect-system');
+    ? String(ticket.managerId || '').trim()
+    : String(ticket.architect?.sessionId || '').trim();
   if (!sessionId) {
-    if (convo) {
-      clear(convo);
-      convo.append(
-        el(
-          'div',
-          'tickets-empty',
-          '这张工单还没有可查看的对话。'
-        )
-      );
-    }
-    if (system) clear(system);
+    clear(host);
+    host.append(
+      el('div', 'tickets-empty', '这张工单还没有可查看的思考。')
+    );
     return;
   }
   if (
     draft &&
     (ticket.draftStartSeq === null || ticket.draftStartSeq === undefined)
   ) {
-    if (system) clear(system);
-    if (convo) {
-      clear(convo);
-      convo.append(
+    clear(host);
+    host.append(
+      el(
+        'div',
+        'tickets-empty',
+        '这里会显示这张工单的思考。请从首页底部输入新的需求。'
+      )
+    );
+    return;
+  }
+
+  try {
+    const requests = [
+      requestJson(`/api/sessions/${encodeURIComponent(sessionId)}`),
+      fetchSystemPromptInfo(ticket.managerId),
+    ];
+    if (!draft) {
+      requests.push(fetchSystemPromptInfo(sessionId));
+    }
+    const [sessionData, managerInfo, architectInfo] = await Promise.all(
+      requests
+    );
+    const session = sessionData?.session || null;
+    if (!session) {
+      clear(host);
+      host.append(el('div', 'tickets-empty', '会话不存在。'));
+      return;
+    }
+    const sliceFrom = draft ? Number(ticket.draftStartSeq) || 0 : 0;
+    const messages = Array.isArray(session.msgs)
+      ? session.msgs.slice(sliceFrom)
+      : [];
+    let transition = -1;
+    if (!draft) {
+      transition = messages.findIndex(
+        (message) =>
+          message.role === 'User' &&
+          String(message.text || '').startsWith(
+            `你是工单 ${ticket.key} 的专属架构师`
+          )
+      );
+      if (transition < 0) transition = 0;
+    }
+
+    const size = messages.reduce(
+      (sum, message) =>
+        sum +
+        String(message.text || '').length +
+        (Array.isArray(message.steps)
+          ? message.steps.reduce(
+              (stepSum, step) =>
+                stepSum +
+                String(step.text || '').length +
+                String(step.arguments || '').length +
+                String(step.output || '').length,
+              0
+            )
+          : 0),
+      0
+    );
+    const signature = JSON.stringify([
+      sessionId,
+      messages.length,
+      size,
+      managerInfo?.system?.length || 0,
+      architectInfo?.system?.length || 0,
+      transition,
+    ]);
+    if (host.dataset.signature === signature) return;
+    const atBottom =
+      host.scrollHeight - host.scrollTop - host.clientHeight < 48;
+    host.dataset.signature = signature;
+    clear(host);
+
+    host.append(renderThinkingContext('项目经理', managerInfo));
+    const managerMessages = draft
+      ? messages
+      : transition > 0
+        ? messages.slice(0, transition)
+        : [];
+    managerMessages.forEach((message, index) =>
+      renderThinkingMessage(host, message, index)
+    );
+
+    if (!draft) {
+      host.append(renderThinkingContext('架构师', architectInfo));
+      const architectMessages = messages.slice(transition);
+      architectMessages.forEach((message, index) =>
+        renderThinkingMessage(host, message, transition + index)
+      );
+    }
+
+    if (messages.length === 0) {
+      host.append(
         el(
           'div',
           'tickets-empty',
-          '这里会显示这张工单的主题思考。请从首页底部输入新的需求。'
+          '还没有思考。从首页发起需求后，项目经理和架构师的完整思考会显示在这里。'
         )
       );
     }
-    return;
+    if (atBottom) host.scrollTop = host.scrollHeight;
+  } catch (error) {
+    host.dataset.signature = '';
+    clear(host);
+    host.append(
+      el('div', 'tickets-empty', `思考加载失败：${error.message}`)
+    );
   }
-  if (system) void renderSystemPrompt(system, sessionId);
-  await mountConversation(convo, sessionId, {
-    sliceFrom: draft ? Number(ticket.draftStartSeq) || 0 : 0,
-  });
 }
 
 async function loadTicket() {
@@ -1035,13 +1071,6 @@ function initTicket() {
   document
     .getElementById('ticket-delete')
     ?.addEventListener('click', () => void deleteCurrentTicket());
-  document
-    .getElementById('ticket-architect-refresh')
-    ?.addEventListener('click', () => {
-      detailSignature = '';
-      void loadTicket();
-      if (currentTicket) void loadArchitectPanel(currentTicket);
-    });
   for (const button of document.querySelectorAll('.ticket-tab')) {
     button.addEventListener('click', () => setTab(button.dataset.tab));
   }
@@ -1054,8 +1083,8 @@ function initTicket() {
   setInterval(() => void loadTicket(), 2000);
   setInterval(() => {
     if (!currentTicket) return;
-    if (activeTab === 'architect') {
-      void loadArchitectPanel(currentTicket);
+    if (activeTab === 'thinking') {
+      void loadThinkingPanel(currentTicket);
     }
   }, 2500);
 }

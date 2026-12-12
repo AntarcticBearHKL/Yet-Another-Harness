@@ -26,7 +26,7 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>
         </button>
         <button class="ticket-tab active" type="button" data-tab="overview">概览</button>
-        <button id="ticket-conversation-tab" class="ticket-tab" type="button" data-tab="architect">主题思考</button>
+        <button class="ticket-tab" type="button" data-tab="thinking">思考</button>
         <button class="ticket-tab" type="button" data-tab="tasks">任务</button>
         <button class="ticket-tab" type="button" data-tab="reports">报告</button>
         <button class="ticket-tab" type="button" data-tab="flow">流转</button>
@@ -74,18 +74,8 @@
         </div>
       </section>
 
-      <section id="ticket-panel-architect" class="ticket-panel-view">
-        <div class="ticket-convo-head">
-          <div class="ticket-convo-title">
-            <span id="ticket-conversation-label" class="ticket-convo-label">主题思考</span>
-            <span id="ticket-architect-agent" class="ticket-chip">—</span>
-          </div>
-          <div class="ticket-convo-actions">
-            <button id="ticket-architect-refresh" class="tickets-button" type="button">刷新</button>
-          </div>
-        </div>
-        <div id="ticket-architect-system" class="ticket-system-host"></div>
-        <div id="ticket-architect-convo" class="ticket-convo"></div>
+      <section id="ticket-panel-thinking" class="ticket-panel-view">
+        <div id="ticket-thinking" class="ticket-thinking"></div>
       </section>
 
       <section id="ticket-panel-tasks" class="ticket-panel-view">
