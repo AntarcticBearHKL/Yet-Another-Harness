@@ -2499,23 +2499,43 @@ function workspaceReportCategory(report) {
   return 'process';
 }
 
-function workspaceReportCategoryLabel(category) {
-  if (category === 'progress') return '进度';
-  if (category === 'report') return '报告';
-  return '流程';
-}
-
 function workspaceReportScope(report) {
   const value = String(report?.scope || '').trim().toLowerCase();
   if (value === 'task' || value === 'ticket') return value;
   return report?.actor?.role === 'task' ? 'task' : 'ticket';
 }
 
-function workspaceReportScopeLabel(report) {
-  if (workspaceReportScope(report) === 'task') return '任务报告';
-  if (report?.actor?.role === 'architect') return '架构师报告';
-  if (report?.actor?.role === 'manager') return '项目经理';
-  return '工单报告';
+function workspaceReportRole(report) {
+  const role = String(report?.actor?.role || '').trim().toLowerCase();
+  if (
+    role === 'architect' ||
+    role === 'manager' ||
+    role === 'task' ||
+    role === 'worker'
+  ) {
+    return role;
+  }
+  return 'system';
+}
+
+function workspaceReportSenderLabel(report) {
+  const role = workspaceReportRole(report);
+  if (role === 'architect') return '架构师';
+  if (role === 'manager') return '项目经理';
+  if (role === 'task') return '任务 Agent';
+  if (role === 'worker') return '执行 Agent';
+  return '系统';
+}
+
+function workspaceReportExcerpt(report) {
+  const provided = String(report?.excerpt || '').trim();
+  if (provided) return provided;
+  const plain =
+    typeof window.YahMarkdown?.plain === 'function'
+      ? window.YahMarkdown.plain(report?.summary || '')
+      : String(report?.summary || '');
+  const oneLine = plain.replace(/\s+/g, ' ').trim();
+  return oneLine.length > 160 ? `${oneLine.slice(0, 160)}…` : oneLine;
 }
 
 function workspaceReportCard(report, options = {}) {
@@ -2524,83 +2544,58 @@ function workspaceReportCard(report, options = {}) {
     `workspace-report-card${options.compact ? ' is-task-report' : ''}`
   );
   card.type = 'button';
+  card.setAttribute(
+    'aria-label',
+    `阅读报告：${report.title || '进展报告'}`
+  );
+  const role = workspaceReportRole(report);
   const category = workspaceReportCategory(report);
   const scope = workspaceReportScope(report);
   card.dataset.category = category;
   card.dataset.scope = scope;
-  const head = el('div', 'workspace-report-head');
-  const headLeft = el('div', 'workspace-report-head-left');
-  headLeft.append(
+
+  const sender = el('span', 'workspace-report-sender');
+  sender.append(
     el(
       'span',
-      `workspace-report-category tone-${category}`,
-      workspaceReportCategoryLabel(category)
-    ),
+      `workspace-report-sender-name role-${role}`,
+      workspaceReportSenderLabel(report)
+    )
+  );
+  const kindLabel = workspaceReportKind(report.kind);
+  if (kindLabel) {
+    sender.append(el('span', 'workspace-report-sender-kind', kindLabel));
+  }
+  sender.append(
     el(
       'span',
-      'workspace-report-ticket',
+      'workspace-report-sender-ticket',
       [report.ticketKey, report.ticketTitle].filter(Boolean).join(' · ')
-    )
+    ),
+    el('span', 'workspace-report-time', workspaceReportTime(report.at))
   );
-  head.append(headLeft, el('span', 'workspace-report-time', workspaceReportTime(report.at)));
-  card.append(head);
+  card.append(sender);
   card.append(el('span', 'workspace-report-title', report.title || '进展报告'));
-  const summary =
-    typeof window.YahMarkdown?.plain === 'function'
-      ? window.YahMarkdown.plain(report.summary || '')
-      : String(report.summary || '').replace(/\s+/g, ' ').trim();
-  if (summary) {
-    card.append(el('span', 'workspace-report-summary', summary.slice(0, 240)));
+  const excerpt = workspaceReportExcerpt(report);
+  if (excerpt) {
+    card.append(el('span', 'workspace-report-excerpt', excerpt));
   }
-  const meta = el('span', 'workspace-report-meta');
-  meta.append(
-    el(
-      'span',
-      `workspace-report-scope tone-${scope}`,
-      workspaceReportScopeLabel(report)
-    )
-  );
-  const actorTitle = String(report.actor?.title || '').trim();
-  const actorRole = roleNameForReport(report.actor?.role);
-  meta.append(
-    el(
-      'span',
-      '',
-      actorTitle
-        ? actorTitle.includes(actorRole)
-          ? actorTitle
-          : `${actorTitle} · ${actorRole}`
-        : actorRole
-    )
-  );
-  if (String(report.kind || '') !== 'report' || !report.category) {
-    meta.append(
-      el(
-        'span',
-        `workspace-report-kind tone-${workspaceReportKindTone(report.kind)}`,
-        workspaceReportKind(report.kind)
-      )
-    );
-  }
-  if (report.ticketStatus) {
-    meta.append(
-      el('span', 'workspace-report-status', workspaceReportStatus(report.ticketStatus))
-    );
-  }
-  meta.append(el('span', 'workspace-report-open', '阅读报告'));
-  card.append(meta);
+
   card.addEventListener('click', () => {
     if (!window.YahMarkdown?.openReport) {
       console.error('Markdown report viewer is not available');
       return;
     }
-    window.YahMarkdown.openReport(report, {
-      ticket: {
-        key: report.ticketKey,
-        title: report.ticketTitle,
-        status: report.ticketStatus,
-      },
-    });
+    window.YahMarkdown.openReport(
+      { ...report, excerpt: excerpt || report.excerpt || '' },
+      {
+        ticket: {
+          key: report.ticketKey,
+          title: report.ticketTitle,
+          status: report.ticketStatus,
+        },
+      }
+    );
   });
   return card;
 }
@@ -2633,29 +2628,6 @@ function workspaceTaskReportGroup(reports) {
   return details;
 }
 
-function roleNameForReport(role) {
-  if (role === 'manager') return '项目经理';
-  if (role === 'architect') return '架构师';
-  if (role === 'task') return '任务 Agent';
-  return '执行 Agent';
-}
-
-function workspaceReportStatus(status) {
-  const labels = {
-    draft: '未开始',
-    analyzing: '分析中',
-    dispatched: '已派发',
-    planning: '拆分中',
-    assigned: '已分配',
-    in_progress: '执行中',
-    review: '待验收',
-    blocked: '阻塞',
-    done: '已完成',
-    cancelled: '已取消',
-  };
-  return labels[status] || status || '';
-}
-
 function workspaceReportKind(kind) {
   const labels = {
     submit: '提交',
@@ -2673,14 +2645,6 @@ function workspaceReportKind(kind) {
     report: '报告',
   };
   return labels[kind] || '报告';
-}
-
-function workspaceReportKindTone(kind) {
-  if (kind === 'complete' || kind === 'accept') return 'success';
-  if (kind === 'question') return 'warning';
-  if (kind === 'blocked' || kind === 'error') return 'error';
-  if (kind === 'answer' || kind === 'check') return 'info';
-  return 'neutral';
 }
 
 function workspacePendingNodes(systemNodes) {

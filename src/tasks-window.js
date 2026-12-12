@@ -488,6 +488,17 @@ function taskReportCategoryLabel(report) {
   return '流程';
 }
 
+function taskReportExcerpt(report) {
+  const provided = String(report?.excerpt || '').trim();
+  if (provided) return provided;
+  const plain =
+    typeof window.YahMarkdown?.plain === 'function'
+      ? window.YahMarkdown.plain(report?.summary || '')
+      : String(report?.summary || '');
+  const line = plain.replace(/\s+/g, ' ').trim();
+  return line.length > 160 ? `${line.slice(0, 160)}…` : line;
+}
+
 function renderTaskReports(task) {
   const host = document.getElementById('task-reports');
   if (!host) return;
@@ -524,19 +535,9 @@ function renderTaskReports(task) {
       el('span', 'ticket-report-time', dateText(report.at))
     );
     card.append(head);
-    if (report.summary) {
-      const summaryText =
-        typeof window.YahMarkdown?.plain === 'function'
-          ? window.YahMarkdown.plain(report.summary)
-          : String(report.summary).replace(/\s+/g, ' ').trim();
-      card.append(el('div', 'ticket-report-summary', summaryText));
-    }
-    if (report.note) {
-      const noteText =
-        typeof window.YahMarkdown?.plain === 'function'
-          ? window.YahMarkdown.plain(report.note)
-          : String(report.note).replace(/\s+/g, ' ').trim();
-      card.append(el('div', 'ticket-report-note', noteText));
+    const excerpt = taskReportExcerpt(report);
+    if (excerpt) {
+      card.append(el('div', 'ticket-report-summary', excerpt));
     }
     card.append(
       el('div', 'ticket-report-actor', '任务级报告 · 优先级低于工单级报告')
@@ -549,6 +550,7 @@ function renderTaskReports(task) {
       window.YahMarkdown.openReport(
         {
           ...report,
+          excerpt,
           ticketKey: task.ticketKey || '',
           ticketTitle: task.ticketTitle || '',
           ticketStatus: task.ticketStatus || '',

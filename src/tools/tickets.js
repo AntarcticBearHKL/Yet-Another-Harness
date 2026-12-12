@@ -174,6 +174,7 @@ function ticketReport(args = {}, context = null) {
     const ticket = service().report(ticketId, context?.sessionId || '', {
       category: args.category,
       title: args.title,
+      excerpt: args.excerpt,
       summary: args.summary,
       note: args.note,
     });

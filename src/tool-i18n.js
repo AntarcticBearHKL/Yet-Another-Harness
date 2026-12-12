@@ -224,6 +224,7 @@ const TOOL_I18N = {
     ticketId: '工单 ID；省略时使用当前绑定的工单',
     category: '报告分类：process 流程 / progress 进展 / report 报告',
     title: '报告标题',
+    excerpt: '一行纯文本缩略内容，用于列表和首页；省略时从正文自动生成',
     summary: 'Markdown 报告正文：发生了什么、改了什么、验证了什么、还剩什么',
     note: '可选补充 Markdown',
   }),

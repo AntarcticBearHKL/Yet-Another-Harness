@@ -21,7 +21,7 @@ const { McpManager } = require('./mcp/manager');
 const { createSkillService } = require('./skills');
 const { loadAgents, getAgent } = require('./agents');
 const { createSystemNodeService } = require('./system-nodes');
-const { createTicketService } = require('./tickets');
+const { createTicketService, reportExcerpt } = require('./tickets');
 const { createKnowledgeService } = require('./knowledge');
 const { createGitWorktreeService } = require('./git-worktrees');
 const { ensureAgentsMd, readAgentsMd } = require('./context');
@@ -1338,7 +1338,11 @@ function handleApi(req, res, url) {
                   report.actor?.sessionId === task.sessionId)
               );
             })
-            .map((report) => ({ ...report, scope: 'task' })),
+            .map((report) => ({
+              ...report,
+              scope: 'task',
+              excerpt: report.excerpt || reportExcerpt(report.summary),
+            })),
           runs: Array.isArray(task.runs) ? task.runs.length : 0,
           createdAt: task.createdAt,
           updatedAt: task.updatedAt,
@@ -1411,6 +1415,7 @@ function handleApi(req, res, url) {
           ...report,
           scope: report.scope || (report.actor?.role === 'task' ? 'task' : 'ticket'),
           taskId: report.taskId || report.actor?.taskId || '',
+          excerpt: report.excerpt || reportExcerpt(report.summary),
           managerId: ticket.managerId,
           ticketId: ticket.id,
           ticketKey: ticket.key,
@@ -1436,7 +1441,13 @@ function handleApi(req, res, url) {
       sendJson(res, 404, { error: 'ticket not found' });
       return true;
     }
-    sendJson(res, 200, { ok: true, ticket });
+    const reports = (ticket.reports || []).map((report) => ({
+      ...report,
+      scope: report.scope || (report.actor?.role === 'task' ? 'task' : 'ticket'),
+      taskId: report.taskId || report.actor?.taskId || '',
+      excerpt: report.excerpt || reportExcerpt(report.summary),
+    }));
+    sendJson(res, 200, { ok: true, ticket: { ...ticket, reports } });
     return true;
   }
 

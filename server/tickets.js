@@ -68,6 +68,24 @@ function clip(value, limit = 4000) {
   return `${raw.slice(0, limit)}\n…`;
 }
 
+function reportExcerpt(value, limit = 180) {
+  const plain = String(value ?? '')
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/^#{1,6}\s*/gm, '')
+    .replace(/^\s*[-*+>]\s+/gm, '')
+    .replace(/^\s*\|?[\s:|-]+\|[\s:|-]*$/gm, ' ')
+    .replace(/\|/g, ' ')
+    .replace(/[-*_]{3,}/g, ' ')
+    .replace(/[*_~]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return plain.length > limit ? `${plain.slice(0, limit)}…` : plain;
+}
+
 function id(prefix) {
   return `${prefix}-${crypto.randomUUID()}`;
 }
@@ -335,7 +353,8 @@ function createTicketService({
     summary,
     note = '',
     kind = 'report',
-    category = ''
+    category = '',
+    excerpt = ''
   ) {
     const kindValue = String(kind || 'report');
     const reportActor = actor || actorFor(null);
@@ -351,6 +370,7 @@ function createTicketService({
       category: normalizeReportCategory(category) || inferReportCategory(kindValue),
       format: 'markdown',
       title: clip(title || '进展报告', 300),
+      excerpt: clip(excerpt || reportExcerpt(summary), 240),
       summary: clip(summary || '', 32000),
       note: clip(note || '', 16000),
     });
@@ -1279,7 +1299,8 @@ function createTicketService({
         summary,
         input.note,
         'report',
-        category
+        category,
+        input.excerpt
       );
       pushFlow(entry, 'report', actorFor(actor), title, {
         note: input.note,
@@ -1825,4 +1846,9 @@ function createTicketService({
   };
 }
 
-module.exports = { createTicketService, roleName, TASK_AGENT_IDS };
+module.exports = {
+  createTicketService,
+  roleName,
+  reportExcerpt,
+  TASK_AGENT_IDS,
+};

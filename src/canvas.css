@@ -2959,46 +2959,102 @@ body.workspace-home .workspace-main {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 4px;
+  gap: 0;
   min-height: 0;
   overflow-y: auto;
   padding-bottom: 4px;
 }
 
 .workspace-home-feed .workspace-report-card {
-  padding: 11px 10px;
-  border: 1px solid transparent;
-  border-bottom-color: rgba(74, 54, 40, 0.08);
-  border-radius: 8px;
+  gap: 5px;
+  padding: 13px 4px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
 }
 
 .workspace-home-feed .workspace-report-card:hover {
-  border-color: rgba(185, 111, 61, 0.22);
-  background: rgba(185, 111, 61, 0.055);
+  background: rgba(185, 111, 61, 0.035);
+}
+
+.workspace-report-sender {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
+}
+
+.workspace-report-sender-name {
+  flex: none;
+  color: var(--accent-deep);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.workspace-report-sender-name.role-manager {
+  color: #3d6b8c;
+}
+
+.workspace-report-sender-name.role-task {
+  color: var(--faint);
+}
+
+.workspace-report-sender-name.role-worker {
+  color: var(--dim);
+}
+
+.workspace-report-sender-name.role-system {
+  color: var(--dim);
+}
+
+.workspace-report-sender-kind {
+  flex: none;
+  color: var(--faint);
+  font-size: 9.5px;
+  letter-spacing: 0.05em;
+}
+
+.workspace-report-sender-ticket {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--dim);
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace-report-excerpt {
+  overflow: hidden;
+  color: var(--dim);
+  font-size: 11.5px;
+  line-height: 1.5;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .workspace-home-feed .workspace-report-card.is-task-report {
-  padding: 8px 10px;
+  padding: 10px 4px;
 }
 
 .workspace-home-feed .workspace-report-card.is-task-report .workspace-report-title {
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
-.workspace-home-feed .workspace-report-card.is-task-report .workspace-report-summary {
-  -webkit-line-clamp: 2;
+.workspace-home-feed .workspace-report-card.is-task-report .workspace-report-excerpt {
+  font-size: 11px;
 }
 
 .workspace-task-reports {
-  margin-top: 8px;
-  border-top: 1px solid rgba(74, 54, 40, 0.1);
+  margin-top: 10px;
 }
 
 .workspace-task-reports > summary {
   display: flex;
   align-items: baseline;
   gap: 8px;
-  padding: 10px 10px 7px;
+  padding: 9px 4px 6px;
   list-style: none;
   cursor: pointer;
 }
@@ -3512,12 +3568,12 @@ body.workspace-home .workspace-main {
 .workspace-report-card {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 5px;
   width: 100%;
   box-sizing: border-box;
-  padding: 9px 10px;
-  border: 1px solid transparent;
-  border-radius: 9px;
+  padding: 13px 4px;
+  border: 0;
+  border-radius: 0;
   background: transparent;
   color: var(--text);
   font: inherit;
@@ -3526,55 +3582,7 @@ body.workspace-home .workspace-main {
 }
 
 .workspace-report-card:hover {
-  border-color: rgba(185, 111, 61, 0.22);
-  background: rgba(185, 111, 61, 0.055);
-}
-
-.workspace-report-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.workspace-report-head-left {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-}
-
-.workspace-report-category {
-  flex: none;
-  padding: 2px 7px;
-  border-radius: 999px;
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-}
-
-.workspace-report-category.tone-process {
-  background: rgba(74, 54, 40, 0.09);
-  color: var(--dim);
-}
-
-.workspace-report-category.tone-progress {
-  background: rgba(61, 107, 140, 0.13);
-  color: #3d6b8c;
-}
-
-.workspace-report-category.tone-report {
-  background: rgba(185, 111, 61, 0.14);
-  color: var(--accent-deep);
-}
-
-.workspace-report-ticket {
-  overflow: hidden;
-  color: var(--accent-deep);
-  font-size: 10px;
-  font-weight: 700;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  background: rgba(185, 111, 61, 0.035);
 }
 
 .workspace-report-time {
@@ -3585,90 +3593,9 @@ body.workspace-home .workspace-main {
 
 .workspace-report-title {
   color: var(--text);
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 700;
   line-height: 1.35;
-}
-
-.workspace-report-summary {
-  display: -webkit-box;
-  overflow: hidden;
-  color: var(--dim);
-  font-size: 10.5px;
-  line-height: 1.45;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-}
-
-.workspace-report-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  color: var(--faint);
-  font-size: 9.5px;
-}
-
-.workspace-report-scope {
-  flex: none;
-  padding: 1px 6px;
-  border-radius: 999px;
-  background: rgba(74, 54, 40, 0.06);
-  color: var(--faint);
-  font-size: 9px;
-  font-weight: 600;
-}
-
-.workspace-report-scope.tone-ticket {
-  background: rgba(185, 111, 61, 0.12);
-  color: var(--accent-deep);
-}
-
-.workspace-report-scope.tone-task {
-  background: rgba(74, 54, 40, 0.055);
-  color: var(--dim);
-}
-
-.workspace-report-status {
-  padding: 1px 6px;
-  border-radius: 999px;
-  background: rgba(74, 54, 40, 0.06);
-}
-
-.workspace-report-open {
-  margin-left: auto;
-  color: var(--accent-deep);
-  font-size: 9.5px;
-  font-weight: 600;
-}
-
-.workspace-report-kind {
-  padding: 1px 6px;
-  border-radius: 999px;
-  background: rgba(74, 54, 40, 0.06);
-  color: var(--dim);
-  font-size: 9px;
-}
-
-.workspace-report-kind.tone-success {
-  background: rgba(63, 115, 88, 0.13);
-  color: #33644a;
-}
-
-.workspace-report-kind.tone-warning {
-  background: rgba(160, 122, 44, 0.14);
-  color: #7d5d22;
-}
-
-.workspace-report-kind.tone-error {
-  background: rgba(164, 75, 62, 0.13);
-  color: #963f33;
-}
-
-.workspace-report-kind.tone-info {
-  background: rgba(63, 101, 138, 0.12);
-  color: #3f658a;
 }
 
 .workspace-home-layout .workspace-dashboard-empty {

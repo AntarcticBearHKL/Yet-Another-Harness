@@ -783,7 +783,7 @@ const TICKET_TOOLS = [
   ),
   fn(
     'ticket_report',
-    `Record a report on a ticket so the user can follow the project from the home page. The report level is automatic: task sessions write task-level reports (lower priority, shown below ticket reports); architect and manager sessions write ticket-level reports. Architect reports are for milestones and summaries; task reports are for task progress and results. Every call must set category: "process" for lifecycle events (ticket submitted, task created, task started, retry), "progress" for milestones and status changes (task finished, accepted, ticket complete), and "report" for real narrative reports (decisions, findings, verification, blockers). Omit ticketId to use the bound ticket. ${REPORT_MARKDOWN_HELP}`,
+    `Record a report on a ticket so the user can follow the project from the home page. The report level is automatic: task sessions write task-level reports (lower priority, shown below ticket reports); architect and manager sessions write ticket-level reports. Architect reports are for milestones and summaries; task reports are for task progress and results. Every call must set category: "process" for lifecycle events (ticket submitted, task created, task started, retry), "progress" for milestones and status changes (task finished, accepted, ticket complete), and "report" for real narrative reports (decisions, findings, verification, blockers). Omit ticketId to use the bound ticket. Set excerpt to a one-line plain-text teaser for the home feed; omit it to derive one from the summary. ${REPORT_MARKDOWN_HELP}`,
     {
       ticketId: str('Ticket id; omit to use the bound ticket'),
       category: {
@@ -793,6 +793,7 @@ const TICKET_TOOLS = [
           'Required report category: process, progress or report',
       },
       title: str('Short report title'),
+      excerpt: str('One-line plain-text teaser for lists and the home feed; omit to derive from the summary'),
       summary: str('Markdown report document: what happened, what changed, what was verified and what remains'),
       note: str('Optional extra Markdown detail'),
     },

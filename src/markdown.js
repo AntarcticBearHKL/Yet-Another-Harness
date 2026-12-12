@@ -1146,6 +1146,15 @@
       );
     }
     titleWrap.append(meta);
+    const excerpt =
+      String(item.excerpt || '').trim() ||
+      plain(String(item.summary || item.content || ''))
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 180);
+    if (excerpt) {
+      titleWrap.append(el('p', 'md-report-excerpt', excerpt));
+    }
     head.append(titleWrap);
     const actions = el('div', 'md-report-actions');
     const markdownSource = [

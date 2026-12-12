@@ -7858,6 +7858,13 @@ textarea::placeholder {
   font-size: 10px;
 }
 
+.md-report-excerpt {
+  margin: 2px 0 0;
+  color: var(--dim);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
 .md-report-actions {
   display: flex;
   flex: none;

@@ -117,6 +117,17 @@ function reportScopeLabel(report) {
   return '工单报告';
 }
 
+function reportExcerptText(report) {
+  const provided = String(report?.excerpt || '').trim();
+  if (provided) return provided;
+  const plain =
+    typeof window.YahMarkdown?.plain === 'function'
+      ? window.YahMarkdown.plain(report?.summary || '')
+      : String(report?.summary || '');
+  const line = plain.replace(/\s+/g, ' ').trim();
+  return line.length > 160 ? `${line.slice(0, 160)}…` : line;
+}
+
 function roleLabel(role) {
   if (role === 'manager') return '项目经理';
   if (role === 'architect') return '架构师';
@@ -473,19 +484,9 @@ function reportCard(report, options = {}) {
   );
   head.append(el('span', 'ticket-report-time', dateText(report.at)));
   card.append(head);
-  if (report.summary) {
-    const summary =
-      typeof window.YahMarkdown?.plain === 'function'
-        ? window.YahMarkdown.plain(report.summary)
-        : String(report.summary).replace(/\s+/g, ' ').trim();
-    card.append(el('div', 'ticket-report-summary', summary));
-  }
-  if (report.note) {
-    const note =
-      typeof window.YahMarkdown?.plain === 'function'
-        ? window.YahMarkdown.plain(report.note)
-        : String(report.note).replace(/\s+/g, ' ').trim();
-    card.append(el('div', 'ticket-report-note', note));
+  const excerpt = reportExcerptText(report);
+  if (excerpt) {
+    card.append(el('div', 'ticket-report-summary', excerpt));
   }
   card.append(
     el('div', 'ticket-report-actor', actorText(report.actor))
@@ -498,6 +499,7 @@ function reportCard(report, options = {}) {
     window.YahMarkdown.openReport(
       {
         ...report,
+        excerpt,
         ticketKey: options.ticket?.key || report.ticketKey || '',
         ticketTitle: options.ticket?.title || report.ticketTitle || '',
         ticketStatus: options.ticket?.status || report.ticketStatus || '',
