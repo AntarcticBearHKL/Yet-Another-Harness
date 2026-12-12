@@ -2848,21 +2848,17 @@ function workspaceQuestionHistorySection(nodes) {
     const questions = Array.isArray(node.payload?.questions)
       ? node.payload.questions
       : [];
-    const answered = questions.some(
-      (_question, index) => workspaceQuestionAnswerList(node, index).length > 0
-    );
     const summary = document.createElement('summary');
     summary.append(
       el(
         'span',
-        'workspace-question-record-badge',
-        answered ? '已回答' : '未回答'
-      ),
-      el(
-        'span',
         'workspace-question-record-title',
         node.title || '提问记录'
-      ),
+      )
+    );
+    const summaryFoot = el('span', 'workspace-question-record-foot');
+    summaryFoot.append(
+      el('span', 'workspace-question-record-label', '问卷记录'),
       el(
         'span',
         'workspace-question-record-time',
@@ -2873,6 +2869,7 @@ function workspaceQuestionHistorySection(nodes) {
         )
       )
     );
+    summary.append(summaryFoot);
     details.append(summary);
     const body = el('div', 'workspace-question-record-body');
     if (questions.length === 0) {
