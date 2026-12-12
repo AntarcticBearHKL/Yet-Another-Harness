@@ -776,7 +776,6 @@ function createTicketService({
         note: session.id,
       });
     });
-    ensureDraft(manager.id);
     startArchitectAfterManager(get(ticket.id) || ticket, manager);
     return get(ticket.id);
   }
