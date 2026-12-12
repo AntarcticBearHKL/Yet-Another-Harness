@@ -12,6 +12,20 @@ const api = (() => {
 })();
 const embedded = params.get('embed') === '1';
 if (embedded) document.body.classList.add('embed-ticket-window');
+let pageActive = !embedded;
+window.addEventListener('message', (event) => {
+  if (event.data?.type !== 'yah:frame-visibility') return;
+  const active = event.data.active === true;
+  if (active === pageActive) return;
+  pageActive = active;
+  if (!active) return;
+  if (currentTicket) {
+    void loadTicket();
+    if (activeTab === 'thinking') void loadThinkingPanel(currentTicket);
+  } else {
+    void loadTickets();
+  }
+});
 
 function el(tag, className = '', text = '') {
   const node = document.createElement(tag);
@@ -22,6 +36,24 @@ function el(tag, className = '', text = '') {
 
 function clear(node) {
   if (node) node.replaceChildren();
+}
+
+function capturePanelScroll(host) {
+  const panel = host?.closest('.ticket-panel-view') || host;
+  if (!panel) return null;
+  return {
+    panel,
+    top: panel.scrollTop,
+    atBottom:
+      panel.scrollHeight - panel.scrollTop - panel.clientHeight < 48,
+  };
+}
+
+function restorePanelScroll(state) {
+  if (!state?.panel) return;
+  state.panel.scrollTop = state.atBottom
+    ? state.panel.scrollHeight
+    : state.top;
 }
 
 function text(value, fallback = '—') {
@@ -410,6 +442,7 @@ function renderTicketRows() {
 }
 
 async function loadTickets() {
+  if (!pageActive || document.hidden) return;
   try {
     const data = await requestJson(
       `/api/tickets?managerId=${encodeURIComponent(managerId)}`
@@ -431,6 +464,12 @@ async function loadTickets() {
 
 let currentTicket = null;let activeTab = 'overview';
 let detailSignature = '';
+let thinkingRenderToken = 0;
+const panelDirty = {
+  tasks: true,
+  reports: true,
+  flow: true,
+};
 
 function stageText(stage) {
   const labels = {
@@ -454,10 +493,12 @@ function stageText(stage) {
 function renderFlow(ticket) {
   const host = document.getElementById('ticket-timeline');
   if (!host) return;
+  const scrollState = capturePanelScroll(host);
   clear(host);
   const flow = Array.isArray(ticket.flow) ? ticket.flow : [];
   if (flow.length === 0) {
     host.append(el('div', 'tickets-empty', '还没有流转记录。'));
+    restorePanelScroll(scrollState);
     return;
   }
   for (const event of flow) {
@@ -474,6 +515,7 @@ function renderFlow(ticket) {
     if (event.result) row.append(el('div', 'ticket-event-result', event.result));
     host.append(row);
   }
+  restorePanelScroll(scrollState);
 }
 
 function reportCard(report, options = {}) {
@@ -566,6 +608,7 @@ function taskReportGroup(reports, ticket) {
 function renderReports(ticket, hostId, limit = 0) {
   const host = document.getElementById(hostId);
   if (!host) return;
+  const scrollState = capturePanelScroll(host);
   clear(host);
   const reports = Array.isArray(ticket.reports) ? ticket.reports : [];
   const count = document.getElementById('ticket-report-count');
@@ -575,6 +618,7 @@ function renderReports(ticket, hostId, limit = 0) {
   const items = limit > 0 ? reports.slice(-limit) : reports;
   if (items.length === 0) {
     host.append(el('div', 'tickets-empty', '还没有报告。'));
+    restorePanelScroll(scrollState);
     return;
   }
   const ticketInfo = {
@@ -597,12 +641,14 @@ function renderReports(ticket, hostId, limit = 0) {
   if (taskReports.length > 0) {
     host.append(taskReportGroup(taskReports, ticketInfo));
   }
+  restorePanelScroll(scrollState);
 }
 
 function renderTaskOverview(ticket) {
   const host = document.getElementById('ticket-task-overview');
   const count = document.getElementById('ticket-task-count');
   if (!host) return;
+  const scrollState = capturePanelScroll(host);
   clear(host);
   const tasks = Array.isArray(ticket.tasks) ? ticket.tasks : [];
   if (count) count.textContent = `${tasks.length} 个任务`;
@@ -614,6 +660,7 @@ function renderTaskOverview(ticket) {
         '还没有任务。架构师会在专属对话里决定直接执行还是拆成多个任务。'
       )
     );
+    restorePanelScroll(scrollState);
     return;
   }
   const grid = el('div', 'ticket-task-overview-grid');
@@ -662,6 +709,7 @@ function renderTaskOverview(ticket) {
     grid.append(card);
   }
   host.append(grid);
+  restorePanelScroll(scrollState);
 }
 
 function renderTicket(ticket) {
@@ -716,9 +764,19 @@ function renderTicket(ticket) {
         ? '需求确认后由项目经理提交，系统会为这张工单创建专属架构师会话。'
         : '未创建架构师会话';
   }
-  renderTaskOverview(ticket);
-  renderReports(ticket, 'ticket-reports');
-  renderFlow(ticket);
+  panelDirty.tasks = true;
+  panelDirty.reports = true;
+  panelDirty.flow = true;
+  if (activeTab === 'tasks') {
+    renderTaskOverview(ticket);
+    panelDirty.tasks = false;
+  } else if (activeTab === 'reports') {
+    renderReports(ticket, 'ticket-reports');
+    panelDirty.reports = false;
+  } else if (activeTab === 'flow') {
+    renderFlow(ticket);
+    panelDirty.flow = false;
+  }
   const retry = document.getElementById('ticket-retry');
   if (retry) {
     retry.classList.toggle(
@@ -740,8 +798,28 @@ function setTab(tab) {
       panel.id === `ticket-panel-${tab}`
     );
   }
+  if (tab !== 'thinking') {
+    const thinking = document.getElementById('ticket-thinking');
+    if (thinking?.dataset.rendering === '1') {
+      thinkingRenderToken += 1;
+      thinking.dataset.rendering = '0';
+      thinking.dataset.signature = '';
+    }
+  }
   if (!currentTicket) return;
-  if (tab === 'thinking') void loadThinkingPanel(currentTicket);
+  if (tab === 'thinking') {
+    void loadThinkingPanel(currentTicket);
+  } else if (tab === 'tasks' && panelDirty.tasks) {
+    renderTaskOverview(currentTicket);
+    panelDirty.tasks = false;
+  } else if (tab === 'reports' && panelDirty.reports) {
+    renderReports(currentTicket, 'ticket-reports');
+    panelDirty.reports = false;
+  } else if (tab === 'flow' && panelDirty.flow) {
+    renderFlow(currentTicket);
+    panelDirty.flow = false;
+  }
+  window.YahMountainNav?.refresh?.();
 }
 
 /* ------------------------------ conversations ---------------------- */
@@ -978,6 +1056,7 @@ function renderThinkingMessage(host, message, index) {
 async function loadThinkingPanel(ticket) {
   const host = document.getElementById('ticket-thinking');
   if (!host) return;
+  if (!pageActive || document.hidden) return;
   if (!ticket) return;
   const draft = ticket.status === 'draft';
   const sessionId = draft
@@ -1063,29 +1142,15 @@ async function loadThinkingPanel(ticket) {
       transition,
     ]);
     if (host.dataset.signature === signature) return;
+    const previousScrollTop = host.scrollTop;
     const atBottom =
       host.scrollHeight - host.scrollTop - host.clientHeight < 48;
     host.dataset.signature = signature;
+    host.dataset.rendering = '1';
+    const token = ++thinkingRenderToken;
     clear(host);
 
     host.append(renderThinkingContext('项目经理', managerInfo));
-    const managerMessages = draft
-      ? messages
-      : transition > 0
-        ? messages.slice(0, transition)
-        : [];
-    managerMessages.forEach((message, index) =>
-      renderThinkingMessage(host, message, index)
-    );
-
-    if (!draft) {
-      host.append(renderThinkingContext('架构师', architectInfo));
-      const architectMessages = messages.slice(transition);
-      architectMessages.forEach((message, index) =>
-        renderThinkingMessage(host, message, transition + index)
-      );
-    }
-
     if (messages.length === 0) {
       host.append(
         el(
@@ -1094,8 +1159,47 @@ async function loadThinkingPanel(ticket) {
           '还没有思考。从首页发起需求后，项目经理和架构师的完整思考会显示在这里。'
         )
       );
+      host.dataset.rendering = '0';
+      return;
     }
-    if (atBottom) host.scrollTop = host.scrollHeight;
+
+    const managerMessages = draft
+      ? messages
+      : transition > 0
+        ? messages.slice(0, transition)
+        : [];
+    const architectMessages = draft ? [] : messages.slice(transition);
+    const queue = [];
+    managerMessages.forEach((message, index) =>
+      queue.push({ kind: 'message', message, index })
+    );
+    if (!draft) {
+      queue.push({ kind: 'context' });
+      architectMessages.forEach((message, index) =>
+        queue.push({ kind: 'message', message, index: transition + index })
+      );
+    }
+
+    let cursor = 0;
+    const flush = () => {
+      if (token !== thinkingRenderToken) return;
+      const end = Math.min(cursor + 4, queue.length);
+      for (; cursor < end; cursor += 1) {
+        const item = queue[cursor];
+        if (item.kind === 'context') {
+          host.append(renderThinkingContext('架构师', architectInfo));
+        } else {
+          renderThinkingMessage(host, item.message, item.index);
+        }
+      }
+      if (cursor < queue.length) {
+        requestAnimationFrame(flush);
+        return;
+      }
+      host.dataset.rendering = '0';
+      host.scrollTop = atBottom ? host.scrollHeight : previousScrollTop;
+    };
+    requestAnimationFrame(flush);
   } catch (error) {
     host.dataset.signature = '';
     clear(host);
@@ -1106,6 +1210,7 @@ async function loadThinkingPanel(ticket) {
 }
 
 async function loadTicket() {
+  if (!pageActive || document.hidden) return;
   try {
     const data = await requestJson(
       `/api/tickets/detail/${encodeURIComponent(ticketId)}`
@@ -1193,8 +1298,35 @@ async function deleteCurrentTicket() {
   }
 }
 
+function setupTicketNavs() {
+  const attach = window.YahMountainNav?.attach;
+  if (!attach) return;
+  const thinking = document.getElementById('ticket-thinking');
+  const thinkingHost = document.getElementById('ticket-panel-thinking');
+  if (thinking && thinkingHost) {
+    attach({
+      scroll: thinking,
+      host: thinkingHost,
+      targets: () => thinking.querySelectorAll('.convo-msg'),
+      label: '思考',
+    });
+  }
+  const reports = document.getElementById('ticket-panel-reports');
+  const shell = document.querySelector('.ticket-shell');
+  if (reports && shell) {
+    attach({
+      scroll: reports,
+      host: shell,
+      mutationRoot: document.getElementById('ticket-reports'),
+      targets: () => reports.querySelectorAll('.ticket-report'),
+      label: '报告',
+    });
+  }
+}
+
 function initTicket() {
   bindTitlebar();
+  setupTicketNavs();
   document.getElementById('ticket-retry')?.addEventListener('click', retryTicket);
   document
     .getElementById('ticket-back')

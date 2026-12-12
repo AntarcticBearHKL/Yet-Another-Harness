@@ -2414,17 +2414,38 @@ function workspaceSetTab(tab, manager, team) {
   }
   if (canvasState.workspacePage === next) return;
   canvasState.workspacePage = next;
-  if (
-    next === 'knowledge' ||
-    next === 'interactions' ||
-    next === 'git'
-  ) {
+  for (const button of canvasDom.nodes?.querySelectorAll(
+    '.workspace-project-tool[data-tab]'
+  ) || []) {
+    button.classList.toggle('active', button.dataset.tab === next);
+  }
+  if (next === 'tickets' || next === 'tasks') {
+    const list = canvasDom.nodes?.querySelector('.workspace-main-list');
+    if (!list) {
+      workspaceRenderMain();
+      return;
+    }
+    list.parentElement
+      ?.querySelectorAll('.workspace-home-composer')
+      .forEach((node) => node.remove());
+    list.replaceChildren();
+    list.classList.remove('has-inline');
     canvasState.inlineDetailOpen = false;
     canvasState.inlineHost?.classList.add('hidden');
-    canvasDom.nodes
-      ?.querySelector('.workspace-main-list')
-      ?.classList.remove('has-inline');
+    void ensureWorkspaceTabContent(
+      manager,
+      team,
+      canvasState.workspaceContext?.systemNodes || []
+    );
+    requestAnimationFrame(placeInlineChatHost);
+    return;
   }
+  canvasState.inlineDetailOpen = false;
+  suspendInlineFrames();
+  canvasState.inlineHost?.classList.add('hidden');
+  canvasDom.nodes
+    ?.querySelector('.workspace-main-list')
+    ?.classList.remove('has-inline');
   workspaceRenderMain();
 }
 
@@ -2438,6 +2459,7 @@ function workspaceProjectTabs(manager, team, systemNodes) {
     }
     const button = el('button', 'workspace-project-tool');
     button.type = 'button';
+    button.dataset.tab = tab.id;
     button.textContent = tab.label;
     button.classList.toggle(
       'active',
@@ -3489,6 +3511,7 @@ function workspaceHomePage(manager) {
   );
 
   const load = async () => {
+    if (!canvasOverlayOpen() || document.hidden) return;
     try {
       const [reportsResult, nodesResult, ticketsResult] = await Promise.all([
         requestJson(
@@ -3705,6 +3728,11 @@ function workspaceHomePage(manager) {
         const selection = selectedTicket?.id || null;
         const selectionChanged = selection !== lastSelection;
         lastSelection = selection;
+        const previousScrollTop = feed.scrollTop;
+        const hadContent = feed.childElementCount > 0;
+        const wasAtBottom =
+          hadContent &&
+          feed.scrollHeight - feed.scrollTop - feed.clientHeight < 48;
         feed.replaceChildren();
         renderHomeContext(selectedTicket, tickets, statsByTicket);
         if (selectedTicket) {
@@ -3713,6 +3741,8 @@ function workspaceHomePage(manager) {
           renderOverview(rows, visibleProjectItems);
         }
         if (selectionChanged) feed.scrollTop = 0;
+        else if (wasAtBottom) feed.scrollTop = feed.scrollHeight;
+        else feed.scrollTop = previousScrollTop;
         renderReportNav(true);
       }
 
@@ -5524,10 +5554,30 @@ function onCanvasPointerUp() {
 
 /* ------------------------------- 会话与开关 ------------------------------- */
 
+function postInlineFrameVisibility(frame, active) {
+  try {
+    frame?.contentWindow?.postMessage(
+      { type: 'yah:frame-visibility', active: active === true },
+      '*'
+    );
+  } catch {
+    /* ignore cross-window failures */
+  }
+}
+
+function suspendInlineFrames() {
+  for (const frame of canvasState.inlineFrames) {
+    postInlineFrameVisibility(frame, false);
+  }
+}
+
 function activateInlineChatFrame(frame) {
   if (!frame || !canvasState.inlineFrames.includes(frame)) return;
   canvasState.inlineActiveFrame = frame;
-  for (const item of canvasState.inlineFrames) item.hidden = item !== frame;
+  for (const item of canvasState.inlineFrames) {
+    item.hidden = item !== frame;
+    postInlineFrameVisibility(item, item === frame);
+  }
   canvasState.inlineEmpty?.classList.add('hidden');
   canvasState.inlineDetailOpen = true;
   placeInlineChatHost();
@@ -5618,6 +5668,7 @@ function showInlineFrame(src, options = {}) {
     return;
   }
   target.hidden = true;
+  suspendInlineFrames();
   target.dataset.readySrc = '';
   target.dataset.pendingSrc = src;
   target.dataset.src = src;
@@ -6045,6 +6096,7 @@ function closeCanvas() {
   canvasState.runsTimer = null;
   canvasDom.overlay.classList.add('hidden');
   canvasDom.overlay.setAttribute('aria-hidden', 'true');
+  suspendInlineFrames();
   canvasState.groupDrag = null;
   canvasState.marquee = null;
   canvasState.pan = null;

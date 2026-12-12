@@ -2951,6 +2951,7 @@ body.workspace-home .workspace-main {
   flex-direction: column;
   height: 100%;
   min-height: 0;
+  overflow: hidden;
   padding: 14px;
   box-sizing: border-box;
 }
@@ -3291,19 +3292,25 @@ body.workspace-home .workspace-main {
 .workspace-home-feed-wrap {
   position: relative;
   display: flex;
-  flex: 1;
+  flex: 1 1 0;
   min-height: 0;
+  overflow: hidden;
 }
 
 .workspace-home-feed {
   display: flex;
-  flex: 1;
+  flex: 1 1 0;
   flex-direction: column;
   gap: 0;
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 0 30px 4px 0;
+}
+
+.workspace-home-feed > * {
+  flex: none;
 }
 
 .workspace-report-nav {

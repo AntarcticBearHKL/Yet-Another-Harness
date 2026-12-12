@@ -91,6 +91,7 @@ body.embed-ticket-window .tickets-shell {
 }
 
 .ticket-shell {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -553,9 +554,11 @@ body.embed-ticket-window .tickets-shell {
 }
 
 .ticket-panel-view {
+  position: relative;
   display: none;
   flex: 1;
   min-height: 0;
+  contain: layout style;
 }
 
 .ticket-panel-view.active {
@@ -564,6 +567,10 @@ body.embed-ticket-window .tickets-shell {
   gap: 12px;
   overflow-y: auto;
   padding-bottom: 24px;
+}
+
+#ticket-panel-reports {
+  padding-right: 46px;
 }
 
 .ticket-danger-zone {
@@ -946,7 +953,7 @@ body.embed-ticket-window .tickets-shell {
   flex-direction: column;
   gap: 10px;
   min-height: 0;
-  padding: 0 2px 20px;
+  padding: 0 48px 20px 2px;
   overflow-y: auto;
 }
 
@@ -1604,6 +1611,7 @@ summary.convo-tool-head::-webkit-details-marker {
   flex: 1;
   width: 100%;
   min-height: 0;
+  padding-right: 48px;
 }
 
 @media (max-width: 860px) {

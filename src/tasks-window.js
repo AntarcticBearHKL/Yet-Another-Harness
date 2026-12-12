@@ -5,6 +5,24 @@ const managerId = String(params.get('managerId') || '').trim();
 const initialTaskId = String(params.get('taskId') || '').trim();
 const embedded = params.get('embed') === '1';
 if (embedded) document.body.classList.add('embed-ticket-window');
+let pageActive = !embedded;
+window.addEventListener('message', (event) => {
+  if (event.data?.type !== 'yah:frame-visibility') return;
+  const active = event.data.active === true;
+  if (active === pageActive) return;
+  pageActive = active;
+  if (!active) return;
+  if (selectedTaskId) {
+    void loadTasks();
+    if (activeTaskTab === 'conversation') {
+      const task = tasks.find((item) => item.id === selectedTaskId);
+      const convo = document.getElementById('task-convo');
+      if (task?.sessionId && convo) {
+        void mountConversation(convo, task.sessionId);
+      }
+    }
+  }
+});
 
 function el(tag, className = '', text = '') {
   const node = document.createElement(tag);
@@ -192,6 +210,60 @@ function stepBlock(step) {
   return null;
 }
 
+function appendTranscriptMessage(host, msg, index) {
+  const role = String(msg.role || 'User');
+  if (role === 'User') {
+    host.append(
+      foldedTextBlock(
+        '用户',
+        msg.text || '',
+        'convo-msg user convo-fold',
+        'convo-user-text convo-fold-body'
+      )
+    );
+    return;
+  }
+  if (role === 'Compact') {
+    host.append(
+      el('article', 'convo-msg system', `上下文压缩：${msg.text || ''}`)
+    );
+    return;
+  }
+  const card = el('article', 'convo-msg agent');
+  const head = el('div', 'convo-head');
+  head.append(
+    el('span', 'convo-role', 'Agent'),
+    el('span', 'convo-index', `#${index + 1}`)
+  );
+  card.append(head);
+  const steps = Array.isArray(msg.steps) ? msg.steps : [];
+  const finalText = String(msg.text || '').trim();
+  for (const step of steps) {
+    if (step.kind === 'text') {
+      const body = String(step.text || '').trim();
+      if (!body || body === finalText) continue;
+      card.append(el('div', 'convo-text', body));
+      continue;
+    }
+    const block = stepBlock(step);
+    if (block) card.append(block);
+  }
+  if (finalText) {
+    card.append(
+      foldedTextBlock(
+        '最终输出',
+        finalText,
+        'convo-output convo-fold',
+        'convo-text convo-fold-body'
+      )
+    );
+  }
+  if (steps.length === 0 && !finalText) {
+    card.append(el('div', 'convo-status', '等待输出…'));
+  }
+  host.append(card);
+}
+
 function renderTranscript(host, session) {
   if (!host) return;
   const messages = Array.isArray(session?.msgs) ? session.msgs : [];
@@ -213,9 +285,12 @@ function renderTranscript(host, session) {
   );
   const signature = `${session?.id || ''}:${messages.length}:${size}`;
   if (host.dataset.signature === signature) return;
+  const previousScrollTop = host.scrollTop;
   const atBottom =
     host.scrollHeight - host.scrollTop - host.clientHeight < 48;
   host.dataset.signature = signature;
+  host.dataset.rendering = '1';
+  const token = ++transcriptRenderToken;
   clear(host);
   if (messages.length === 0) {
     host.append(
@@ -225,59 +300,24 @@ function renderTranscript(host, session) {
         '这个任务还没有对话。架构师启动任务后，完整的系统提示词、思考和工具调用会显示在这里。'
       )
     );
+    host.dataset.rendering = '0';
     return;
   }
-  messages.forEach((msg, index) => {
-    const role = String(msg.role || 'User');
-    if (role === 'User') {
-      host.append(
-        foldedTextBlock(
-          '用户',
-          msg.text || '',
-          'convo-msg user convo-fold',
-          'convo-user-text convo-fold-body'
-        )
-      );
+  let cursor = 0;
+  const flush = () => {
+    if (token !== transcriptRenderToken) return;
+    const end = Math.min(cursor + 4, messages.length);
+    for (; cursor < end; cursor += 1) {
+      appendTranscriptMessage(host, messages[cursor], cursor);
+    }
+    if (cursor < messages.length) {
+      requestAnimationFrame(flush);
       return;
     }
-    if (role === 'Compact') {
-      host.append(
-        el('article', 'convo-msg system', `上下文压缩：${msg.text || ''}`)
-      );
-      return;
-    }
-    const card = el('article', 'convo-msg agent');
-    const head = el('div', 'convo-head');
-    head.append(el('span', 'convo-role', 'Agent'), el('span', 'convo-index', `#${index + 1}`));
-    card.append(head);
-    const steps = Array.isArray(msg.steps) ? msg.steps : [];
-    const finalText = String(msg.text || '').trim();
-    for (const step of steps) {
-      if (step.kind === 'text') {
-        const body = String(step.text || '').trim();
-        if (!body || body === finalText) continue;
-        card.append(el('div', 'convo-text', body));
-        continue;
-      }
-      const block = stepBlock(step);
-      if (block) card.append(block);
-    }
-    if (finalText) {
-      card.append(
-        foldedTextBlock(
-          '最终输出',
-          finalText,
-          'convo-output convo-fold',
-          'convo-text convo-fold-body'
-        )
-      );
-    }
-    if (steps.length === 0 && !finalText) {
-      card.append(el('div', 'convo-status', '等待输出…'));
-    }
-    host.append(card);
-  });
-  if (atBottom) host.scrollTop = host.scrollHeight;
+    host.dataset.rendering = '0';
+    host.scrollTop = atBottom ? host.scrollHeight : previousScrollTop;
+  };
+  requestAnimationFrame(flush);
 }
 
 async function renderSystemPrompt(host, sessionId) {
@@ -325,6 +365,9 @@ let taskQuery = '';
 let listSignature = '';
 let viewSignature = '';
 let activeTaskTab = 'overview';
+let overviewDirty = true;
+let conversationDirty = true;
+let transcriptRenderToken = 0;
 
 function filteredTasks() {
   const query = taskQuery.trim().toLowerCase();
@@ -611,6 +654,63 @@ function renderTaskReports(task) {
   host.append(details);
 }
 
+function renderTaskOverviewPanel(task) {
+  const panel = document.getElementById('task-panel-overview');
+  const previousScrollTop = panel?.scrollTop || 0;
+  const wasAtBottom =
+    panel &&
+    panel.scrollHeight - panel.scrollTop - panel.clientHeight < 48;
+  markdownInto(document.getElementById('task-prompt'), task.prompt);
+  markdownInto(document.getElementById('task-acceptance'), task.acceptance);
+  markdownInto(document.getElementById('task-result'), task.result);
+  renderTaskReports(task);
+  const runsHost = document.getElementById('task-runs');
+  if (runsHost) {
+    clear(runsHost);
+    if (!task.runs) {
+      runsHost.append(el('div', 'tickets-empty', '还没有运行记录。'));
+    } else {
+      runsHost.append(
+        el(
+          'div',
+          'ticket-copy',
+          `${Number(task.runs) || 0} 轮对话 · 当前 ${
+            task.agentName || task.agentId || '—'
+          }`
+        )
+      );
+    }
+  }
+  if (panel) {
+    panel.scrollTop = wasAtBottom ? panel.scrollHeight : previousScrollTop;
+  }
+}
+
+function renderTaskConversation(task) {
+  const systemHost = document.getElementById('task-system');
+  const convo = document.getElementById('task-convo');
+  if (conversationDirty) {
+    conversationDirty = false;
+    if (systemHost) {
+      systemHost.dataset.key = '';
+      systemHost.dataset.ready = '0';
+    }
+    if (convo) convo.dataset.signature = '';
+  }
+  if (task.sessionId) {
+    if (systemHost) void renderSystemPrompt(systemHost, task.sessionId);
+    if (convo) void mountConversation(convo, task.sessionId);
+    return;
+  }
+  if (systemHost) clear(systemHost);
+  if (convo) {
+    clear(convo);
+    convo.append(
+      el('div', 'tickets-empty', '这个任务还没有绑定执行会话。')
+    );
+  }
+}
+
 function renderSelectedTask() {
   const task = tasks.find((item) => item.id === selectedTaskId) || null;
   if (!task) {
@@ -624,6 +724,7 @@ function renderSelectedTask() {
   showDetailView();
   const signature = JSON.stringify([
     task.id,
+    task.sessionId,
     task.status,
     task.updatedAt,
     task.prompt,
@@ -678,48 +779,13 @@ function renderSelectedTask() {
     }
   }
 
-  markdownInto(document.getElementById('task-prompt'), task.prompt);
-  markdownInto(document.getElementById('task-acceptance'), task.acceptance);
-  markdownInto(document.getElementById('task-result'), task.result);
-  renderTaskReports(task);
-  const runsHost = document.getElementById('task-runs');
-  if (runsHost) {
-    clear(runsHost);
-    if (!task.runs) {
-      runsHost.append(el('div', 'tickets-empty', '还没有运行记录。'));
-    } else {
-      runsHost.append(
-        el(
-          'div',
-          'ticket-copy',
-          `${Number(task.runs) || 0} 轮对话 · 当前 ${
-            task.agentName || task.agentId || '—'
-          }`
-        )
-      );
-    }
-  }
-
-  const systemHost = document.getElementById('task-system');
-  const convo = document.getElementById('task-convo');
-  if (systemHost) {
-    systemHost.dataset.key = '';
-    systemHost.dataset.ready = '0';
-  }
-  if (convo) {
-    convo.dataset.signature = '';
-  }
-  if (task.sessionId) {
-    if (systemHost) void renderSystemPrompt(systemHost, task.sessionId);
-    if (convo) void mountConversation(convo, task.sessionId);
-  } else {
-    if (systemHost) clear(systemHost);
-    if (convo) {
-      clear(convo);
-      convo.append(
-        el('div', 'tickets-empty', '这个任务还没有绑定执行会话。')
-      );
-    }
+  overviewDirty = true;
+  conversationDirty = true;
+  if (activeTaskTab === 'overview') {
+    renderTaskOverviewPanel(task);
+    overviewDirty = false;
+  } else if (activeTaskTab === 'conversation') {
+    renderTaskConversation(task);
   }
 }
 
@@ -732,21 +798,37 @@ function setTaskTab(tab) {
   for (const panel of document.querySelectorAll('.task-detail-page .ticket-panel-view')) {
     panel.classList.toggle('active', panel.id === `task-panel-${next}`);
   }
-  if (next === 'conversation') {
-    const task = tasks.find((item) => item.id === selectedTaskId);
+  if (next !== 'conversation') {
     const convo = document.getElementById('task-convo');
-    if (task?.sessionId && convo) void mountConversation(convo, task.sessionId);
+    if (convo?.dataset.rendering === '1') {
+      transcriptRenderToken += 1;
+      convo.dataset.rendering = '0';
+      convo.dataset.signature = '';
+    }
   }
+  const task = tasks.find((item) => item.id === selectedTaskId) || null;
+  if (next === 'overview') {
+    if (task && overviewDirty) {
+      renderTaskOverviewPanel(task);
+      overviewDirty = false;
+    }
+  } else if (task) {
+    renderTaskConversation(task);
+  }
+  window.YahMountainNav?.refresh?.();
 }
 
 async function mountConversation(host, sessionId) {
   if (!host || !sessionId) return;
+  if (!pageActive || document.hidden) return;
   try {
     const data = await requestJson(
       `/api/sessions/${encodeURIComponent(sessionId)}`
     );
+    if (!pageActive || document.hidden) return;
     if (data?.session) renderTranscript(host, data.session);
   } catch (error) {
+    transcriptRenderToken += 1;
     host.dataset.signature = '';
     clear(host);
     host.append(el('div', 'tickets-empty', `对话加载失败：${error.message}`));
@@ -754,6 +836,7 @@ async function mountConversation(host, sessionId) {
 }
 
 async function loadTasks() {
+  if (!pageActive || document.hidden) return;
   try {
     const data = await requestJson(
       `/api/tasks?managerId=${encodeURIComponent(managerId)}`
@@ -796,8 +879,24 @@ async function loadTasks() {
   }
 }
 
+function setupTaskNavs() {
+  const attach = window.YahMountainNav?.attach;
+  if (!attach) return;
+  const convo = document.getElementById('task-convo');
+  const host = document.getElementById('task-panel-conversation');
+  if (convo && host) {
+    attach({
+      scroll: convo,
+      host,
+      targets: () => convo.querySelectorAll('.convo-msg'),
+      label: '对话',
+    });
+  }
+}
+
 function init() {
   bindTitlebar();
+  setupTaskNavs();
   document.getElementById('tasks-search')?.addEventListener('input', (event) => {
     taskQuery = String(event.target?.value || '').trim();
     renderTaskList();

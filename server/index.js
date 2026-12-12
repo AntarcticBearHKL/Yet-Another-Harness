@@ -150,6 +150,7 @@ const STATIC_FILES = new Map([
   ['/tool-i18n.js', 'tool-i18n.js'],
   ['/tool-groups.js', 'tool-groups.js'],
   ['/markdown.js', 'markdown.js'],
+  ['/mountain-nav.js', 'mountain-nav.js'],
   ['/renderer.js', 'renderer.js'],
   ['/mcp-ui.js', 'mcp-ui.js'],
   ['/tickets.html', 'tickets.html'],
