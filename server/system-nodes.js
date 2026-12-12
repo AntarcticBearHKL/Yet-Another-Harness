@@ -18,6 +18,7 @@ function createSystemNodeService({
   closeEngineer,
   ensureWorktree,
   getAgent,
+  ticketForSession,
   notify,
 } = {}) {
   const watched = new Map();
@@ -356,6 +357,12 @@ function createSystemNodeService({
     if (existing) return existing;
     const questions = Array.isArray(payload.questions) ? payload.questions : [];
     const header = String(questions[0]?.header || session.title || '询问').trim();
+    let ticketId = '';
+    try {
+      ticketId = String(ticketForSession?.(session)?.id || '').trim();
+    } catch {
+      ticketId = '';
+    }
     return createNode({
       managerId: manager.id,
       type: 'questionnaire',
@@ -370,6 +377,7 @@ function createSystemNodeService({
         timeoutSeconds: Number(payload.timeoutSeconds) || 0,
         sourceTitle: session.title || '',
         requestedAt: Date.now(),
+        ticketId: ticketId || null,
       },
     });
   }

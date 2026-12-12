@@ -97,6 +97,7 @@ const systemNodeService = createSystemNodeService({
   commitWorktree: gitWorktrees.commitWorktree,
   branchSummary: gitWorktrees.branchSummary,
   getAgent: (agentId) => getAgent(agentId),
+  ticketForSession: (session) => ticketService?.ticketForSession(session),
   notify: (event) => runner.publishGlobal(event),
 });
 const ticketService = createTicketService({
@@ -1423,6 +1424,14 @@ function handleApi(req, res, url) {
       doneTasks: Array.isArray(ticket.tasks)
         ? ticket.tasks.filter((task) => task.status === 'done').length
         : 0,
+      taskSessions: Array.isArray(ticket.tasks)
+        ? ticket.tasks.map((task) => ({
+            id: task.id,
+            sessionId: task.sessionId,
+            title: task.title,
+            status: task.status,
+          }))
+        : [],
       pendingReview: ticket.pendingReview === true,
       createdAt: ticket.createdAt,
       updatedAt: ticket.updatedAt,

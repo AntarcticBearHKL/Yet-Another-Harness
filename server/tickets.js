@@ -296,6 +296,31 @@ function createTicketService({
     return readState().tickets.find((ticket) => ticket.id === key) || null;
   }
 
+  function ticketForSession(session) {
+    if (!session) return null;
+    const directId = String(session.nodeConfig?.ticketId || '').trim();
+    if (directId) return get(directId);
+    const taskId = String(session.nodeConfig?.taskId || '').trim();
+    if (taskId) {
+      return (
+        readState().tickets.find((ticket) =>
+          (ticket.tasks || []).some((task) => task.id === taskId)
+        ) || null
+      );
+    }
+    if (session.nodeRole !== 'manager') return null;
+    const own = readState().tickets.filter(
+      (ticket) => ticket.managerId === session.id
+    );
+    const draft = own.find((ticket) => ticket.status === 'draft');
+    if (draft) return draft;
+    return (
+      own.sort(
+        (left, right) => (right.updatedAt || 0) - (left.updatedAt || 0)
+      )[0] || null
+    );
+  }
+
   function markReportRead(reportId) {
     const key = String(reportId || '').trim();
     if (!key) return null;
@@ -1861,6 +1886,7 @@ function createTicketService({
   return {
     list,
     get,
+    ticketForSession,
     markReportRead,
     ensureDraft,
     beginManagerTurn,

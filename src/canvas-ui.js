@@ -70,6 +70,7 @@ const canvasState = {
   workspaceTeamId: null,
   workspaceTicketId: null,
   workspaceTaskId: null,
+  homeTicketId: null,
   workspacePage: 'interactions',
   workspaceContext: null,
   workspaceComposerInput: null,
@@ -2149,6 +2150,7 @@ function workspaceSelectProject(projectId) {
   canvasState.workspaceTeamId = null;
   canvasState.workspaceTicketId = null;
   canvasState.workspaceTaskId = null;
+  canvasState.homeTicketId = null;
   canvasState.workspacePage = 'interactions';
   canvasState.workspaceComposerDraft = '';
   closeInlineChat();
@@ -2164,6 +2166,7 @@ function workspaceEnterTeam(manager) {
   canvasState.workspaceTeamId = team[0]?.id || null;
   canvasState.workspaceTicketId = null;
   canvasState.workspaceTaskId = null;
+  canvasState.homeTicketId = null;
   canvasState.workspacePage = 'interactions';
   closeInlineChat();
   renderCanvas();
@@ -2175,6 +2178,7 @@ function workspaceLeaveTeam() {
   canvasState.workspaceTeamId = null;
   canvasState.workspaceTicketId = null;
   canvasState.workspaceTaskId = null;
+  canvasState.homeTicketId = null;
   canvasState.workspacePage = 'interactions';
   closeInlineChat();
   renderCanvas();
@@ -2524,6 +2528,64 @@ function workspaceReportReadClass(report) {
   return report?.readAt ? 'is-read' : 'is-unread';
 }
 
+function workspaceTicketStatusLabel(status) {
+  const labels = {
+    draft: '未开始',
+    submitted: '已提交',
+    analyzing: '分析中',
+    dispatched: '已派发',
+    planning: '拆分中',
+    assigned: '已分配',
+    in_progress: '执行中',
+    review: '待验收',
+    blocked: '阻塞',
+    done: '已完成',
+    cancelled: '已取消',
+    created: '待开始',
+    running: '运行中',
+    error: '出错',
+  };
+  return labels[status] || status || '未知';
+}
+
+function workspaceTicketStatusTone(status) {
+  if (status === 'done') return 'done';
+  if (status === 'blocked' || status === 'cancelled' || status === 'error') {
+    return 'error';
+  }
+  if (status === 'review') return 'review';
+  if (
+    status === 'in_progress' ||
+    status === 'analyzing' ||
+    status === 'planning' ||
+    status === 'assigned' ||
+    status === 'dispatched' ||
+    status === 'running'
+  ) {
+    return 'active';
+  }
+  return 'idle';
+}
+
+function workspaceHomeCategoryLabel(category) {
+  return category === 'question'
+    ? '问卷'
+    : workspaceReportCategoryLabel(category);
+}
+
+function workspaceHomeItemTitle(item) {
+  if (!item) return '';
+  if (item.type === 'question') return item.node?.title || '问卷';
+  return item.report?.title || '进展报告';
+}
+
+function workspaceHomeItemCard(item, openIds, options = {}) {
+  if (item.type === 'question') {
+    return workspaceQuestionFeedCard(item.node, openIds);
+  }
+  return workspaceReportCard(item.report, options);
+}
+
 function workspaceMarkReportRead(report, node) {
   if (!report?.id || report.readAt) return;
   report.readAt = Date.now();
@@ -2614,26 +2676,28 @@ function workspaceReportCard(report, options = {}) {
   return card;
 }
 
-function workspaceTaskReportGroup(reports) {
+function workspaceHomeFoldedGroup(label, items, openIds, extraClass = '') {
   const details = document.createElement('details');
-  details.className = 'workspace-task-reports';
+  details.className = `workspace-task-reports${
+    extraClass ? ` ${extraClass}` : ''
+  }`;
   const summary = document.createElement('summary');
   const toggle = el('span', 'workspace-task-reports-toggle', '展开');
-  const latest = reports[0] || null;
+  const latest = items[0] || null;
   summary.append(
-    el('span', 'workspace-task-reports-label', '任务报告'),
-    el('span', 'workspace-task-reports-count', `${reports.length} 份`),
+    el('span', 'workspace-task-reports-label', label),
+    el('span', 'workspace-task-reports-count', `${items.length} 份`),
     el(
       'span',
       'workspace-task-reports-latest',
-      latest ? `最新：${latest.title || '进展报告'}` : ''
+      latest ? `最新：${workspaceHomeItemTitle(latest)}` : ''
     ),
     toggle
   );
   details.append(summary);
   const list = el('div', 'workspace-task-reports-list');
-  for (const report of reports) {
-    list.append(workspaceReportCard(report, { compact: true }));
+  for (const item of items) {
+    list.append(workspaceHomeItemCard(item, openIds, { compact: true }));
   }
   details.append(list);
   details.addEventListener('toggle', () => {
@@ -2748,7 +2812,7 @@ function questionTimeoutLabel(seconds) {
   return `${Math.floor(value / 60)} 分 ${value % 60} 秒`;
 }
 
-function workspaceQuestionSection(nodes, onResolved) {
+function workspaceQuestionSection(nodes, onResolved, tickets = []) {
   const pending = (nodes || []).filter(
     (node) => node.type === 'questionnaire' && node.status === 'pending'
   );
@@ -2763,10 +2827,16 @@ function workspaceQuestionSection(nodes, onResolved) {
     const questionId = String(node.payload?.questionId || '').trim();
     const mode = node.payload?.mode === 'timed' ? 'timed' : 'blocking';
     const timeoutSeconds = Number(node.payload?.timeoutSeconds) || 300;
+    const ticket = tickets.find(
+      (item) => item.id === String(node.payload?.ticketId || '')
+    );
+    const source = [ticket?.key, node.payload?.sourceTitle]
+      .filter(Boolean)
+      .join(' · ');
     const head = el('div', 'workspace-question-head');
     head.append(
       el('span', 'workspace-question-title', node.title || '提问'),
-      el('span', 'workspace-question-source', node.payload?.sourceTitle || '')
+      el('span', 'workspace-question-source', source)
     );
     card.append(head);
     card.append(
@@ -3058,31 +3128,6 @@ function workspaceApprovalSection(nodes, onResolved) {
   return section.children.length > 0 ? section : null;
 }
 
-function workspaceHomeFilters() {
-  const current = canvasState.homeReportFilters;
-  if (
-    current &&
-    current.categories instanceof Set &&
-    current.reads instanceof Set
-  ) {
-    return current;
-  }
-  const filters = {
-    categories: new Set(['process', 'progress', 'report', 'question']),
-    reads: new Set(['read', 'unread']),
-  };
-  canvasState.homeReportFilters = filters;
-  return filters;
-}
-
-function workspaceHomeFilterSignature() {
-  const filters = workspaceHomeFilters();
-  return [
-    [...filters.categories].sort().join(','),
-    [...filters.reads].sort().join(','),
-  ].join('|');
-}
-
 function refreshWorkspaceHomeFeed() {
   if (typeof canvasState.homeFeedRefresh === 'function') {
     canvasState.homeFeedRefresh();
@@ -3092,22 +3137,26 @@ function refreshWorkspaceHomeFeed() {
 function workspaceHomePage(manager) {
   const page = el('div', 'workspace-home-page');
   const pendingHost = el('div', 'workspace-home-questions-host');
+  const contextHost = el('div', 'workspace-home-context');
   const feed = el('div', 'workspace-home-feed');
   const nav = el('nav', 'workspace-report-nav');
   nav.setAttribute('aria-label', '报告时间跳转');
   const feedWrap = el('div', 'workspace-home-feed-wrap');
   feedWrap.append(feed, nav);
-  page.append(pendingHost, feedWrap);
+  page.append(pendingHost, contextHost, feedWrap);
 
   let signature = '';
   let pendingSignature = '';
   let navSignature = '';
+  let lastSelection = null;
   const openQuestionIds = new Set();
+  const categories = ['progress', 'report', 'question', 'process'];
 
-  const reportCards = () =>
-    [...feed.children].filter((child) =>
-      child.classList.contains('workspace-report-card')
-    );
+  const reportCards = () => [
+    ...feed.querySelectorAll(
+      '.workspace-home-category .workspace-report-card'
+    ),
+  ];
 
   const updateReportNavActive = () => {
     const cards = reportCards();
@@ -3144,7 +3193,7 @@ function workspaceHomePage(manager) {
     feed.scrollTo({ top, behavior: 'smooth' });
   };
 
-  const renderReportNav = () => {
+  const renderReportNav = (force = false) => {
     const cards = reportCards();
     const next = cards
       .map(
@@ -3152,7 +3201,7 @@ function workspaceHomePage(manager) {
           `${card.dataset.reportId || ''}:${card.dataset.reportAt || ''}`
       )
       .join('|');
-    if (next !== navSignature) {
+    if (force || next !== navSignature) {
       navSignature = next;
       nav.replaceChildren();
       nav.classList.toggle('empty', cards.length === 0);
@@ -3172,6 +3221,267 @@ function workspaceHomePage(manager) {
     requestAnimationFrame(updateReportNavActive);
   };
 
+  const renderHomeContext = (selectedTicket, tickets, statsByTicket) => {
+    contextHost.replaceChildren();
+    if (!selectedTicket) {
+      const totalUnread = [...statsByTicket.values()].reduce(
+        (sum, row) => sum + row.unread,
+        0
+      );
+      const head = el('div', 'workspace-home-overview-head');
+      head.append(
+        el('span', 'workspace-home-section-title', '工单报告'),
+        el(
+          'span',
+          'workspace-home-section-note',
+          `${tickets.length} 个工单${totalUnread > 0 ? ` · ${totalUnread} 份未读` : ''}`
+        )
+      );
+      contextHost.append(head);
+      return;
+    }
+
+    const bar = el('div', 'workspace-home-ticketbar');
+    const back = el('button', 'workspace-home-ticketbar-back', '‹ 全部工单');
+    back.type = 'button';
+    back.title = '返回工单列表';
+    back.addEventListener('click', () => {
+      canvasState.homeTicketId = null;
+      feed.scrollTop = 0;
+      void load();
+    });
+    const key = el(
+      'span',
+      'workspace-home-ticketbar-key',
+      selectedTicket.key || '工单'
+    );
+    const status = el(
+      'span',
+      `workspace-home-ticketbar-status tone-${workspaceTicketStatusTone(
+        selectedTicket.status
+      )}`,
+      workspaceTicketStatusLabel(selectedTicket.status)
+    );
+    const title = el(
+      'span',
+      'workspace-home-ticketbar-title',
+      selectedTicket.title || '未命名工单'
+    );
+    title.title = selectedTicket.title || '';
+    bar.append(back, key, status, title);
+
+    const progress = Number(selectedTicket.progress);
+    if (Number.isFinite(progress) && progress > 0 && progress < 100) {
+      bar.append(
+        el(
+          'span',
+          'workspace-home-ticketbar-progress',
+          `${Math.round(progress)}%`
+        )
+      );
+    }
+
+    if (tickets.length > 1) {
+      const switcher = document.createElement('select');
+      switcher.className = 'workspace-home-ticket-switcher';
+      switcher.setAttribute('aria-label', '切换工单');
+      const ordered = tickets
+        .slice()
+        .sort(
+          (left, right) =>
+            (right.updatedAt || 0) - (left.updatedAt || 0)
+        );
+      for (const ticket of ordered) {
+        const option = document.createElement('option');
+        option.value = ticket.id;
+        const unread = statsByTicket.get(ticket.id)?.unread || 0;
+        option.textContent = `${ticket.key || '工单'} · ${
+          ticket.title || '未命名'
+        }${unread > 0 ? `（未读 ${unread}）` : ''}`;
+        switcher.append(option);
+      }
+      switcher.value = selectedTicket.id;
+      switcher.addEventListener('change', () => {
+        const nextId = String(switcher.value || '').trim();
+        if (!nextId || nextId === selectedTicket.id) return;
+        canvasState.homeTicketId = nextId;
+        feed.scrollTop = 0;
+        void load();
+      });
+      bar.append(switcher);
+    }
+
+    const open = el('button', 'workspace-home-ticketbar-open', '工单详情');
+    open.type = 'button';
+    open.addEventListener('click', () => {
+      if (typeof window.yahOpenTicket === 'function') {
+        window.yahOpenTicket(selectedTicket.id);
+      } else {
+        openTicketDetailWindow(selectedTicket.id, manager.id);
+      }
+    });
+    bar.append(open);
+    contextHost.append(bar);
+  };
+
+  const renderOverview = (rows, projectItems) => {
+    const list = el('div', 'workspace-home-ticket-list');
+    for (const row of rows) {
+      const ticket = row.ticket;
+      const card = el('button', 'workspace-home-ticket-card');
+      card.type = 'button';
+      const title = el(
+        'span',
+        'workspace-home-ticket-title',
+        ticket.title || '未命名工单'
+      );
+      title.title = ticket.title || '';
+      const head = el('span', 'workspace-home-ticket-top');
+      head.append(
+        el('span', 'workspace-home-ticket-key', ticket.key || '工单'),
+        el(
+          'span',
+          `workspace-home-ticket-status tone-${workspaceTicketStatusTone(
+            ticket.status
+          )}`,
+          workspaceTicketStatusLabel(ticket.status)
+        ),
+        title,
+        el('span', 'workspace-home-ticket-chevron', '›')
+      );
+      card.append(head);
+
+      const counts = el('span', 'workspace-home-ticket-counts');
+      for (const category of categories) {
+        const count = row.ticketLevel.filter(
+          (item) => item.category === category
+        ).length;
+        if (count === 0) continue;
+        counts.append(
+          el(
+            'span',
+            `workspace-home-ticket-count tone-${category}`,
+            `${workspaceHomeCategoryLabel(category)} ${count}`
+          )
+        );
+      }
+      if (row.taskLevel.length > 0) {
+        counts.append(
+          el(
+            'span',
+            'workspace-home-ticket-count is-task',
+            `任务 ${row.taskLevel.length}`
+          )
+        );
+      }
+      if (row.matched.length === 0) {
+        counts.append(
+          el('span', 'workspace-home-ticket-count is-empty', '还没有报告')
+        );
+      }
+      if (row.unread > 0) {
+        counts.append(
+          el('span', 'workspace-home-ticket-unread', `未读 ${row.unread}`)
+        );
+      }
+      card.append(counts);
+
+      const latest = row.latest;
+      card.append(
+        el(
+          'span',
+          'workspace-home-ticket-latest',
+          latest
+            ? `最新：${workspaceHomeItemTitle(latest)} · ${workspaceReportTime(
+                latest.at
+              )}`
+            : '还没有报告'
+        )
+      );
+      card.addEventListener('click', () => {
+        canvasState.homeTicketId = ticket.id;
+        feed.scrollTop = 0;
+        void load();
+      });
+      list.append(card);
+    }
+    if (rows.length > 0) {
+      feed.append(list);
+    } else {
+      feed.append(
+        el(
+          'div',
+          'workspace-home-ticket-empty',
+          '还没有工单。在下方输入需求开始。'
+        )
+      );
+    }
+    if (projectItems.length > 0) {
+      feed.append(
+        workspaceHomeFoldedGroup(
+          '项目询问',
+          projectItems,
+          openQuestionIds,
+          'workspace-home-project-questions'
+        )
+      );
+    }
+  };
+
+  const renderTicketFeed = (ticket, stats) => {
+    if (!stats) return;
+    let rendered = 0;
+    for (const category of categories) {
+      const group = stats.ticketLevel.filter(
+        (item) => item.category === category
+      );
+      if (group.length === 0) continue;
+      const section = el('section', 'workspace-home-category');
+      section.dataset.category = category;
+      const head = el('div', 'workspace-home-category-head');
+      head.append(
+        el(
+          'span',
+          `workspace-home-category-label tone-${category}`,
+          workspaceHomeCategoryLabel(category)
+        ),
+        el(
+          'span',
+          'workspace-home-category-count',
+          `${group.length} 份`
+        )
+      );
+      const unread = group.filter((item) => !item.read).length;
+      if (unread > 0) {
+        head.append(
+          el('span', 'workspace-home-category-unread', `${unread} 未读`)
+        );
+      }
+      section.append(head);
+      for (const item of group) {
+        section.append(workspaceHomeItemCard(item, openQuestionIds));
+      }
+      feed.append(section);
+      rendered += group.length;
+    }
+    if (stats.taskLevel.length > 0) {
+      feed.append(
+        workspaceHomeFoldedGroup(
+          '任务报告',
+          stats.taskLevel,
+          openQuestionIds,
+          'workspace-home-task-group'
+        )
+      );
+      rendered += stats.taskLevel.length;
+    }
+    if (rendered === 0) {
+      feed.append(
+        el('div', 'workspace-home-empty', '这个工单还没有报告')
+      );
+    }
+  };
+
   feed.addEventListener(
     'scroll',
     () => requestAnimationFrame(updateReportNavActive),
@@ -3180,18 +3490,24 @@ function workspaceHomePage(manager) {
 
   const load = async () => {
     try {
-      const [reportsResult, nodesResult] = await Promise.all([
+      const [reportsResult, nodesResult, ticketsResult] = await Promise.all([
         requestJson(
           `/api/reports?managerId=${encodeURIComponent(manager.id)}&limit=200`
         ),
         requestJson(
           `/api/system-nodes?managerId=${encodeURIComponent(manager.id)}`
         ),
+        requestJson(
+          `/api/tickets?managerId=${encodeURIComponent(manager.id)}`
+        ),
       ]);
       const items = Array.isArray(reportsResult?.reports)
         ? reportsResult.reports
         : [];
       const nodes = Array.isArray(nodesResult?.nodes) ? nodesResult.nodes : [];
+      const tickets = Array.isArray(ticketsResult?.tickets)
+        ? ticketsResult.tickets
+        : [];
       const pendingApprovals = nodes.filter(
         (node) => node.type === 'approval' && node.status === 'pending'
       );
@@ -3202,11 +3518,80 @@ function workspaceHomePage(manager) {
         (node) => node.type === 'questionnaire' && node.status !== 'pending'
       );
 
-      const filterKey = workspaceHomeFilterSignature();
+      const sessionTickets = new Map();
+      const taskTickets = new Map();
+      for (const ticket of tickets) {
+        const architectSession = String(
+          ticket.architect?.sessionId || ''
+        ).trim();
+        if (architectSession) {
+          sessionTickets.set(architectSession, {
+            ticketId: ticket.id,
+            scope: 'ticket',
+          });
+        }
+        for (const task of ticket.taskSessions || []) {
+          const target = { ticketId: ticket.id, scope: 'task' };
+          const taskId = String(task.id || '').trim();
+          const taskSession = String(task.sessionId || '').trim();
+          if (taskId) taskTickets.set(taskId, target);
+          if (taskSession) sessionTickets.set(taskSession, target);
+        }
+      }
+      const attributeQuestion = (node) => {
+        const taskId = String(
+          node.taskId || node.payload?.taskId || ''
+        ).trim();
+        const sessionId = String(node.sessionId || '').trim();
+        const storedTicketId = String(
+          node.payload?.ticketId || node.ticketId || ''
+        ).trim();
+        if (storedTicketId) {
+          const byTask =
+            Boolean(taskId && taskTickets.has(taskId)) ||
+            sessionTickets.get(sessionId)?.scope === 'task';
+          return {
+            ticketId: storedTicketId,
+            scope: byTask ? 'task' : 'ticket',
+          };
+        }
+        if (taskId && taskTickets.has(taskId)) return taskTickets.get(taskId);
+        if (sessionId && sessionTickets.has(sessionId)) {
+          return sessionTickets.get(sessionId);
+        }
+        if (sessionId === manager.id) {
+          const requestedAt = Number(
+            node.payload?.requestedAt || node.createdAt || 0
+          );
+          if (requestedAt > 0) {
+            const candidate = tickets
+              .filter((ticket) => (ticket.createdAt || 0) <= requestedAt)
+              .sort(
+                (left, right) =>
+                  (right.createdAt || 0) - (left.createdAt || 0)
+              )[0];
+            if (candidate) {
+              return { ticketId: candidate.id, scope: 'ticket' };
+            }
+          }
+        }
+        return { ticketId: null, scope: 'project' };
+      };
+      const questionTickets = new Map();
+      for (const node of historyQuestions) {
+        questionTickets.set(node.id, attributeQuestion(node));
+      }
+
+      const selectedId = String(canvasState.homeTicketId || '').trim();
+      let selectedTicket =
+        tickets.find((ticket) => ticket.id === selectedId) || null;
+      if (!selectedTicket) canvasState.homeTicketId = null;
+
       const next = JSON.stringify({
-        filterKey,
+        selected: selectedTicket?.id || '',
         reports: items.map((report) => [
           report.id,
+          report.ticketId,
           report.scope,
           report.category,
           report.kind,
@@ -3216,27 +3601,52 @@ function workspaceHomePage(manager) {
           report.note,
           report.readAt,
         ]),
-        questions: historyQuestions.map((node) => [
-          node.id,
-          node.status,
-          node.updatedAt,
-          node.title,
-          node.payload?.questions,
-          node.payload?.answers,
-          node.payload?.sourceTitle,
-          node.payload?.cancelled,
-          node.payload?.resolvedAt,
-          questionnaireIsRead(node),
+        questions: historyQuestions.map((node) => {
+          const target = questionTickets.get(node.id);
+          return [
+            node.id,
+            node.status,
+            node.updatedAt,
+            node.title,
+            node.sessionId,
+            node.taskId,
+            target?.ticketId || '',
+            target?.scope || 'project',
+            node.payload?.questions,
+            node.payload?.answers,
+            node.payload?.sourceTitle,
+            node.payload?.cancelled,
+            node.payload?.resolvedAt,
+            node.payload?.resolvedBy,
+            node.payload?.timedOut,
+            questionnaireIsRead(node),
+          ];
+        }),
+        tickets: tickets.map((ticket) => [
+          ticket.id,
+          ticket.key,
+          ticket.title,
+          ticket.status,
+          ticket.progress,
+          ticket.architect?.sessionId || '',
+          ticket.updatedAt,
+          ticket.createdAt,
+          (ticket.taskSessions || [])
+            .map((task) => [
+              task.id || '',
+              task.sessionId || '',
+              task.status || '',
+            ])
+            .join(','),
         ]),
       });
       if (next !== signature) {
         signature = next;
-        feed.replaceChildren();
-        const filters = workspaceHomeFilters();
         const reportItems = items.map((report) => ({
           type: 'report',
           at: Number(report.at) || 0,
           report,
+          ticketId: String(report.ticketId || ''),
           category: workspaceReportCategory(report),
           read: Boolean(report.readAt),
           scope: workspaceReportScope(report),
@@ -3249,50 +3659,61 @@ function workspaceHomePage(manager) {
             Number(node.createdAt) ||
             0,
           node,
+          ticketId: questionTickets.get(node.id)?.ticketId || '',
           category: 'question',
           read: questionnaireIsRead(node),
+          scope: questionTickets.get(node.id)?.scope || 'project',
         }));
-        const all = [...reportItems, ...questionItems];
-        const visible = all.filter((item) => {
-          if (!filters.categories.has(item.category)) return false;
-          if (
-            item.type === 'question' &&
-            openQuestionIds.has(item.node.id)
-          ) {
-            return true;
-          }
-          return filters.reads.has(item.read ? 'read' : 'unread');
-        });
-        const main = visible
-          .filter(
-            (item) => item.type === 'question' || item.scope !== 'task'
-          )
+        const itemsByTicket = new Map(
+          tickets.map((ticket) => [ticket.id, []])
+        );
+        const projectItems = [];
+        for (const item of [...reportItems, ...questionItems]) {
+          const bucket = item.ticketId
+            ? itemsByTicket.get(item.ticketId)
+            : null;
+          if (bucket) bucket.push(item);
+          else if (item.type === 'question') projectItems.push(item);
+        }
+
+        const statsByTicket = new Map();
+        for (const ticket of tickets) {
+          const bucket = itemsByTicket.get(ticket.id) || [];
+          const matched = bucket
+            .slice()
+            .sort((left, right) => right.at - left.at);
+          statsByTicket.set(ticket.id, {
+            ticket,
+            matched,
+            unread: matched.filter((item) => !item.read).length,
+            latest: matched[0] || null,
+            ticketLevel: matched.filter((item) => item.scope !== 'task'),
+            taskLevel: matched.filter((item) => item.scope === 'task'),
+          });
+        }
+        const rows = [...statsByTicket.values()].sort(
+          (left, right) =>
+            right.unread - left.unread ||
+            (right.latest?.at || 0) - (left.latest?.at || 0) ||
+            (right.ticket.updatedAt || 0) -
+              (left.ticket.updatedAt || 0)
+        );
+        const visibleProjectItems = projectItems
+          .slice()
           .sort((left, right) => right.at - left.at);
-        const tasks = visible
-          .filter((item) => item.type === 'report' && item.scope === 'task')
-          .sort((left, right) => right.at - left.at);
-        for (const item of main) {
-          feed.append(
-            item.type === 'question'
-              ? workspaceQuestionFeedCard(item.node, openQuestionIds)
-              : workspaceReportCard(item.report)
-          );
+
+        const selection = selectedTicket?.id || null;
+        const selectionChanged = selection !== lastSelection;
+        lastSelection = selection;
+        feed.replaceChildren();
+        renderHomeContext(selectedTicket, tickets, statsByTicket);
+        if (selectedTicket) {
+          renderTicketFeed(selectedTicket, statsByTicket.get(selectedTicket.id));
+        } else {
+          renderOverview(rows, visibleProjectItems);
         }
-        if (tasks.length > 0) {
-          feed.append(
-            workspaceTaskReportGroup(tasks.map((item) => item.report))
-          );
-        }
-        if (all.length > 0 && visible.length === 0) {
-          feed.append(
-            el(
-              'div',
-              'workspace-home-filter-empty',
-              '没有符合筛选条件的报告'
-            )
-          );
-        }
-        renderReportNav();
+        if (selectionChanged) feed.scrollTop = 0;
+        renderReportNav(true);
       }
 
       const nextPending = JSON.stringify([
@@ -3308,6 +3729,7 @@ function workspaceHomePage(manager) {
           node.id,
           node.status,
           node.payload?.questionId,
+          node.payload?.ticketId,
           node.title,
           node.payload?.questions,
         ]),
@@ -3324,7 +3746,8 @@ function workspaceHomePage(manager) {
         );
         const questions = workspaceQuestionSection(
           pendingQuestions,
-          onResolved
+          onResolved,
+          tickets
         );
         if (approvals) pendingHost.append(approvals);
         if (questions) pendingHost.append(questions);
@@ -4248,73 +4671,6 @@ function workspaceProjectComposer(agentLabel = '项目经理') {
   return wrap;
 }
 
-function workspaceHomeFilterSummary(options, selected) {
-  if (options.every(([value]) => selected.has(value))) return '全部';
-  if (selected.size === 0) return '无';
-  if (selected.size === 1) {
-    const match = options.find(([value]) => selected.has(value));
-    return match ? match[1] : '';
-  }
-  return `${selected.size} 项`;
-}
-
-function workspaceHomeFilterButton(label, options, selected) {
-  const details = document.createElement('details');
-  details.className = 'workspace-filter';
-  const summary = document.createElement('summary');
-  summary.className = 'workspace-filter-button';
-  const value = el('span', 'workspace-filter-value', '');
-  summary.append(el('span', 'workspace-filter-label', label), value);
-  details.append(summary);
-  const menu = el('div', 'workspace-filter-menu');
-  const update = () => {
-    value.textContent = workspaceHomeFilterSummary(options, selected);
-  };
-  for (const [id, text] of options) {
-    const row = el('label', 'workspace-filter-option');
-    const check = document.createElement('input');
-    check.type = 'checkbox';
-    check.checked = selected.has(id);
-    check.addEventListener('change', () => {
-      if (check.checked) selected.add(id);
-      else selected.delete(id);
-      update();
-      refreshWorkspaceHomeFeed();
-    });
-    row.append(check, el('span', 'workspace-filter-option-text', text));
-    menu.append(row);
-  }
-  details.append(menu);
-  update();
-  return details;
-}
-
-function workspaceHomeFilterBar() {
-  const filters = workspaceHomeFilters();
-  const bar = el('div', 'workspace-home-filters');
-  bar.append(
-    workspaceHomeFilterButton(
-      '分类',
-      [
-        ['process', '流程'],
-        ['progress', '进度'],
-        ['report', '报告'],
-        ['question', '问卷'],
-      ],
-      filters.categories
-    ),
-    workspaceHomeFilterButton(
-      '阅读',
-      [
-        ['unread', '未阅读'],
-        ['read', '已阅读'],
-      ],
-      filters.reads
-    )
-  );
-  return bar;
-}
-
 function workspaceHomeComposer(manager) {
   const wrap = el('div', 'workspace-home-composer');
   const box = el('div', 'workspace-home-composer-box');
@@ -4332,7 +4688,7 @@ function workspaceHomeComposer(manager) {
     '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
   const status = el('span', 'workspace-home-composer-status', '');
   box.append(input, send);
-  wrap.append(workspaceHomeFilterBar(), box, status);
+  wrap.append(box, status);
 
   input.addEventListener('input', () => {
     input.style.height = 'auto';
