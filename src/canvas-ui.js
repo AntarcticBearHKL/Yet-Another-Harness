@@ -2511,6 +2511,32 @@ function workspaceReportCategoryLabel(category) {
   return '流程';
 }
 
+function workspaceReportReadLabel(report) {
+  return report?.readAt ? '已阅读' : '未阅读';
+}
+
+function workspaceReportReadClass(report) {
+  return report?.readAt ? 'is-read' : 'is-unread';
+}
+
+function workspaceMarkReportRead(report, node) {
+  if (!report?.id || report.readAt) return;
+  report.readAt = Date.now();
+  if (node) {
+    node.textContent = '已阅读';
+    node.classList.remove('is-unread');
+    node.classList.add('is-read');
+  }
+  Promise.resolve(
+    requestJson('/api/reports/read', {
+      method: 'POST',
+      body: { reportId: report.id },
+    })
+  ).catch(() => {
+    /* keep local read state */
+  });
+}
+
 function workspaceReportExcerpt(report) {
   const provided = String(report?.excerpt || '').trim();
   if (provided) return provided;
@@ -2543,17 +2569,25 @@ function workspaceReportCard(report, options = {}) {
     card.append(el('span', 'workspace-report-excerpt', excerpt));
   }
   const foot = el('span', 'workspace-report-foot');
-  foot.append(
+  const footLeft = el('span', 'workspace-report-foot-left');
+  const read = el(
+    'span',
+    `workspace-report-read ${workspaceReportReadClass(report)}`,
+    workspaceReportReadLabel(report)
+  );
+  footLeft.append(
     el(
       'span',
       `workspace-report-category-text tone-${category}`,
       workspaceReportCategoryLabel(category)
     ),
-    el('span', 'workspace-report-time', workspaceReportTime(report.at))
+    read
   );
+  foot.append(footLeft, el('span', 'workspace-report-time', workspaceReportTime(report.at)));
   card.append(foot);
 
   card.addEventListener('click', () => {
+    workspaceMarkReportRead(report, read);
     if (!window.YahMarkdown?.openReport) {
       console.error('Markdown report viewer is not available');
       return;
@@ -2816,6 +2850,26 @@ function workspaceQuestionAnswerList(node, index) {
   return text ? [text] : [];
 }
 
+function questionnaireReadKey(node) {
+  return `yah.question.read.${String(node?.id || '').trim()}`;
+}
+
+function questionnaireIsRead(node) {
+  try {
+    return localStorage.getItem(questionnaireReadKey(node)) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function markQuestionnaireRead(node) {
+  try {
+    localStorage.setItem(questionnaireReadKey(node), '1');
+  } catch {
+    /* ignore storage failures */
+  }
+}
+
 function questionnairePurpose(node) {
   const questions = Array.isArray(node?.payload?.questions)
     ? node.payload.questions
@@ -2873,6 +2927,11 @@ function workspaceQuestionHistorySection(nodes) {
         questionnairePurpose(node)
       )
     );
+    const readNode = el(
+      'span',
+      `workspace-question-record-read ${questionnaireIsRead(node) ? 'is-read' : 'is-unread'}`,
+      questionnaireIsRead(node) ? '已阅读' : '未阅读'
+    );
     const summaryFoot = el('span', 'workspace-question-record-foot');
     summaryFoot.append(
       el(
@@ -2882,6 +2941,7 @@ function workspaceQuestionHistorySection(nodes) {
           .filter(Boolean)
           .join(' · ')
       ),
+      readNode,
       el(
         'span',
         'workspace-question-record-time',
@@ -2894,6 +2954,13 @@ function workspaceQuestionHistorySection(nodes) {
     );
     summary.append(summaryFoot);
     details.append(summary);
+    details.addEventListener('toggle', () => {
+      if (!details.open || questionnaireIsRead(node)) return;
+      markQuestionnaireRead(node);
+      readNode.textContent = '已阅读';
+      readNode.classList.remove('is-unread');
+      readNode.classList.add('is-read');
+    });
     const body = el('div', 'workspace-question-record-body');
     if (questions.length === 0) {
       body.append(
@@ -3026,6 +3093,7 @@ function workspaceHomePage(manager) {
           report.title,
           report.summary,
           report.note,
+          report.readAt,
         ])
       );
       if (next !== signature) {

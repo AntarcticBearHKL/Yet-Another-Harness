@@ -1411,6 +1411,22 @@ function handleApi(req, res, url) {
     return true;
   }
 
+  if (req.method === 'POST' && pathname === '/api/reports/read') {
+    readJson(req)
+      .then((body) => {
+        const result = ticketService.markReportRead(body?.reportId);
+        if (!result) {
+          sendJson(res, 404, { error: 'report not found' });
+          return;
+        }
+        sendJson(res, 200, { ok: true, ...result });
+      })
+      .catch((error) =>
+        sendJson(res, error.status || 400, { error: error.message })
+      );
+    return true;
+  }
+
   if (req.method === 'GET' && pathname === '/api/reports') {
     const managerId = String(url.searchParams.get('managerId') || '');
     const limit = Math.max(

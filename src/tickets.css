@@ -1309,6 +1309,28 @@ summary.convo-tool-head::-webkit-details-marker {
   color: var(--accent-deep);
 }
 
+.ticket-report-foot-left {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ticket-report-read {
+  flex: none;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.ticket-report-read.is-unread {
+  color: #a34f2f;
+}
+
+.ticket-report-read.is-read {
+  color: #33644a;
+}
+
 .ticket-report.task-report {
   padding: 9px 11px;
   border-color: rgba(74, 54, 40, 0.08);

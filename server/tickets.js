@@ -296,6 +296,27 @@ function createTicketService({
     return readState().tickets.find((ticket) => ticket.id === key) || null;
   }
 
+  function markReportRead(reportId) {
+    const key = String(reportId || '').trim();
+    if (!key) return null;
+    const state = readState();
+    for (const ticket of state.tickets) {
+      const report = (ticket.reports || []).find((item) => item.id === key);
+      if (!report) continue;
+      if (!report.readAt) {
+        report.readAt = Date.now();
+        writeState(state);
+        notifyTicket(ticket);
+      }
+      return {
+        ticketId: ticket.id,
+        reportId: key,
+        readAt: report.readAt || Date.now(),
+      };
+    }
+    return null;
+  }
+
   function updateTicket(ticketId, mutate, options = {}) {
     const state = readState();
     const index = state.tickets.findIndex(
@@ -1824,6 +1845,7 @@ function createTicketService({
   return {
     list,
     get,
+    markReportRead,
     ensureDraft,
     beginManagerTurn,
     managerReply,

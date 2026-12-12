@@ -127,6 +127,32 @@ function reportExcerptText(report) {
   return line.length > 160 ? `${line.slice(0, 160)}…` : line;
 }
 
+function reportReadLabel(report) {
+  return report?.readAt ? '已阅读' : '未阅读';
+}
+
+function reportReadClass(report) {
+  return report?.readAt ? 'is-read' : 'is-unread';
+}
+
+function markReportRead(report, node) {
+  if (!report?.id || report.readAt) return;
+  report.readAt = Date.now();
+  if (node) {
+    node.textContent = '已阅读';
+    node.classList.remove('is-unread');
+    node.classList.add('is-read');
+  }
+  Promise.resolve(
+    requestJson('/api/reports/read', {
+      method: 'POST',
+      body: { reportId: report.id },
+    })
+  ).catch(() => {
+    /* keep local read state */
+  });
+}
+
 function roleLabel(role) {
   if (role === 'manager') return '项目经理';
   if (role === 'architect') return '架构师';
@@ -464,16 +490,27 @@ function reportCard(report, options = {}) {
     card.append(el('div', 'ticket-report-summary', excerpt));
   }
   const foot = el('div', 'ticket-report-foot');
-  foot.append(
+  const footLeft = el('span', 'ticket-report-foot-left');
+  const read = el(
+    'span',
+    `ticket-report-read ${reportReadClass(report)}`,
+    reportReadLabel(report)
+  );
+  footLeft.append(
     el(
       'span',
       `ticket-report-category tone-${category}`,
       reportCategoryLabel(category)
     ),
+    read
+  );
+  foot.append(
+    footLeft,
     el('span', 'ticket-report-time', dateText(report.at))
   );
   card.append(foot);
   card.addEventListener('click', () => {
+    markReportRead(report, read);
     if (!window.YahMarkdown?.openReport) return;
     window.YahMarkdown.openReport(
       {
