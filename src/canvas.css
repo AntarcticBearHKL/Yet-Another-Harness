@@ -4537,3 +4537,333 @@ body.workspace-home .canvas-empty {
 body.workspace-home .canvas-empty:hover {
   color: var(--text);
 }
+
+/* ------------------------------- git page --------------------------------- */
+.workspace-git-page {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 14px 16px;
+  overflow-y: auto;
+  box-sizing: border-box;
+}
+
+.workspace-git-head {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.workspace-git-title-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.workspace-git-title {
+  margin: 0;
+  color: var(--text);
+  font-size: 19px;
+  font-weight: 700;
+}
+
+.workspace-git-subtitle {
+  overflow-wrap: anywhere;
+  color: var(--faint);
+  font-size: 10px;
+}
+
+.workspace-git-refresh {
+  flex: none;
+}
+
+.workspace-git-stats {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.workspace-git-stat {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 4px 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(255, 252, 247, 0.45);
+}
+
+.workspace-git-stat-label {
+  color: var(--faint);
+  font-size: 9px;
+}
+
+.workspace-git-stat-value {
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.workspace-git-stat.tone-warning .workspace-git-stat-value {
+  color: #a34f2f;
+}
+
+.workspace-git-stat.tone-success .workspace-git-stat-value {
+  color: #33644a;
+}
+
+.workspace-git-layout {
+  display: grid;
+  flex: none;
+  grid-template-columns: minmax(0, 1fr) 268px;
+  align-items: start;
+  gap: 12px;
+  min-height: 0;
+}
+
+.workspace-git-graph-panel,
+.workspace-git-side-card,
+.workspace-git-commits {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-card);
+}
+
+.workspace-git-panel-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 13px 0;
+}
+
+.workspace-git-panel-title {
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.workspace-git-panel-note {
+  overflow: hidden;
+  color: var(--faint);
+  font-size: 9.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace-git-graph {
+  height: clamp(420px, 56vh, 760px);
+  min-height: 420px;
+  padding: 10px 14px 16px;
+  overflow: auto;
+}
+
+.workspace-git-graph svg {
+  display: block;
+  width: 100% !important;
+  min-width: 680px;
+  max-width: 1100px;
+  height: auto !important;
+  margin: 0 auto;
+}
+
+.workspace-git-side {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.workspace-git-side-card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.workspace-git-side-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px 8px;
+  border-bottom: 1px solid rgba(74, 54, 40, 0.08);
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.workspace-git-side-count {
+  color: var(--faint);
+  font-size: 9.5px;
+  font-weight: 500;
+}
+
+.workspace-git-branch-list,
+.workspace-git-tag-list {
+  max-height: 220px;
+  padding: 5px 6px 7px;
+  overflow: auto;
+}
+
+.workspace-git-branch,
+.workspace-git-tag {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
+  padding: 5px 6px;
+  border-radius: 6px;
+}
+
+.workspace-git-branch.current {
+  background: rgba(185, 111, 61, 0.06);
+}
+
+.workspace-git-branch-name,
+.workspace-git-tag-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-soft);
+  font-size: 10.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace-git-branch-hash,
+.workspace-git-tag-hash {
+  flex: none;
+  color: var(--faint);
+  font-family: var(--mono);
+  font-size: 9px;
+}
+
+.workspace-git-current {
+  flex: none;
+  color: var(--accent-deep);
+  font-size: 8.5px;
+  font-weight: 700;
+}
+
+.workspace-git-commits-body {
+  max-height: 460px;
+  overflow: auto;
+}
+
+.workspace-git-table-wrap {
+  overflow-x: auto;
+}
+
+.workspace-git-table {
+  width: 100%;
+  min-width: 760px;
+  border-collapse: collapse;
+  font-size: 10.5px;
+}
+
+.workspace-git-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 7px 9px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-card);
+  color: var(--faint);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-align: left;
+}
+
+.workspace-git-table td {
+  padding: 7px 9px;
+  border-bottom: 1px solid rgba(74, 54, 40, 0.07);
+  vertical-align: top;
+}
+
+.workspace-git-table tbody tr:hover {
+  background: rgba(185, 111, 61, 0.035);
+}
+
+.workspace-git-table tbody tr.head {
+  background: rgba(185, 111, 61, 0.045);
+}
+
+.workspace-git-hash {
+  color: var(--accent-deep);
+  font-family: var(--mono);
+  font-size: 9.5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.workspace-git-subject {
+  color: var(--text-soft);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.workspace-git-author,
+.workspace-git-time {
+  color: var(--faint);
+  white-space: nowrap;
+}
+
+.workspace-git-refs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-width: 260px;
+}
+
+.workspace-git-ref {
+  display: inline-block;
+  max-width: 120px;
+  overflow: hidden;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(74, 54, 40, 0.055);
+  color: var(--dim);
+  font-size: 8.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace-git-ref.more {
+  color: var(--faint);
+}
+
+.workspace-git-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 160px;
+  padding: 24px;
+  color: var(--faint);
+  font-size: 11px;
+  text-align: center;
+}
+
+.workspace-git-empty.error {
+  color: #963f33;
+}
+
+@media (max-width: 1000px) {
+  .workspace-git-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .workspace-git-side {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+}

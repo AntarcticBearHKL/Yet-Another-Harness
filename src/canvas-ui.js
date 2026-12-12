@@ -2367,6 +2367,7 @@ const WORKSPACE_TABS = [
   { id: 'interactions', label: '首页' },
   { id: 'tickets', label: '工单' },
   { id: 'tasks', label: '任务' },
+  { id: 'git', label: 'Git' },
   { id: 'background', label: '后台任务' },
   { id: 'knowledge', label: '项目知识', divider: true },
 ];
@@ -2409,7 +2410,11 @@ function workspaceSetTab(tab, manager, team) {
   }
   if (canvasState.workspacePage === next) return;
   canvasState.workspacePage = next;
-  if (next === 'knowledge' || next === 'interactions') {
+  if (
+    next === 'knowledge' ||
+    next === 'interactions' ||
+    next === 'git'
+  ) {
     canvasState.inlineDetailOpen = false;
     canvasState.inlineHost?.classList.add('hidden');
     canvasDom.nodes
@@ -3783,6 +3788,363 @@ function workspaceKnowledgePage(manager) {
   return page;
 }
 
+let mermaidRuntimePromise = null;
+
+function loadMermaidRuntime() {
+  if (window.mermaid) {
+    if (!window.__yahMermaidReady) {
+      window.mermaid.initialize({
+        startOnLoad: false,
+        securityLevel: 'strict',
+      });
+      window.__yahMermaidReady = true;
+    }
+    return Promise.resolve(window.mermaid);
+  }
+  if (mermaidRuntimePromise) return mermaidRuntimePromise;
+  mermaidRuntimePromise = new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = '/vendor/mermaid.min.js';
+    script.async = true;
+    script.onload = () => {
+      if (!window.mermaid) {
+        reject(new Error('Mermaid 没有加载成功'));
+        return;
+      }
+      window.mermaid.initialize({
+        startOnLoad: false,
+        securityLevel: 'strict',
+      });
+      window.__yahMermaidReady = true;
+      resolve(window.mermaid);
+    };
+    script.onerror = () => reject(new Error('Mermaid 脚本加载失败'));
+    document.head.append(script);
+  }).catch((error) => {
+    mermaidRuntimePromise = null;
+    throw error;
+  });
+  return mermaidRuntimePromise;
+}
+
+function gitGraphDate(timestamp) {
+  const stamp = Number(timestamp);
+  if (!Number.isFinite(stamp) || stamp <= 0) return '';
+  return new Date(stamp).toLocaleString('zh-CN', {
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+function workspaceGitPage(manager) {
+  const page = el('div', 'workspace-git-page');
+  const head = el('header', 'workspace-git-head');
+  const titleWrap = el('div', 'workspace-git-title-wrap');
+  const title = el('h1', 'workspace-git-title', 'Git 路线图');
+  const subtitle = el(
+    'div',
+    'workspace-git-subtitle',
+    '正在读取当前项目的 Git 历史…'
+  );
+  titleWrap.append(title, subtitle);
+  const refresh = el(
+    'button',
+    'workspace-knowledge-button workspace-git-refresh',
+    '刷新'
+  );
+  refresh.type = 'button';
+  head.append(titleWrap, refresh);
+  const stats = el('div', 'workspace-git-stats');
+  const layout = el('div', 'workspace-git-layout');
+
+  const graphPanel = el('section', 'workspace-git-graph-panel');
+  const graphHead = el('div', 'workspace-git-panel-head');
+  graphHead.append(
+    el('span', 'workspace-git-panel-title', '提交路线'),
+    el('span', 'workspace-git-panel-note', '')
+  );
+  const graphHost = el('div', 'workspace-git-graph');
+  graphHost.append(
+    el('div', 'workspace-git-empty', '正在加载 Git 路线图…')
+  );
+  graphPanel.append(graphHead, graphHost);
+
+  const side = el('aside', 'workspace-git-side');
+  const branchesCard = el('section', 'workspace-git-side-card');
+  const branchesHead = el('div', 'workspace-git-side-head');
+  const branchesTitle = el('span', '', '本地分支');
+  const branchesCount = el('span', 'workspace-git-side-count', '0');
+  branchesHead.append(branchesTitle, branchesCount);
+  const branchesList = el('div', 'workspace-git-branch-list');
+  branchesCard.append(branchesHead, branchesList);
+  const tagsCard = el('section', 'workspace-git-side-card');
+  const tagsHead = el('div', 'workspace-git-side-head');
+  const tagsTitle = el('span', '', '标签');
+  const tagsCount = el('span', 'workspace-git-side-count', '0');
+  tagsHead.append(tagsTitle, tagsCount);
+  const tagsList = el('div', 'workspace-git-tag-list');
+  tagsCard.append(tagsHead, tagsList);
+  side.append(branchesCard, tagsCard);
+
+  layout.append(graphPanel, side);
+
+  const commitsPanel = el('section', 'workspace-git-commits');
+  const commitsHead = el('div', 'workspace-git-panel-head');
+  const commitsTitle = el('span', 'workspace-git-panel-title', '提交记录');
+  const commitsNote = el('span', 'workspace-git-panel-note', '');
+  commitsHead.append(commitsTitle, commitsNote);
+  const commitsBody = el('div', 'workspace-git-commits-body');
+  commitsPanel.append(commitsHead, commitsBody);
+  page.append(head, stats, layout, commitsPanel);
+
+  let signature = '';
+  let renderToken = 0;
+  let loading = false;
+
+  const setStatus = (value) => {
+    subtitle.textContent = value || '';
+  };
+
+  const stat = (label, value, tone = '') => {
+    const node = el('span', `workspace-git-stat${tone ? ` tone-${tone}` : ''}`);
+    node.append(
+      el('span', 'workspace-git-stat-label', label),
+      el('span', 'workspace-git-stat-value', value)
+    );
+    return node;
+  };
+
+  const renderGraph = async (data, token) => {
+    if (!data.repository || !data.mermaid) {
+      const message = data.message || '当前项目没有可显示的 Git 历史';
+      graphHost.replaceChildren(el('div', 'workspace-git-empty', message));
+      return;
+    }
+    try {
+      const mermaid = await loadMermaidRuntime();
+      if (token !== renderToken) return;
+      const result = await mermaid.render(
+        `yah-git-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        data.mermaid
+      );
+      if (token !== renderToken) return;
+      graphHost.innerHTML = result.svg;
+      graphHost.classList.add('ready');
+    } catch (error) {
+      if (token !== renderToken) return;
+      graphHost.replaceChildren(
+        el(
+          'div',
+          'workspace-git-empty error',
+          `Git 路线图渲染失败：${error.message}`
+        )
+      );
+    }
+  };
+
+  const renderBranches = (data) => {
+    branchesList.replaceChildren();
+    const branches = [...(data.branches || [])].sort((left, right) => {
+      if (left.current !== right.current) return left.current ? -1 : 1;
+      return left.name.localeCompare(right.name);
+    });
+    branchesCount.textContent = String(branches.length);
+    if (branches.length === 0) {
+      branchesList.append(el('div', 'workspace-git-empty', '没有本地分支'));
+      return;
+    }
+    for (const branch of branches) {
+      const row = el(
+        'div',
+        `workspace-git-branch${branch.current ? ' current' : ''}`
+      );
+      row.title = branch.name;
+      row.append(
+        el('span', 'workspace-git-branch-name', branch.name),
+        el(
+          'span',
+          'workspace-git-branch-hash',
+          String(branch.hash || '').slice(0, 7)
+        )
+      );
+      if (branch.current) {
+        row.append(el('span', 'workspace-git-current', 'HEAD'));
+      }
+      branchesList.append(row);
+    }
+  };
+
+  const renderTags = (data) => {
+    tagsList.replaceChildren();
+    const tags = data.tags || [];
+    tagsCount.textContent = String(tags.length);
+    if (tags.length === 0) {
+      tagsList.append(el('div', 'workspace-git-empty', '没有标签'));
+      return;
+    }
+    for (const tag of tags) {
+      const row = el('div', 'workspace-git-tag');
+      row.title = tag.name;
+      row.append(
+        el('span', 'workspace-git-tag-name', tag.name),
+        el(
+          'span',
+          'workspace-git-tag-hash',
+          String(tag.hash || '').slice(0, 7)
+        )
+      );
+      tagsList.append(row);
+    }
+  };
+
+  const commitRefs = (commit) => {
+    const refs = [...new Set(commit.refs || [])];
+    const host = el('span', 'workspace-git-refs');
+    for (const ref of refs.slice(0, 6)) {
+      host.append(el('span', 'workspace-git-ref', ref));
+    }
+    if (refs.length > 6) {
+      host.append(el('span', 'workspace-git-ref more', `+${refs.length - 6}`));
+    }
+    return host;
+  };
+
+  const renderCommits = (data) => {
+    commitsBody.replaceChildren();
+    const commits = Array.isArray(data.commits) ? data.commits : [];
+    commitsNote.textContent = data.truncated
+      ? `${commits.length} 条 · 已截断`
+      : `${commits.length} 条`;
+    if (commits.length === 0) {
+      commitsBody.append(el('div', 'workspace-git-empty', '还没有提交记录'));
+      return;
+    }
+    const wrap = el('div', 'workspace-git-table-wrap');
+    const table = document.createElement('table');
+    table.className = 'workspace-git-table';
+    const thead = document.createElement('thead');
+    const headRow = document.createElement('tr');
+    for (const label of ['提交', '说明', '作者', '时间', '引用']) {
+      headRow.append(el('th', '', label));
+    }
+    thead.append(headRow);
+    const tbody = document.createElement('tbody');
+    for (const commit of commits) {
+      const row = document.createElement('tr');
+      if (commit.hash === data.head) row.classList.add('head');
+      const hashCell = el('td', 'workspace-git-hash', commit.short || '');
+      hashCell.title = commit.hash;
+      const messageCell = el('td', 'workspace-git-message');
+      messageCell.append(
+        el('span', 'workspace-git-subject', commit.subject || '（无提交说明）')
+      );
+      const authorCell = el('td', 'workspace-git-author', commit.author || '');
+      const timeCell = el(
+        'td',
+        'workspace-git-time',
+        gitGraphDate(commit.timestamp)
+      );
+      const refsCell = document.createElement('td');
+      refsCell.append(commitRefs(commit));
+      row.append(hashCell, messageCell, authorCell, timeCell, refsCell);
+      row.addEventListener('click', () => {
+        navigator.clipboard?.writeText(commit.hash).then(
+          () => setStatus(`已复制 ${commit.short}`),
+          () => setStatus('复制失败')
+        );
+      });
+      tbody.append(row);
+    }
+    table.append(thead, tbody);
+    wrap.append(table);
+    commitsBody.append(wrap);
+  };
+
+  const render = (data) => {
+    subtitle.textContent = data.repository || data.message || '';
+    stats.replaceChildren();
+    if (data.repository) {
+      stats.append(
+        stat('分支', data.currentBranch || '—'),
+        stat('HEAD', data.shortHead || '—'),
+        stat(
+          '提交',
+          `${(data.commits || []).length}${data.truncated ? '+' : ''}`
+        ),
+        stat('本地分支', String((data.branches || []).length)),
+        stat('状态', data.dirty ? '有未提交改动' : '工作区干净', data.dirty ? 'warning' : 'success')
+      );
+    }
+    const note = graphHead.querySelector('.workspace-git-panel-note');
+    if (note) {
+      note.textContent = data.mainlineSize
+        ? `当前分支主线 ${data.mainlineSize} 个提交`
+        : '';
+    }
+    renderBranches(data);
+    renderTags(data);
+    renderCommits(data);
+    const token = ++renderToken;
+    void renderGraph(data, token);
+  };
+
+  const load = async (force = false) => {
+    if (loading) return;
+    loading = true;
+    refresh.disabled = true;
+    try {
+      const data = await requestJson(
+        `/api/git/graph?managerId=${encodeURIComponent(manager.id)}`
+      );
+      const next = JSON.stringify({
+        repository: data.repository,
+        currentBranch: data.currentBranch,
+        head: data.head,
+        branches: (data.branches || []).map((branch) => [
+          branch.name,
+          branch.hash,
+          branch.current,
+        ]),
+        tags: data.tags || [],
+        commits: (data.commits || []).map((commit) => [
+          commit.hash,
+          commit.parents,
+          commit.subject,
+          commit.author,
+          commit.timestamp,
+          commit.refs,
+        ]),
+        mermaid: data.mermaid || '',
+      });
+      if (!force && next === signature) return;
+      signature = next;
+      render(data);
+    } catch (error) {
+      setStatus(`Git 读取失败：${error.message}`);
+      graphHost.replaceChildren(
+        el('div', 'workspace-git-empty error', error.message)
+      );
+    } finally {
+      loading = false;
+      refresh.disabled = false;
+    }
+  };
+
+  refresh.addEventListener('click', () => void load(true));
+  void load();
+  const timer = setInterval(() => {
+    if (!page.isConnected) {
+      clearInterval(timer);
+      return;
+    }
+    void load();
+  }, 6000);
+  return page;
+}
+
+
 function resizeWorkspaceComposer(input) {
   if (!input) return;
   input.style.height = 'auto';
@@ -4086,6 +4448,11 @@ function workspaceMain(manager, project, team, systemNodes) {
   }
   if (canvasState.workspacePage === 'knowledge') {
     list.append(workspaceKnowledgePage(manager));
+    column.append(list);
+    return column;
+  }
+  if (canvasState.workspacePage === 'git') {
+    list.append(workspaceGitPage(manager));
     column.append(list);
     return column;
   }

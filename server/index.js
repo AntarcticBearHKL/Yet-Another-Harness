@@ -24,6 +24,7 @@ const { createSystemNodeService } = require('./system-nodes');
 const { createTicketService, reportExcerpt } = require('./tickets');
 const { createKnowledgeService } = require('./knowledge');
 const { createGitWorktreeService } = require('./git-worktrees');
+const { readGitGraph } = require('./git-graph');
 const { ensureAgentsMd, readAgentsMd } = require('./context');
 const { ensureYahDirs } = require('../src/project-cache');
 const { normalizeGoal } = require('../src/goal');
@@ -1310,6 +1311,25 @@ function handleApi(req, res, url) {
       sendJson(res, 200, { ok: true, ...result });
     } catch (error) {
       sendJson(res, 400, { error: error.message });
+    }
+    return true;
+  }
+
+  if (req.method === 'GET' && pathname === '/api/git/graph') {
+    const managerId = String(url.searchParams.get('managerId') || '').trim();
+    const manager = managerId ? store.getSession(managerId) : null;
+    if (!manager || manager.nodeRole !== 'manager') {
+      sendJson(res, 404, { error: 'manager not found' });
+      return true;
+    }
+    try {
+      const project = store.getProject(manager.projectId);
+      const directories = Array.isArray(project?.directories)
+        ? project.directories
+        : [];
+      sendJson(res, 200, readGitGraph(directories));
+    } catch (error) {
+      sendJson(res, 500, { error: error.message });
     }
     return true;
   }
