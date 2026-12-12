@@ -104,6 +104,19 @@ function reportKindTone(kind) {
   return 'idle';
 }
 
+function reportScope(report) {
+  const value = String(report?.scope || '').trim().toLowerCase();
+  if (value === 'task' || value === 'ticket') return value;
+  return report?.actor?.role === 'task' ? 'task' : 'ticket';
+}
+
+function reportScopeLabel(report) {
+  if (reportScope(report) === 'task') return '任务报告';
+  if (report?.actor?.role === 'architect') return '架构师报告';
+  if (report?.actor?.role === 'manager') return '项目经理';
+  return '工单报告';
+}
+
 function roleLabel(role) {
   if (role === 'manager') return '项目经理';
   if (role === 'architect') return '架构师';
@@ -428,7 +441,11 @@ function renderFlow(ticket) {
 }
 
 function reportCard(report, options = {}) {
-  const card = el('article', 'ticket-report');
+  const scope = reportScope(report);
+  const card = el(
+    'article',
+    `ticket-report${scope === 'task' ? ' task-report' : ''}`
+  );
   const head = el('div', 'ticket-report-head');
   if (options.ticket) {
     head.append(
@@ -439,6 +456,13 @@ function reportCard(report, options = {}) {
       )
     );
   }
+  head.append(
+    el(
+      'span',
+      `ticket-report-scope tone-${scope}`,
+      reportScopeLabel(report)
+    )
+  );
   head.append(el('span', 'ticket-report-title', report.title || '进展报告'));
   head.append(
     el(
@@ -486,6 +510,43 @@ function reportCard(report, options = {}) {
   return card;
 }
 
+function reportGroupCaption(title, count) {
+  const head = el('div', 'ticket-report-group-head');
+  head.append(
+    el('span', 'ticket-report-group-title', title),
+    el('span', 'ticket-report-group-count', `${count} 份`)
+  );
+  return head;
+}
+
+function taskReportGroup(reports, ticket) {
+  const details = document.createElement('details');
+  details.className = 'ticket-report-group ticket-report-group-task';
+  const summary = document.createElement('summary');
+  const toggle = el('span', 'ticket-report-group-toggle', '展开');
+  const latest = reports[reports.length - 1] || null;
+  summary.append(
+    el('span', 'ticket-report-group-title', '任务报告'),
+    el('span', 'ticket-report-group-count', `${reports.length} 份`),
+    el(
+      'span',
+      'ticket-report-group-latest',
+      latest ? `最新：${latest.title || '进展报告'}` : ''
+    ),
+    toggle
+  );
+  details.append(summary);
+  const list = el('div', 'ticket-report-group-list');
+  for (const report of reports) {
+    list.append(reportCard(report, { ticket }));
+  }
+  details.append(list);
+  details.addEventListener('toggle', () => {
+    toggle.textContent = details.open ? '收起' : '展开';
+  });
+  return details;
+}
+
 function renderReports(ticket, hostId, limit = 0) {
   const host = document.getElementById(hostId);
   if (!host) return;
@@ -500,16 +561,25 @@ function renderReports(ticket, hostId, limit = 0) {
     host.append(el('div', 'tickets-empty', '还没有报告。'));
     return;
   }
-  for (const report of items) {
-    host.append(
-      reportCard(report, {
-        ticket: {
-          key: ticket.key,
-          title: ticket.title,
-          status: ticket.status,
-        },
-      })
-    );
+  const ticketInfo = {
+    key: ticket.key,
+    title: ticket.title,
+    status: ticket.status,
+  };
+  const ticketReports = items.filter(
+    (report) => reportScope(report) !== 'task'
+  );
+  const taskReports = items.filter((report) => reportScope(report) === 'task');
+  if (ticketReports.length > 0) {
+    if (taskReports.length > 0) {
+      host.append(reportGroupCaption('工单报告', ticketReports.length));
+    }
+    for (const report of ticketReports) {
+      host.append(reportCard(report, { ticket: ticketInfo }));
+    }
+  }
+  if (taskReports.length > 0) {
+    host.append(taskReportGroup(taskReports, ticketInfo));
   }
 }
 

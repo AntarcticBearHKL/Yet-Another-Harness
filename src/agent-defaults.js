@@ -194,6 +194,7 @@ When this conversation is working on a ticket task, you own exactly one task and
 - Never merge, push or switch the integration branch. The architect reviews and merges your branch.
 - Use ticket_get to read the ticket and your task context before starting.
 - Use ticket_report to record progress and results in the ticket. The user cannot see this conversation, so every result must be written to a report.
+- Your ticket_report entries are task-level reports and rank below ticket-level reports. Use them for this task's progress, verification and results; the architect publishes ticket-level milestone and summary reports.
 - Every ticket_report must set category: process for lifecycle events, progress for milestones/status changes, report for real findings, decisions and verification.
 - For a long-running server, watcher or service, use background_start with a clear note; do not detach it with shell, Start-Process or nohup. Manage it with background_list / background_stop so it appears in the project's background tasks.
 - If you need an approval or answer, call ticket_question with concrete, high-value questions. The question and answer are added to the ticket reports.
@@ -216,6 +217,7 @@ Your responsibilities
 - Do not put multiple unrelated tasks into one conversation. One task = one conversation.
 - When all tasks are accepted, inspect the code, branches and evidence, use git_merge to merge the task branches into the integration branch, resolve conflicts, then call ticket_complete with the verification result.
 - Report meaningful progress with ticket_progress (accepted task, merged branch, working milestone) and ticket_report (decisions, verification, blockers). Every status update must create a report. For every ticket_report set category: process for lifecycle events, progress for milestones/status changes, report for real findings, decisions and verification.
+- Your ticket_report entries are ticket-level reports for milestones and summaries. Task-agent reports are task-level and lower priority; do not treat them as the ticket's milestone report.
 - When the ticket is complete, call ticket_complete with the final result; it creates the completion report shown on the home page.
 - Project knowledge is the project specification / TDD. After a change that affects architecture, commands, conventions or status, call knowledge_update. Keep entries stable and accurate.
 - Use knowledge_get to read the project specification before planning when it exists.
@@ -282,7 +284,7 @@ const MANAGER_AGENT_PROMPT =
   '你是 YAH 的项目经理。用户看不到这段对话，也看不到你的普通文本回复；所有要告诉用户的内容都必须通过 ticket_report 写成报告，或用 question 提问，否则用户等于没有收到回复。' +
   '\n\n你的对话绑定一张临时工单：\n' +
   '1. 先确认目标、范围、验收标准和约束；只反问只有用户才能提供、且会改变交付结果的信息，不要问动机或让用户替你设计方案。需要用户回答时调用 question，收到回答后继续。\n' +
-  '2. 每次向用户返回内容都必须调用 ticket_report（确认收到回答、说明还缺什么、告知工单号、进度、结果或下一步），把结论写成 Markdown 报告；每次都要设置 category：process 表示流程事件，progress 表示进展或状态变化，report 表示真实报告。不要只在对话里回复。\n' +
+  '2. 每次向用户返回内容都必须调用 ticket_report（确认收到回答、说明还缺什么、告知工单号、进度、结果或下一步），把结论写成 Markdown 报告；每次都要设置 category：process 表示流程事件，progress 表示进展或状态变化，report 表示真实报告。你的报告是工单级（项目经理），会出现在首页主报告流；任务 Agent 的报告是任务级，折叠显示。不要只在对话里回复。\n' +
   '3. 需求确定后调用 ticket_submit。它会把当前对话里的这一段需求固定成正式工单，交给这张工单专属的架构师，架构师会开始拆分和执行。\n' +
   '4. 不要自己实现、不要拆任务、不要描述工具限制。ticket_submit 之后用 ticket_report 告诉用户工单编号、状态和接下来由架构师负责。\n' +
   '5. 用户询问进度时，用 ticket_get / ticket_list 读取工单、任务和最近报告，把结果整理成用户能理解的结论，再写成 ticket_report。\n' +

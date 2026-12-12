@@ -80,6 +80,7 @@ function actorFor(session) {
       agentId: '',
       agentName: '',
       role: '',
+      taskId: '',
     };
   }
   const role = session.nodeConfig?.ticketArchitect
@@ -95,6 +96,7 @@ function actorFor(session) {
     agentId: session.agentId || '',
     agentName: session.agentName || '',
     role,
+    taskId: session.nodeConfig?.taskId || '',
   };
 }
 
@@ -336,11 +338,15 @@ function createTicketService({
     category = ''
   ) {
     const kindValue = String(kind || 'report');
+    const reportActor = actor || actorFor(null);
+    const scope = reportActor.role === 'task' ? 'task' : 'ticket';
     ticket.reports = Array.isArray(ticket.reports) ? ticket.reports : [];
     ticket.reports.push({
       id: id('report'),
       at: Date.now(),
-      actor: actor || actorFor(null),
+      actor: reportActor,
+      scope,
+      taskId: reportActor.taskId || '',
       kind: kindValue,
       category: normalizeReportCategory(category) || inferReportCategory(kindValue),
       format: 'markdown',
@@ -416,6 +422,7 @@ function createTicketService({
       '- 只处理这个任务，不要处理其他工单或其他任务。',
       '- 你的工作目录就是这个任务的独立 worktree。用相对路径修改文件，不要写主工作区的绝对路径；不要合并、不要 push。架构师负责合并分支。',
       '- 用户看不到这个对话。所有结果、验证和阻塞都要通过 ticket_report 写入工单报告；需要用户确认时用 ticket_question。',
+      '- 你的 ticket_report 是任务级报告，优先级低于架构师的工单级报告；用它记录本任务的进度、验证和结果，工单级阶段 / 总结报告由架构师发布。',
       '- 完成本轮后结束并给出简短结果；架构师会检查输出，必要时换一个 Agent 或 prompt 继续同一个任务。',
       '- 如果你有 knowledge_update 工具，修改项目后按需更新项目知识（知识是项目说明书 / TDD）；没有该工具时在报告里说明需要更新哪些知识。',
     ]
@@ -447,6 +454,7 @@ function createTicketService({
       '- 任务结束后用 ticket_task_update 修改下一次使用的 prompt 或 agentId，再用 ticket_task_run 继续同一个任务；验收通过后 ticket_task_complete。',
       '- 所有任务完成后检查代码和结果，用 git_merge 合并任务分支并处理冲突，然后 ticket_complete。',
       '- 用户看不到这个对话。工单还没完成但已经做出成果时，用 ticket_progress 写进展报告并更新状态；需要用户确认时用 ticket_question（问题和回答都会变成报告）；最终完成时用 ticket_complete，它会生成完成报告。',
+      '- 你的 ticket_report 是工单级报告，用来发布阶段性成果和总结；任务 Agent 的 ticket_report 是任务级报告，优先级更低，不要把任务流水账当成工单报告。',
       '- 任何用户需要知道的结果都必须写进报告，不要只留在最终回复里。最终回复保持简短（例如「完成，报告已更新」），除非下一步还需要说明。',
       '- 修改项目后用 knowledge_update 更新项目知识。',
       '- 创建任务后结束本轮，不要反复 ticket_get 轮询等待；任务对话结束后系统会自动启动你的下一轮检查。',

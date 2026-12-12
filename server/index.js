@@ -1327,6 +1327,18 @@ function handleApi(req, res, url) {
           result: task.result,
           branches: Array.isArray(task.branches) ? task.branches : [],
           directories: Array.isArray(task.directories) ? task.directories : [],
+          reports: (ticket.reports || [])
+            .filter((report) => {
+              const scope =
+                report.scope ||
+                (report.actor?.role === 'task' ? 'task' : 'ticket');
+              return (
+                scope === 'task' &&
+                (report.taskId === task.id ||
+                  report.actor?.sessionId === task.sessionId)
+              );
+            })
+            .map((report) => ({ ...report, scope: 'task' })),
           runs: Array.isArray(task.runs) ? task.runs.length : 0,
           createdAt: task.createdAt,
           updatedAt: task.updatedAt,
@@ -1397,6 +1409,8 @@ function handleApi(req, res, url) {
       for (const report of ticket.reports || []) {
         reports.push({
           ...report,
+          scope: report.scope || (report.actor?.role === 'task' ? 'task' : 'ticket'),
+          taskId: report.taskId || report.actor?.taskId || '',
           managerId: ticket.managerId,
           ticketId: ticket.id,
           ticketKey: ticket.key,

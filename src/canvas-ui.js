@@ -2505,11 +2505,29 @@ function workspaceReportCategoryLabel(category) {
   return '流程';
 }
 
-function workspaceReportCard(report) {
-  const card = el('button', 'workspace-report-card');
+function workspaceReportScope(report) {
+  const value = String(report?.scope || '').trim().toLowerCase();
+  if (value === 'task' || value === 'ticket') return value;
+  return report?.actor?.role === 'task' ? 'task' : 'ticket';
+}
+
+function workspaceReportScopeLabel(report) {
+  if (workspaceReportScope(report) === 'task') return '任务报告';
+  if (report?.actor?.role === 'architect') return '架构师报告';
+  if (report?.actor?.role === 'manager') return '项目经理';
+  return '工单报告';
+}
+
+function workspaceReportCard(report, options = {}) {
+  const card = el(
+    'button',
+    `workspace-report-card${options.compact ? ' is-task-report' : ''}`
+  );
   card.type = 'button';
   const category = workspaceReportCategory(report);
+  const scope = workspaceReportScope(report);
   card.dataset.category = category;
+  card.dataset.scope = scope;
   const head = el('div', 'workspace-report-head');
   const headLeft = el('div', 'workspace-report-head-left');
   headLeft.append(
@@ -2535,6 +2553,13 @@ function workspaceReportCard(report) {
     card.append(el('span', 'workspace-report-summary', summary.slice(0, 240)));
   }
   const meta = el('span', 'workspace-report-meta');
+  meta.append(
+    el(
+      'span',
+      `workspace-report-scope tone-${scope}`,
+      workspaceReportScopeLabel(report)
+    )
+  );
   const actorTitle = String(report.actor?.title || '').trim();
   const actorRole = roleNameForReport(report.actor?.role);
   meta.append(
@@ -2578,6 +2603,34 @@ function workspaceReportCard(report) {
     });
   });
   return card;
+}
+
+function workspaceTaskReportGroup(reports) {
+  const details = document.createElement('details');
+  details.className = 'workspace-task-reports';
+  const summary = document.createElement('summary');
+  const toggle = el('span', 'workspace-task-reports-toggle', '展开');
+  const latest = reports[0] || null;
+  summary.append(
+    el('span', 'workspace-task-reports-label', '任务报告'),
+    el('span', 'workspace-task-reports-count', `${reports.length} 份`),
+    el(
+      'span',
+      'workspace-task-reports-latest',
+      latest ? `最新：${latest.title || '进展报告'}` : ''
+    ),
+    toggle
+  );
+  details.append(summary);
+  const list = el('div', 'workspace-task-reports-list');
+  for (const report of reports) {
+    list.append(workspaceReportCard(report, { compact: true }));
+  }
+  details.append(list);
+  details.addEventListener('toggle', () => {
+    toggle.textContent = details.open ? '收起' : '展开';
+  });
+  return details;
 }
 
 function roleNameForReport(role) {
@@ -3029,6 +3082,7 @@ function workspaceHomePage(manager) {
       const next = JSON.stringify(
         items.map((report) => [
           report.id,
+          report.scope,
           report.category,
           report.kind,
           report.at,
@@ -3040,7 +3094,18 @@ function workspaceHomePage(manager) {
       if (next !== signature) {
         signature = next;
         feed.replaceChildren();
-        for (const report of items) feed.append(workspaceReportCard(report));
+        const ticketReports = items.filter(
+          (report) => workspaceReportScope(report) !== 'task'
+        );
+        const taskReports = items.filter(
+          (report) => workspaceReportScope(report) === 'task'
+        );
+        for (const report of ticketReports) {
+          feed.append(workspaceReportCard(report));
+        }
+        if (taskReports.length > 0) {
+          feed.append(workspaceTaskReportGroup(taskReports));
+        }
       }
       const nodes = Array.isArray(nodesResult?.nodes) ? nodesResult.nodes : [];
       const pendingApprovals = nodes.filter(

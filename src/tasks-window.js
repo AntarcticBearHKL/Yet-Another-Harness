@@ -481,6 +481,98 @@ function markdownInto(host, value) {
   }
 }
 
+function taskReportCategoryLabel(report) {
+  const category = String(report?.category || '').toLowerCase();
+  if (category === 'progress') return '进度';
+  if (category === 'report') return '报告';
+  return '流程';
+}
+
+function renderTaskReports(task) {
+  const host = document.getElementById('task-reports');
+  if (!host) return;
+  clear(host);
+  const reports = Array.isArray(task?.reports) ? task.reports : [];
+  if (reports.length === 0) {
+    host.append(el('div', 'tickets-empty', '还没有任务报告。'));
+    return;
+  }
+  const details = document.createElement('details');
+  details.className = 'task-report-fold';
+  const summary = document.createElement('summary');
+  const toggle = el('span', 'task-report-fold-toggle', '展开');
+  const latest = reports[reports.length - 1] || null;
+  summary.append(
+    el('span', 'task-report-fold-title', '任务报告'),
+    el('span', 'task-report-fold-count', `${reports.length} 份`),
+    el(
+      'span',
+      'task-report-fold-latest',
+      latest ? `最新：${latest.title || '进展报告'}` : ''
+    ),
+    toggle
+  );
+  details.append(summary);
+  const list = el('div', 'task-report-fold-list');
+  for (const report of reports) {
+    const card = el('article', 'ticket-report task-report');
+    const head = el('div', 'ticket-report-head');
+    head.append(
+      el('span', 'ticket-report-scope tone-task', '任务报告'),
+      el('span', 'ticket-report-title', report.title || '进展报告'),
+      el('span', 'ticket-report-kind', taskReportCategoryLabel(report)),
+      el('span', 'ticket-report-time', dateText(report.at))
+    );
+    card.append(head);
+    if (report.summary) {
+      const summaryText =
+        typeof window.YahMarkdown?.plain === 'function'
+          ? window.YahMarkdown.plain(report.summary)
+          : String(report.summary).replace(/\s+/g, ' ').trim();
+      card.append(el('div', 'ticket-report-summary', summaryText));
+    }
+    if (report.note) {
+      const noteText =
+        typeof window.YahMarkdown?.plain === 'function'
+          ? window.YahMarkdown.plain(report.note)
+          : String(report.note).replace(/\s+/g, ' ').trim();
+      card.append(el('div', 'ticket-report-note', noteText));
+    }
+    card.append(
+      el('div', 'ticket-report-actor', '任务级报告 · 优先级低于工单级报告')
+    );
+    const actions = el('div', 'ticket-report-actions');
+    const read = el('button', 'tickets-button', '阅读报告');
+    read.type = 'button';
+    read.addEventListener('click', () => {
+      if (!window.YahMarkdown?.openReport) return;
+      window.YahMarkdown.openReport(
+        {
+          ...report,
+          ticketKey: task.ticketKey || '',
+          ticketTitle: task.ticketTitle || '',
+          ticketStatus: task.ticketStatus || '',
+        },
+        {
+          ticket: {
+            key: task.ticketKey || '',
+            title: task.ticketTitle || '',
+            status: task.ticketStatus || '',
+          },
+        }
+      );
+    });
+    actions.append(read);
+    card.append(actions);
+    list.append(card);
+  }
+  details.append(list);
+  details.addEventListener('toggle', () => {
+    toggle.textContent = details.open ? '收起' : '展开';
+  });
+  host.append(details);
+}
+
 function renderSelectedTask() {
   const task = tasks.find((item) => item.id === selectedTaskId) || null;
   if (!task) {
@@ -504,6 +596,7 @@ function renderSelectedTask() {
     task.agentName,
     task.branches,
     task.directories,
+    Array.isArray(task.reports) ? task.reports.length : 0,
   ]);
   if (signature === viewSignature) return;
   viewSignature = signature;
@@ -550,6 +643,7 @@ function renderSelectedTask() {
   markdownInto(document.getElementById('task-prompt'), task.prompt);
   markdownInto(document.getElementById('task-acceptance'), task.acceptance);
   markdownInto(document.getElementById('task-result'), task.result);
+  renderTaskReports(task);
   const runsHost = document.getElementById('task-runs');
   if (runsHost) {
     clear(runsHost);

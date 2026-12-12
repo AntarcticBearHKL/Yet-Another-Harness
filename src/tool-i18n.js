@@ -220,8 +220,9 @@ const TOOL_I18N = {
   }),
   ticket_list: t('工单列表', '列出当前项目的工单、状态、进度和任务数量。'),
   ticket_get: t('查看工单', '读取一张工单的架构师、任务、报告、流转和结果；省略 ticketId 时读取当前会话绑定的工单。'),
-  ticket_report: t('写入进展报告', '把项目进展、决策、验证结果或阻塞写成独立的 Markdown 报告文档，首页可直接阅读，不是打开工单界面的快捷方式。支持标题、段落、粗体/斜体/删除线/高亮、行内代码、带语言代码块、有序/无序/嵌套/任务列表、GFM 表格、引用、链接/自动链接/引用链接、图片、分隔线、脚注、定义列表、[!NOTE]/[!TIP]/[!WARNING]/[!CAUTION] 和 :::note/:::tip/:::warning/:::danger Callout、:::details、frontmatter、$...$ / $$...$$ 数学、mermaid 代码块，以及经过安全清理的 HTML（details / summary / kbd / table / mark / sub / sup 等）。', {
+  ticket_report: t('写入进展报告', '把项目进展、决策、验证结果或阻塞写成独立的 Markdown 报告文档，首页可直接阅读，不是打开工单界面的快捷方式。报告级别自动判断：任务 Agent 写的是任务级报告，优先级较低，折叠在任务报告里；架构师和项目经理写的是工单级报告。架构师报告用于阶段性成果和总结。支持标题、段落、粗体/斜体/删除线/高亮、行内代码、带语言代码块、有序/无序/嵌套/任务列表、GFM 表格、引用、链接/自动链接/引用链接、图片、分隔线、脚注、定义列表、[!NOTE]/[!TIP]/[!WARNING]/[!CAUTION] 和 :::note/:::tip/:::warning/:::danger Callout、:::details、frontmatter、$...$ / $$...$$ 数学、mermaid 代码块，以及经过安全清理的 HTML（details / summary / kbd / table / mark / sub / sup 等）。', {
     ticketId: '工单 ID；省略时使用当前绑定的工单',
+    category: '报告分类：process 流程 / progress 进展 / report 报告',
     title: '报告标题',
     summary: 'Markdown 报告正文：发生了什么、改了什么、验证了什么、还剩什么',
     note: '可选补充 Markdown',

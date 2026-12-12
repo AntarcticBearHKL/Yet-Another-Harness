@@ -1289,6 +1289,150 @@ summary.convo-tool-head::-webkit-details-marker {
   font-size: 9.5px;
 }
 
+.ticket-report-scope {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(74, 54, 40, 0.06);
+  color: var(--faint);
+  font-size: 9px;
+  font-weight: 600;
+}
+
+.ticket-report-scope.tone-ticket {
+  background: rgba(185, 111, 61, 0.12);
+  color: var(--accent-deep);
+}
+
+.ticket-report-scope.tone-task {
+  background: rgba(74, 54, 40, 0.055);
+  color: var(--dim);
+}
+
+.ticket-report.task-report {
+  padding: 9px 11px;
+  border-color: rgba(74, 54, 40, 0.08);
+  background: rgba(74, 54, 40, 0.018);
+}
+
+.ticket-report-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ticket-report-group-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 2px 0;
+}
+
+.ticket-report-group-task {
+  margin-top: 6px;
+  padding-top: 4px;
+  border-top: 1px solid rgba(74, 54, 40, 0.1);
+}
+
+.ticket-report-group-task > summary {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 2px;
+  list-style: none;
+  cursor: pointer;
+}
+
+.ticket-report-group-task > summary::-webkit-details-marker {
+  display: none;
+}
+
+.ticket-report-group-title {
+  color: var(--dim);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.ticket-report-group-count {
+  color: var(--faint);
+  font-size: 9.5px;
+}
+
+.ticket-report-group-latest {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--faint);
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ticket-report-group-toggle {
+  flex: none;
+  color: var(--faint);
+  font-size: 9px;
+}
+
+.ticket-report-group-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.task-report-fold {
+  border-top: 1px solid rgba(74, 54, 40, 0.1);
+}
+
+.task-report-fold > summary {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 7px 2px;
+  list-style: none;
+  cursor: pointer;
+}
+
+.task-report-fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.task-report-fold-title {
+  color: var(--dim);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.task-report-fold-count {
+  color: var(--faint);
+  font-size: 9.5px;
+}
+
+.task-report-fold-latest {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--faint);
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.task-report-fold-toggle {
+  flex: none;
+  color: var(--faint);
+  font-size: 9px;
+}
+
+.task-report-fold-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 0 2px;
+}
+
 .ticket-report-kind {
   flex: none;
   padding: 1px 7px;
