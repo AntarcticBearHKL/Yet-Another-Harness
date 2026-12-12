@@ -125,11 +125,10 @@ function createTicketService({
     try {
       const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
       return {
-        seq: Math.max(0, Number(parsed?.seq) || 0),
         tickets: Array.isArray(parsed?.tickets) ? parsed.tickets : [],
       };
     } catch {
-      return { seq: 0, tickets: [] };
+      return { tickets: [] };
     }
   }
 
@@ -508,14 +507,29 @@ function createTicketService({
     }
   }
 
+  function randomTicketKey(state) {
+    const used = new Set(
+      (state.tickets || []).map((ticket) =>
+        String(ticket.key || '').toUpperCase()
+      )
+    );
+    for (let attempt = 0; attempt < 200; attempt += 1) {
+      const key = `T-${String(crypto.randomInt(1, 10000)).padStart(4, '0')}`;
+      if (!used.has(key)) return key;
+    }
+    for (let number = 1; number < 10000; number += 1) {
+      const key = `T-${String(number).padStart(4, '0')}`;
+      if (!used.has(key)) return key;
+    }
+    throw new Error('没有可用的四位工单编号');
+  }
+
   function createDraft(manager) {
     const state = readState();
-    state.seq = Math.max(0, Number(state.seq) || 0) + 1;
-    const key = `T-${String(state.seq).padStart(3, '0')}`;
+    const key = randomTicketKey(state);
     const ticket = {
       id: id('ticket'),
       key,
-      seq: state.seq,
       managerId: manager.id,
       projectId: manager.projectId,
       title: '未命名',
@@ -685,6 +699,11 @@ function createTicketService({
       if (!current?.architect?.sessionId) return;
       copyManagerConversation(current, current.architect.sessionId);
       startArchitect(ticket.id, 'initial');
+      try {
+        sessionStore.truncateSessionMessages(manager.id, 0);
+      } catch (error) {
+        console.error('reset manager conversation failed', error);
+      }
     };
     if (!runId || typeof runner.subscribe !== 'function') {
       launch();
