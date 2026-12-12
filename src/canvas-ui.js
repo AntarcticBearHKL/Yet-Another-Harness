@@ -2816,6 +2816,18 @@ function workspaceQuestionAnswerList(node, index) {
   return text ? [text] : [];
 }
 
+function questionnairePurpose(node) {
+  const questions = Array.isArray(node?.payload?.questions)
+    ? node.payload.questions
+    : [];
+  for (const raw of questions) {
+    const item = typeof raw === 'string' ? { question: raw } : raw || {};
+    const purpose = String(item.question || item.header || '').trim();
+    if (purpose) return purpose;
+  }
+  return String(node?.payload?.sourceTitle || node?.title || '用于确认下一步').trim();
+}
+
 function workspaceQuestionHistorySection(nodes) {
   const items = (nodes || [])
     .filter(
@@ -2854,11 +2866,22 @@ function workspaceQuestionHistorySection(nodes) {
         'span',
         'workspace-question-record-title',
         node.title || '提问记录'
+      ),
+      el(
+        'span',
+        'workspace-question-record-purpose',
+        questionnairePurpose(node)
       )
     );
     const summaryFoot = el('span', 'workspace-question-record-foot');
     summaryFoot.append(
-      el('span', 'workspace-question-record-label', '问卷记录'),
+      el(
+        'span',
+        'workspace-question-record-label',
+        ['问卷记录', node.payload?.sourceTitle]
+          .filter(Boolean)
+          .join(' · ')
+      ),
       el(
         'span',
         'workspace-question-record-time',
