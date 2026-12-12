@@ -670,6 +670,36 @@ function prettyArgs(value) {
   }
 }
 
+function foldPreview(value) {
+  const line = String(value || '')
+    .split(/\r?\n/)
+    .map((item) => item.trim())
+    .find(Boolean);
+  if (!line) return '';
+  const cleaned = line.replace(/^#+\s*/, '').trim();
+  return cleaned.length > 96 ? `${cleaned.slice(0, 96)}…` : cleaned;
+}
+
+function foldedTextBlock(label, body, className, bodyClass) {
+  const content = String(body || '');
+  const details = document.createElement('details');
+  details.className = className;
+  const summary = document.createElement('summary');
+  const toggle = el('span', 'convo-fold-toggle', '展开');
+  summary.append(
+    el('span', 'convo-role', label),
+    el('span', 'convo-fold-preview', foldPreview(content)),
+    el('span', 'convo-fold-meta', `${content.trim().length} 字`),
+    toggle
+  );
+  details.append(summary);
+  details.append(el('div', bodyClass, content));
+  details.addEventListener('toggle', () => {
+    toggle.textContent = details.open ? '收起' : '展开';
+  });
+  return details;
+}
+
 function stepBlock(step) {
   if (!step || step.placeholder === true) return null;
   if (step.kind === 'thinking') {
@@ -808,10 +838,14 @@ function renderThinkingContext(phase, info) {
 function renderThinkingMessage(host, message, index) {
   const role = String(message?.role || 'User');
   if (role === 'User') {
-    const card = el('article', 'convo-msg user');
-    card.append(el('div', 'convo-role', '用户'));
-    card.append(el('div', 'convo-user-text', message.text || ''));
-    host.append(card);
+    host.append(
+      foldedTextBlock(
+        '用户',
+        message.text || '',
+        'convo-msg user convo-fold',
+        'convo-user-text convo-fold-body'
+      )
+    );
     return;
   }
   if (role === 'Compact') {
@@ -828,15 +862,26 @@ function renderThinkingMessage(host, message, index) {
   );
   card.append(head);
   const steps = Array.isArray(message.steps) ? message.steps : [];
-  const textSteps = new Set();
+  const finalText = String(message.text || '').trim();
   for (const step of steps) {
-    if (step.kind === 'text') textSteps.add(String(step.text || '').trim());
+    if (step.kind === 'text') {
+      const body = String(step.text || '').trim();
+      if (!body || body === finalText) continue;
+      card.append(el('div', 'convo-text', body));
+      continue;
+    }
     const block = stepBlock(step);
     if (block) card.append(block);
   }
-  const finalText = String(message.text || '').trim();
-  if (finalText && !textSteps.has(finalText)) {
-    card.append(el('div', 'convo-text', finalText));
+  if (finalText) {
+    card.append(
+      foldedTextBlock(
+        '最终输出',
+        finalText,
+        'convo-output convo-fold',
+        'convo-text convo-fold-body'
+      )
+    );
   }
   if (steps.length === 0 && !finalText) {
     card.append(el('div', 'convo-status', '等待输出…'));

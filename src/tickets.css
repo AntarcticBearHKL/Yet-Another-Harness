@@ -1077,6 +1077,60 @@ body.embed-ticket-window .tickets-shell {
   overflow-wrap: anywhere;
 }
 
+.convo-msg.convo-fold {
+  gap: 0;
+}
+
+.convo-fold > summary {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  list-style: none;
+  cursor: pointer;
+}
+
+.convo-fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.convo-fold-preview {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--dim);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.convo-fold-meta,
+.convo-fold-toggle {
+  flex: none;
+  color: var(--faint);
+  font-size: 9px;
+}
+
+.convo-fold-body {
+  padding-top: 7px;
+  border-top: 1px solid rgba(74, 54, 40, 0.08);
+}
+
+.convo-output {
+  border: 1px solid rgba(74, 54, 40, 0.1);
+  border-radius: 7px;
+  background: rgba(74, 54, 40, 0.025);
+}
+
+.convo-output > summary {
+  padding: 7px 10px;
+}
+
+.convo-output > .convo-fold-body {
+  margin: 0 10px;
+  padding-bottom: 9px;
+}
+
 .convo-thinking,
 .convo-result {
   border-left: 2px solid rgba(185, 111, 61, 0.35);
