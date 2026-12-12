@@ -640,9 +640,34 @@ function createTicketService({
       pendingQueue: [],
     });
     const session = sessionStore.getSession(sessionId);
-    if (session) watchTicketSession?.(session);
+    const start = Math.max(0, Number(ticket.draftStartSeq) || 0);
+    const source = sessionStore.getSession(manager.id);
+    const messages = Array.isArray(source?.msgs)
+      ? source.msgs.slice(start)
+      : [];
+    let last = messages.length - 1;
+    while (
+      last >= 0 &&
+      messages[last]?.role === 'Agent' &&
+      !String(messages[last]?.text || '').trim()
+    ) {
+      last -= 1;
+    }
+    for (let index = 0; index <= last; index += 1) {
+      const message = messages[index];
+      const seq = sessionStore.appendMessage(
+        sessionId,
+        message.role,
+        message.text,
+        message.request,
+        message.usage
+      );
+      sessionStore.updateMessage(sessionId, seq, message);
+    }
+    const copiedSession = sessionStore.getSession(sessionId);
+    if (copiedSession) watchTicketSession?.(copiedSession);
     notifyWorknodes(manager.id);
-    return session || { id: sessionId, title: `架构师 · ${ticket.key}` };
+    return copiedSession || session || { id: sessionId, title: `架构师 · ${ticket.key}` };
   }
 
   function trimArchitectContext(ticket) {
