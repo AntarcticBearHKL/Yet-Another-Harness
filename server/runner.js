@@ -849,7 +849,7 @@ function startRun({
     projectDirs.length > 0 ? projectDirs : baseDirs
   );
   const allowedDirs = [
-    ...new Set([...baseDirs, ...projectYahDirs].filter(Boolean)),
+    ...new Set([...baseDirs, ...projectDirs, ...projectYahDirs].filter(Boolean)),
   ];
   const cacheDir =
     projectYahDirs[0] ||
