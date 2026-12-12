@@ -2535,6 +2535,7 @@ function workspaceMarkReportRead(report, node) {
   ).catch(() => {
     /* keep local read state */
   });
+  setTimeout(() => refreshWorkspaceHomeFeed(), 160);
 }
 
 function workspaceReportExcerpt(report) {
@@ -2562,6 +2563,8 @@ function workspaceReportCard(report, options = {}) {
   const scope = workspaceReportScope(report);
   card.dataset.category = category;
   card.dataset.scope = scope;
+  card.dataset.reportId = report.id || '';
+  card.dataset.reportAt = String(report.at || '');
 
   card.append(el('span', 'workspace-report-title', report.title || '进展报告'));
   const excerpt = workspaceReportExcerpt(report);
@@ -3060,16 +3063,133 @@ function workspaceApprovalSection(nodes, onResolved) {
   return section.children.length > 0 ? section : null;
 }
 
+function workspaceHomeFilters() {
+  const current = canvasState.homeReportFilters;
+  if (
+    current &&
+    current.categories instanceof Set &&
+    current.reads instanceof Set
+  ) {
+    return current;
+  }
+  const filters = {
+    categories: new Set(['process', 'progress', 'report']),
+    reads: new Set(['read', 'unread']),
+  };
+  canvasState.homeReportFilters = filters;
+  return filters;
+}
+
+function workspaceHomeFilterSignature() {
+  const filters = workspaceHomeFilters();
+  return [
+    [...filters.categories].sort().join(','),
+    [...filters.reads].sort().join(','),
+  ].join('|');
+}
+
+function workspaceReportMatchesFilters(report) {
+  const filters = workspaceHomeFilters();
+  if (!filters.categories.has(workspaceReportCategory(report))) return false;
+  return filters.reads.has(report?.readAt ? 'read' : 'unread');
+}
+
+function refreshWorkspaceHomeFeed() {
+  if (typeof canvasState.homeFeedRefresh === 'function') {
+    canvasState.homeFeedRefresh();
+  }
+}
+
 function workspaceHomePage(manager) {
   const page = el('div', 'workspace-home-page');
   const pendingHost = el('div', 'workspace-home-questions-host');
   const historyHost = el('div', 'workspace-home-question-history-host');
   const feed = el('div', 'workspace-home-feed');
-  page.append(pendingHost, historyHost, feed);
+  const nav = el('nav', 'workspace-report-nav');
+  nav.setAttribute('aria-label', '报告时间跳转');
+  const feedWrap = el('div', 'workspace-home-feed-wrap');
+  feedWrap.append(feed, nav);
+  page.append(pendingHost, historyHost, feedWrap);
 
   let signature = '';
   let pendingSignature = '';
   let historySignature = '';
+  let navSignature = '';
+
+  const reportCards = () =>
+    [...feed.children].filter((child) =>
+      child.classList.contains('workspace-report-card')
+    );
+
+  const updateReportNavActive = () => {
+    const cards = reportCards();
+    const bars = [...nav.querySelectorAll('.workspace-report-nav-bar')];
+    if (cards.length === 0 || bars.length === 0) return;
+    const feedTop = feed.getBoundingClientRect().top;
+    let active = 0;
+    const atBottom =
+      feed.scrollHeight - feed.scrollTop - feed.clientHeight < 32;
+    if (atBottom) {
+      active = cards.length - 1;
+    } else {
+      cards.forEach((card, index) => {
+        if (card.getBoundingClientRect().top - feedTop <= 24) active = index;
+      });
+    }
+    bars.forEach((bar, index) => {
+      const distance = Math.abs(index - active);
+      const factor = Math.exp(
+        -(distance * distance) / (2 * 1.15 * 1.15)
+      );
+      const width = Math.round(16 + 14 * factor);
+      bar.style.setProperty('--bar-width', `${width}px`);
+      bar.classList.toggle('active', index === active);
+    });
+  };
+
+  const scrollToReport = (card) => {
+    const top =
+      feed.scrollTop +
+      card.getBoundingClientRect().top -
+      feed.getBoundingClientRect().top -
+      2;
+    feed.scrollTo({ top, behavior: 'smooth' });
+  };
+
+  const renderReportNav = () => {
+    const cards = reportCards();
+    const next = cards
+      .map(
+        (card) =>
+          `${card.dataset.reportId || ''}:${card.dataset.reportAt || ''}`
+      )
+      .join('|');
+    if (next !== navSignature) {
+      navSignature = next;
+      nav.replaceChildren();
+      nav.classList.toggle('empty', cards.length === 0);
+      for (const card of cards) {
+        const bar = el('button', 'workspace-report-nav-bar');
+        bar.type = 'button';
+        const title =
+          card.querySelector('.workspace-report-title')?.textContent || '报告';
+        const time =
+          card.querySelector('.workspace-report-time')?.textContent || '';
+        bar.title = `${time}${time ? ' · ' : ''}${title}`;
+        bar.setAttribute('aria-label', `跳转到 ${bar.title}`);
+        bar.addEventListener('click', () => scrollToReport(card));
+        nav.append(bar);
+      }
+    }
+    requestAnimationFrame(updateReportNavActive);
+  };
+
+  feed.addEventListener(
+    'scroll',
+    () => requestAnimationFrame(updateReportNavActive),
+    { passive: true }
+  );
+
   const load = async () => {
     try {
       const [reportsResult, nodesResult] = await Promise.all([
@@ -3083,8 +3203,10 @@ function workspaceHomePage(manager) {
       const items = Array.isArray(reportsResult?.reports)
         ? reportsResult.reports
         : [];
-      const next = JSON.stringify(
-        items.map((report) => [
+      const filterKey = workspaceHomeFilterSignature();
+      const next = JSON.stringify({
+        filterKey,
+        reports: items.map((report) => [
           report.id,
           report.scope,
           report.category,
@@ -3094,15 +3216,16 @@ function workspaceHomePage(manager) {
           report.summary,
           report.note,
           report.readAt,
-        ])
-      );
+        ]),
+      });
       if (next !== signature) {
         signature = next;
         feed.replaceChildren();
-        const ticketReports = items.filter(
+        const visible = items.filter(workspaceReportMatchesFilters);
+        const ticketReports = visible.filter(
           (report) => workspaceReportScope(report) !== 'task'
         );
-        const taskReports = items.filter(
+        const taskReports = visible.filter(
           (report) => workspaceReportScope(report) === 'task'
         );
         for (const report of ticketReports) {
@@ -3111,6 +3234,16 @@ function workspaceHomePage(manager) {
         if (taskReports.length > 0) {
           feed.append(workspaceTaskReportGroup(taskReports));
         }
+        if (items.length > 0 && visible.length === 0) {
+          feed.append(
+            el(
+              'div',
+              'workspace-home-filter-empty',
+              '没有符合筛选条件的报告'
+            )
+          );
+        }
+        renderReportNav();
       }
       const nodes = Array.isArray(nodesResult?.nodes) ? nodesResult.nodes : [];
       const pendingApprovals = nodes.filter(
@@ -3178,6 +3311,9 @@ function workspaceHomePage(manager) {
     } catch (error) {
       console.error('load reports failed', error);
     }
+  };
+  canvasState.homeFeedRefresh = () => {
+    if (page.isConnected) void load();
   };
   void load();
   const timer = setInterval(() => {
@@ -3733,6 +3869,72 @@ function workspaceProjectComposer(agentLabel = '项目经理') {
   return wrap;
 }
 
+function workspaceHomeFilterSummary(options, selected) {
+  if (options.every(([value]) => selected.has(value))) return '全部';
+  if (selected.size === 0) return '无';
+  if (selected.size === 1) {
+    const match = options.find(([value]) => selected.has(value));
+    return match ? match[1] : '';
+  }
+  return `${selected.size} 项`;
+}
+
+function workspaceHomeFilterButton(label, options, selected) {
+  const details = document.createElement('details');
+  details.className = 'workspace-filter';
+  const summary = document.createElement('summary');
+  summary.className = 'workspace-filter-button';
+  const value = el('span', 'workspace-filter-value', '');
+  summary.append(el('span', 'workspace-filter-label', label), value);
+  details.append(summary);
+  const menu = el('div', 'workspace-filter-menu');
+  const update = () => {
+    value.textContent = workspaceHomeFilterSummary(options, selected);
+  };
+  for (const [id, text] of options) {
+    const row = el('label', 'workspace-filter-option');
+    const check = document.createElement('input');
+    check.type = 'checkbox';
+    check.checked = selected.has(id);
+    check.addEventListener('change', () => {
+      if (check.checked) selected.add(id);
+      else selected.delete(id);
+      update();
+      refreshWorkspaceHomeFeed();
+    });
+    row.append(check, el('span', 'workspace-filter-option-text', text));
+    menu.append(row);
+  }
+  details.append(menu);
+  update();
+  return details;
+}
+
+function workspaceHomeFilterBar() {
+  const filters = workspaceHomeFilters();
+  const bar = el('div', 'workspace-home-filters');
+  bar.append(
+    workspaceHomeFilterButton(
+      '分类',
+      [
+        ['process', '流程'],
+        ['progress', '进度'],
+        ['report', '报告'],
+      ],
+      filters.categories
+    ),
+    workspaceHomeFilterButton(
+      '阅读',
+      [
+        ['unread', '未阅读'],
+        ['read', '已阅读'],
+      ],
+      filters.reads
+    )
+  );
+  return bar;
+}
+
 function workspaceHomeComposer(manager) {
   const wrap = el('div', 'workspace-home-composer');
   const box = el('div', 'workspace-home-composer-box');
@@ -3750,7 +3952,7 @@ function workspaceHomeComposer(manager) {
     '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
   const status = el('span', 'workspace-home-composer-status', '');
   box.append(input, send);
-  wrap.append(box, status);
+  wrap.append(workspaceHomeFilterBar(), box, status);
 
   input.addEventListener('input', () => {
     input.style.height = 'auto';
