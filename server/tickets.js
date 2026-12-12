@@ -1407,7 +1407,11 @@ function createTicketService({
         options ? `（可选：${options}）` : ''
       }`;
     });
-    const mode = input.mode === 'timed' ? 'timed' : 'blocking';
+    const mode =
+      input.mode === 'timed' ||
+      (!input.mode && Number(input.timeoutSeconds) > 0)
+        ? 'timed'
+        : 'blocking';
     const timeoutSeconds =
       mode === 'timed'
         ? Math.max(
