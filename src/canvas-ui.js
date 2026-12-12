@@ -2894,24 +2894,22 @@ function workspaceQuestionAnswerList(node, index) {
   return text ? [text] : [];
 }
 
-function questionnaireReadKey(node) {
-  return `yah.question.read.${String(node?.id || '').trim()}`;
-}
-
 function questionnaireIsRead(node) {
-  try {
-    return localStorage.getItem(questionnaireReadKey(node)) === '1';
-  } catch {
+  const payload = node?.payload || {};
+  if (payload.resolvedBy === 'llm' || payload.timedOut === true) {
     return false;
   }
-}
-
-function markQuestionnaireRead(node) {
-  try {
-    localStorage.setItem(questionnaireReadKey(node), '1');
-  } catch {
-    /* ignore storage failures */
+  if (payload.resolvedBy === 'user') return true;
+  if (payload.cancelled === true) return false;
+  if (payload.resolvedAt) {
+    const questions = Array.isArray(payload.questions)
+      ? payload.questions
+      : [];
+    return questions.some(
+      (_question, index) => workspaceQuestionAnswerList(node, index).length > 0
+    );
   }
+  return false;
 }
 
 function questionnairePurpose(node) {
@@ -3001,16 +2999,8 @@ function workspaceQuestionFeedCard(node, openIds = null) {
 
   details.open = Boolean(openIds?.has(node.id));
   details.addEventListener('toggle', () => {
-    if (!details.open) {
-      openIds?.delete(node.id);
-      return;
-    }
-    openIds?.add(node.id);
-    if (questionnaireIsRead(node)) return;
-    markQuestionnaireRead(node);
-    readNode.textContent = '已阅读';
-    readNode.classList.remove('is-unread');
-    readNode.classList.add('is-read');
+    if (details.open) openIds?.add(node.id);
+    else openIds?.delete(node.id);
   });
   return details;
 }

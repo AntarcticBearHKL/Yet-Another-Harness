@@ -387,6 +387,12 @@ function createSystemNodeService({
           resolvedAt: Date.now(),
           answers: payload.answers || null,
           cancelled: payload.cancelled === true,
+          timedOut: payload.timedOut === true,
+          resolvedBy: payload.timedOut
+            ? 'llm'
+            : payload.cancelled === true
+              ? 'none'
+              : 'user',
         },
       });
       appendStep(store.getSystemNode(node.id), '询问已处理', {
