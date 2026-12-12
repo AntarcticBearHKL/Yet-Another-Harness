@@ -622,6 +622,43 @@ function handleApi(req, res, url) {
   }
 
   if (
+    req.method === 'POST' &&
+    pathname.startsWith('/api/sessions/') &&
+    pathname.endsWith('/agent')
+  ) {
+    const sessionId = decodeURIComponent(
+      pathname.slice('/api/sessions/'.length, -'/agent'.length)
+    ).replace(/\/+$/, '');
+    readJson(req)
+      .then((body) => {
+        const session = store.getSession(sessionId);
+        if (!session) {
+          sendJson(res, 404, { error: 'session not found' });
+          return;
+        }
+        const agent = getAgent(String(body?.agentId || '').trim());
+        if (!agent) {
+          sendJson(res, 400, { error: 'agent not found' });
+          return;
+        }
+        store.updateSessionNode(session.id, { agentId: agent.id });
+        runner.publishGlobal({
+          type: 'session.agent',
+          sessionId: session.id,
+          agentId: agent.id,
+        });
+        sendJson(res, 200, {
+          ok: true,
+          agent: { id: agent.id, name: agent.name },
+        });
+      })
+      .catch((error) =>
+        sendJson(res, error.status || 400, { error: error.message })
+      );
+    return true;
+  }
+
+  if (
     req.method === 'GET' &&
     pathname.startsWith('/api/sessions/') &&
     pathname.endsWith('/system')

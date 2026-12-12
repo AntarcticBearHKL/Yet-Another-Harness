@@ -640,6 +640,14 @@ function createTicketService({
       pendingQueue: [],
     });
     const session = sessionStore.getSession(sessionId);
+    if (session) watchTicketSession?.(session);
+    notifyWorknodes(manager.id);
+    return session || { id: sessionId, title: `架构师 · ${ticket.key}` };
+  }
+
+  function copyManagerConversation(ticket, sessionId) {
+    const manager = managerFor(ticket.managerId);
+    if (!manager) return 0;
     const start = Math.max(0, Number(ticket.draftStartSeq) || 0);
     const source = sessionStore.getSession(manager.id);
     const messages = Array.isArray(source?.msgs)
@@ -649,10 +657,12 @@ function createTicketService({
     while (
       last >= 0 &&
       messages[last]?.role === 'Agent' &&
-      !String(messages[last]?.text || '').trim()
+      !String(messages[last]?.text || '').trim() &&
+      !(Array.isArray(messages[last]?.steps) && messages[last].steps.length)
     ) {
       last -= 1;
     }
+    let copied = 0;
     for (let index = 0; index <= last; index += 1) {
       const message = messages[index];
       const seq = sessionStore.appendMessage(
@@ -663,40 +673,39 @@ function createTicketService({
         message.usage
       );
       sessionStore.updateMessage(sessionId, seq, message);
+      copied += 1;
     }
-    const copiedSession = sessionStore.getSession(sessionId);
-    if (copiedSession) watchTicketSession?.(copiedSession);
-    notifyWorknodes(manager.id);
-    return copiedSession || session || { id: sessionId, title: `架构师 · ${ticket.key}` };
+    return copied;
   }
 
-  function trimArchitectContext(ticket) {
-    const sessionId = String(ticket?.architect?.sessionId || '').trim();
-    if (!sessionId) return 0;
-    if (runner?.activeRunForSession?.(sessionId)) return 0;
-    const session = sessionStore.getSession(sessionId);
-    if (!session) return 0;
-    const messages = Array.isArray(session.msgs) ? session.msgs : [];
-    const marker = `你是工单 ${ticket.key} 的专属架构师`;
-    const index = messages.findIndex(
-      (message) =>
-        message.role === 'User' &&
-        String(message.text || '').startsWith(marker)
-    );
-    if (index <= 0) return 0;
-    return sessionStore.deleteSessionMessagePrefix(sessionId, index);
-  }
-
-  function trimArchitectContexts() {
-    let removed = 0;
-    for (const ticket of readState().tickets) {
+  function startArchitectAfterManager(ticket, manager) {
+    const runId = runner.activeRunForSession?.(manager.id);
+    const launch = () => {
+      const current = get(ticket.id);
+      if (!current?.architect?.sessionId) return;
+      copyManagerConversation(current, current.architect.sessionId);
+      startArchitect(ticket.id, 'initial');
+    };
+    if (!runId || typeof runner.subscribe !== 'function') {
+      launch();
+      return;
+    }
+    let done = false;
+    const unsubscribe = runner.subscribe(manager.id, (event) => {
+      if (done || !event || event.runId !== runId) return;
+      if (event.type !== 'run.done' && event.type !== 'run.error') return;
+      done = true;
       try {
-        removed += trimArchitectContext(ticket);
-      } catch (error) {
-        console.error('trim architect context failed', ticket.key, error);
+        unsubscribe();
+      } catch {
+        /* ignore */
       }
-    }
-    return removed;
+      try {
+        launch();
+      } catch (error) {
+        console.error('start architect after manager turn failed', error);
+      }
+    });
   }
 
   async function submitForManager(managerId, input = {}) {
@@ -768,7 +777,7 @@ function createTicketService({
       });
     });
     ensureDraft(manager.id);
-    startArchitect(ticket.id, 'initial');
+    startArchitectAfterManager(get(ticket.id) || ticket, manager);
     return get(ticket.id);
   }
 
@@ -786,7 +795,6 @@ function createTicketService({
     if (ticket.status === 'draft') {
       return { ok: false, error: 'ticket is still a draft' };
     }
-    trimArchitectContext(ticket);
     const manager = getManagerForTicket(ticket);
     if (!manager) return { ok: false, error: 'manager not found' };
     const session = architectSession(ticket);
@@ -1628,7 +1636,6 @@ function createTicketService({
   function start() {
     if (timer) return;
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    trimArchitectContexts();
     for (const ticket of readState().tickets) {
       if (ticket.status === 'done' || ticket.status === 'cancelled') continue;
       if (ticket.architect?.sessionId) {

@@ -472,6 +472,11 @@ const api = {
   },
   loadSession: (sessionId) =>
     requestJson(`/api/sessions/${encodeURIComponent(sessionId)}`),
+  setSessionAgent: (sessionId, agentId) =>
+    requestJson(`/api/sessions/${encodeURIComponent(sessionId)}/agent`, {
+      method: 'POST',
+      body: { agentId },
+    }),
   forkSession: (sessionId, options = {}) =>
     requestJson('/api/sessions/fork', {
       method: 'POST',
@@ -5744,15 +5749,25 @@ function openAgentMenu() {
   positionAgentMenu();
 }
 
-function selectAgent(agentId) {
+async function selectAgent(agentId) {
   const session = currentSession();
-  if (!session || agentLocked(session)) return;
-  session.agentId = String(agentId || DEFAULT_AGENT_ID);
-  saveChatsSoon();
+  if (!session) return;
+  const next = String(agentId || DEFAULT_AGENT_ID);
+  const previous = String(session.agentId || DEFAULT_AGENT_ID);
+  session.agentId = next;
   renderAgentPicker();
   refreshContextBlocks();
   closeAgentMenu();
   if (state.composerOpen) dom.input.focus();
+  if (next === previous) return;
+  try {
+    await api.setSessionAgent(session.id, next);
+  } catch (error) {
+    session.agentId = previous;
+    renderAgentPicker();
+    refreshContextBlocks();
+    console.error('switch agent failed', error);
+  }
 }
 
 function moveAgentMenu(delta) {
@@ -5768,12 +5783,7 @@ function moveAgentMenu(delta) {
 }
 
 function agentLocked(session) {
-  return Boolean(
-    session &&
-      (session.nodeRole === 'manager' ||
-        session.nodeRole === 'work' ||
-        (Array.isArray(session.msgs) && session.msgs.length > 0))
-  );
+  return !session;
 }
 
 function renderAgentPicker() {
