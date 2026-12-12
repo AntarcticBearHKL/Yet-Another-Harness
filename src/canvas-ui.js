@@ -5212,9 +5212,16 @@ function workspaceOpenTask(taskId) {
   workspaceRenderMain();
 }
 
+function workspaceCloseTask() {
+  canvasState.workspacePage = 'tasks';
+  canvasState.workspaceTaskId = null;
+  workspaceRenderMain();
+}
+
 window.yahOpenTicket = workspaceOpenTicket;
 window.yahCloseTicket = workspaceCloseTicket;
 window.yahOpenTask = workspaceOpenTask;
+window.yahCloseTask = workspaceCloseTask;
 
 window.openCanvas = openCanvas;
 window.closeCanvas = closeCanvas;

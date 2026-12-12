@@ -21,32 +21,66 @@
       </div>
     </header>
     <main class="tasks-shell">
-      <aside id="tasks-list" class="tasks-list"></aside>
-      <section class="task-view">
-        <header class="task-view-head">
-          <div class="task-view-title-wrap">
-            <div id="task-ticket" class="tickets-kicker">TASK</div>
-            <h1 id="task-title">选择任务</h1>
-            <div id="task-meta" class="ticket-meta"></div>
-          </div>
-          <span id="task-status" class="ticket-status">—</span>
-        </header>
-        <div class="ticket-overview-grid">
-          <article class="ticket-panel">
-            <h2>Prompt</h2>
-            <div id="task-prompt" class="ticket-copy md-body"></div>
-            <h2>验收标准</h2>
-            <div id="task-acceptance" class="ticket-copy md-body"></div>
-          </article>
-          <article class="ticket-panel">
-            <h2>结果</h2>
-            <div id="task-result" class="ticket-copy md-body"></div>
-            <h2>运行记录</h2>
-            <div id="task-runs" class="ticket-copy"></div>
-          </article>
+      <section id="tasks-list-view" class="task-list-page">
+        <div class="tickets-search-wrap">
+          <input
+            id="tasks-search"
+            class="tickets-search"
+            type="search"
+            placeholder="搜索任务：标题、工单、Agent、状态…"
+            autocomplete="off"
+            spellcheck="false"
+          />
         </div>
-        <div id="task-system" class="ticket-system-host"></div>
-        <div id="task-convo" class="ticket-convo"></div>
+        <section id="tasks-list" class="tickets-list"></section>
+        <div id="tasks-empty" class="tickets-empty hidden">没有匹配的任务。</div>
+      </section>
+
+      <section id="task-detail-view" class="task-detail-page hidden">
+        <nav id="task-tabs" class="ticket-tabs">
+          <button id="task-back" class="ticket-back ticket-back-tab" type="button" title="返回任务列表" aria-label="返回任务列表">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>
+          </button>
+          <button class="ticket-tab active" type="button" data-tab="overview">概览</button>
+          <button class="ticket-tab" type="button" data-tab="conversation">对话</button>
+        </nav>
+
+        <section id="task-panel-overview" class="ticket-panel-view active">
+          <div class="ticket-overview-head">
+            <div class="ticket-overview-main">
+              <div class="ticket-title-row">
+                <div class="ticket-title-block">
+                  <div id="task-ticket" class="tickets-kicker">TASK</div>
+                  <h1 id="task-title">加载中…</h1>
+                </div>
+              </div>
+              <div id="task-meta" class="ticket-meta"></div>
+            </div>
+            <div class="ticket-overview-side">
+              <span id="task-status" class="ticket-status">—</span>
+            </div>
+          </div>
+
+          <div class="ticket-overview-grid ticket-overview-stack">
+            <article class="ticket-panel">
+              <h2>Prompt</h2>
+              <div id="task-prompt" class="ticket-copy md-body"></div>
+              <h2>验收标准</h2>
+              <div id="task-acceptance" class="ticket-copy md-body"></div>
+            </article>
+            <article class="ticket-panel">
+              <h2>结果</h2>
+              <div id="task-result" class="ticket-copy md-body"></div>
+              <h2>运行记录</h2>
+              <div id="task-runs" class="ticket-copy"></div>
+            </article>
+          </div>
+        </section>
+
+        <section id="task-panel-conversation" class="ticket-panel-view">
+          <div id="task-system" class="ticket-system-host"></div>
+          <div id="task-convo" class="ticket-convo task-convo-full"></div>
+        </section>
       </section>
     </main>
     <script src="markdown.js"></script>

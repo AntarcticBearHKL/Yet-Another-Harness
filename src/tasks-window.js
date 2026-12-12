@@ -276,43 +276,153 @@ async function renderSystemPrompt(host, sessionId) {
 
 let tasks = [];
 let selectedTaskId = initialTaskId;
+let taskQuery = '';
 let listSignature = '';
 let viewSignature = '';
+let activeTaskTab = 'overview';
+
+function filteredTasks() {
+  const query = taskQuery.trim().toLowerCase();
+  if (!query) return tasks;
+  return tasks.filter((task) =>
+    [
+      task.title,
+      task.ticketKey,
+      task.ticketTitle,
+      task.agentName,
+      task.agentId,
+      statusLabel(task.status),
+      task.status,
+    ]
+      .filter(Boolean)
+      .some((value) => String(value).toLowerCase().includes(query))
+  );
+}
+
+function showListView() {
+  document.getElementById('tasks-list-view')?.classList.remove('hidden');
+  document.getElementById('task-detail-view')?.classList.add('hidden');
+  document.title = 'YAH - 任务';
+}
+
+function showDetailView() {
+  document.getElementById('tasks-list-view')?.classList.add('hidden');
+  document.getElementById('task-detail-view')?.classList.remove('hidden');
+}
+
+function updateTaskUrl(taskId) {
+  const url = new URL(location.href);
+  if (taskId) url.searchParams.set('taskId', taskId);
+  else url.searchParams.delete('taskId');
+  history.replaceState(null, '', url.toString());
+}
+
+function openTaskDetail(taskId) {
+  const id = String(taskId || '').trim();
+  const task = tasks.find((item) => item.id === id);
+  if (!task) return;
+  selectedTaskId = id;
+  viewSignature = '';
+  updateTaskUrl(id);
+  showDetailView();
+  setTaskTab('overview');
+  renderTaskList();
+  renderSelectedTask();
+}
+
+function leaveTaskDetail() {
+  try {
+    if (
+      window.parent &&
+      window.parent !== window &&
+      typeof window.parent.yahCloseTask === 'function'
+    ) {
+      window.parent.yahCloseTask();
+      return;
+    }
+  } catch {
+    /* ignore cross-window access */
+  }
+  selectedTaskId = '';
+  viewSignature = '';
+  updateTaskUrl('');
+  showListView();
+  renderTaskList();
+  document.getElementById('tasks-search')?.focus();
+}
 
 function renderTaskList() {
   const host = document.getElementById('tasks-list');
+  const empty = document.getElementById('tasks-empty');
   if (!host) return;
   clear(host);
+  const items = filteredTasks();
   if (tasks.length === 0) {
+    empty?.classList.add('hidden');
     host.append(el('div', 'tickets-empty', '还没有任务'));
     return;
   }
-  for (const task of tasks) {
-    const button = el('button', 'task-list-item');
-    button.type = 'button';
-    button.classList.toggle('active', task.id === selectedTaskId);
-    button.classList.add(`tone-${statusTone(task.status)}`);
-    const head = el('div', 'task-list-head');
-    head.append(el('span', 'task-list-key', task.ticketKey || ''));
-    head.append(el('span', 'task-list-title', task.title));
-    button.append(head);
-    button.append(
+  if (items.length === 0) {
+    empty?.classList.remove('hidden');
+    return;
+  }
+  empty?.classList.add('hidden');
+  for (const task of items) {
+    const row = el('button', 'ticket-row');
+    row.type = 'button';
+    const main = el('div', 'ticket-row-main');
+    const head = el('div', 'ticket-row-head');
+    head.append(el('span', 'ticket-row-key', task.ticketKey || 'TASK'));
+    head.append(el('span', 'ticket-row-title', task.title || '任务'));
+    head.append(
       el(
-        'div',
-        'task-list-meta',
-        `${task.agentName || task.agentId || '未分配'} · ${statusLabel(task.status)}`
+        'span',
+        `ticket-status tone-${statusTone(task.status)}`,
+        statusLabel(task.status)
       )
     );
-    button.append(el('div', 'task-list-ticket', task.ticketTitle || ''));
-    button.addEventListener('click', () => {
-      selectedTaskId = task.id;
-      const url = new URL(location.href);
-      url.searchParams.set('taskId', task.id);
-      history.replaceState(null, '', url.toString());
-      renderTaskList();
-      renderSelectedTask();
+    main.append(head);
+    const meta = el('div', 'ticket-row-meta');
+    meta.append(
+      el(
+        'span',
+        'ticket-row-sub',
+        task.ticketTitle || task.ticketKey || '未关联工单'
+      )
+    );
+    meta.append(
+      el(
+        'span',
+        'ticket-row-sub',
+        `Agent：${task.agentName || task.agentId || '未分配'}`
+      )
+    );
+    meta.append(
+      el('span', 'ticket-row-sub', `${Number(task.runs) || 0} 轮对话`)
+    );
+    if (task.updatedAt) {
+      meta.append(
+        el('span', 'ticket-row-sub', `更新 ${dateText(task.updatedAt)}`)
+      );
+    }
+    main.append(meta);
+    row.append(main);
+    row.addEventListener('click', () => {
+      try {
+        if (
+          window.parent &&
+          window.parent !== window &&
+          typeof window.parent.yahOpenTask === 'function'
+        ) {
+          window.parent.yahOpenTask(task.id);
+          return;
+        }
+      } catch {
+        /* ignore cross-window access */
+      }
+      openTaskDetail(task.id);
     });
-    host.append(button);
+    host.append(row);
   }
 }
 
@@ -327,54 +437,67 @@ function markdownInto(host, value) {
 }
 
 function renderSelectedTask() {
-  const task =
-    tasks.find((item) => item.id === selectedTaskId) || tasks[0] || null;
+  const task = tasks.find((item) => item.id === selectedTaskId) || null;
   if (!task) {
     selectedTaskId = '';
+    viewSignature = '';
+    updateTaskUrl('');
+    showListView();
+    renderTaskList();
     return;
   }
-  selectedTaskId = task.id;
+  showDetailView();
   const signature = JSON.stringify([
     task.id,
     task.status,
     task.updatedAt,
+    task.prompt,
+    task.acceptance,
     task.result,
     task.runs,
+    task.agentId,
+    task.agentName,
+    task.branches,
+    task.directories,
   ]);
   if (signature === viewSignature) return;
   viewSignature = signature;
 
   document.title = `YAH - ${task.title}`;
-  document.getElementById('task-ticket').textContent =
-    `${task.ticketKey || ''} · ${task.ticketTitle || ''}`;
-  const title = document.getElementById('task-title');
-  title.textContent = task.title || '任务';
-  const status = document.getElementById('task-status');
-  status.textContent = statusLabel(task.status);
-  status.className = `ticket-status tone-${statusTone(task.status)}`;
-
-  const meta = document.getElementById('task-meta');
-  clear(meta);
-  for (const item of [
-    ['Agent', task.agentName || task.agentId || '—'],
-    ['轮次', String(task.runs || 0)],
-    ['创建', dateText(task.createdAt)],
-    ['更新', dateText(task.updatedAt)],
-  ]) {
-    const chip = el('span', 'ticket-chip');
-    chip.append(el('span', 'ticket-chip-label', item[0]));
-    chip.append(el('span', 'ticket-chip-value', item[1]));
-    meta.append(chip);
-  }
-  if (Array.isArray(task.branches) && task.branches.length > 0) {
-    const branches = task.branches
-      .map((branch) => branch?.branch || '')
+  const ticket = document.getElementById('task-ticket');
+  if (ticket) {
+    ticket.textContent = [task.ticketKey, task.ticketTitle]
       .filter(Boolean)
       .join(' · ');
-    if (branches) {
+  }
+  const title = document.getElementById('task-title');
+  if (title) title.textContent = task.title || '任务';
+  const status = document.getElementById('task-status');
+  if (status) {
+    status.textContent = statusLabel(task.status);
+    status.className = `ticket-status tone-${statusTone(task.status)}`;
+  }
+
+  const meta = document.getElementById('task-meta');
+  if (meta) {
+    clear(meta);
+    const entries = [
+      ['Agent', task.agentName || task.agentId || '—'],
+      ['轮次', String(Number(task.runs) || 0)],
+      ['创建', dateText(task.createdAt)],
+      ['更新', dateText(task.updatedAt)],
+    ];
+    if (Array.isArray(task.branches) && task.branches.length > 0) {
+      const branches = task.branches
+        .map((branch) => branch?.branch || '')
+        .filter(Boolean)
+        .join(' · ');
+      if (branches) entries.push(['分支', branches]);
+    }
+    for (const [label, value] of entries) {
       const chip = el('span', 'ticket-chip');
-      chip.append(el('span', 'ticket-chip-label', '分支'));
-      chip.append(el('span', 'ticket-chip-value', branches));
+      chip.append(el('span', 'ticket-chip-label', label));
+      chip.append(el('span', 'ticket-chip-value', value));
       meta.append(chip);
     }
   }
@@ -383,22 +506,60 @@ function renderSelectedTask() {
   markdownInto(document.getElementById('task-acceptance'), task.acceptance);
   markdownInto(document.getElementById('task-result'), task.result);
   const runsHost = document.getElementById('task-runs');
-  clear(runsHost);
-  if (!task.runs) {
-    runsHost.append(el('div', 'tickets-empty', '还没有运行记录。'));
-  } else {
-    runsHost.append(
-      el('div', 'ticket-copy', `${task.runs} 轮对话 · 当前 ${task.agentName || task.agentId || '—'}`)
-    );
+  if (runsHost) {
+    clear(runsHost);
+    if (!task.runs) {
+      runsHost.append(el('div', 'tickets-empty', '还没有运行记录。'));
+    } else {
+      runsHost.append(
+        el(
+          'div',
+          'ticket-copy',
+          `${Number(task.runs) || 0} 轮对话 · 当前 ${
+            task.agentName || task.agentId || '—'
+          }`
+        )
+      );
+    }
   }
 
   const systemHost = document.getElementById('task-system');
-  systemHost.dataset.key = '';
-  systemHost.dataset.ready = '0';
-  void renderSystemPrompt(systemHost, task.sessionId);
   const convo = document.getElementById('task-convo');
-  convo.dataset.signature = '';
-  void mountConversation(convo, task.sessionId);
+  if (systemHost) {
+    systemHost.dataset.key = '';
+    systemHost.dataset.ready = '0';
+  }
+  if (convo) {
+    convo.dataset.signature = '';
+  }
+  if (task.sessionId) {
+    if (systemHost) void renderSystemPrompt(systemHost, task.sessionId);
+    if (convo) void mountConversation(convo, task.sessionId);
+  } else {
+    if (systemHost) clear(systemHost);
+    if (convo) {
+      clear(convo);
+      convo.append(
+        el('div', 'tickets-empty', '这个任务还没有绑定执行会话。')
+      );
+    }
+  }
+}
+
+function setTaskTab(tab) {
+  const next = tab === 'conversation' ? 'conversation' : 'overview';
+  activeTaskTab = next;
+  for (const button of document.querySelectorAll('#task-tabs .ticket-tab')) {
+    button.classList.toggle('active', button.dataset.tab === next);
+  }
+  for (const panel of document.querySelectorAll('.task-detail-page .ticket-panel-view')) {
+    panel.classList.toggle('active', panel.id === `task-panel-${next}`);
+  }
+  if (next === 'conversation') {
+    const task = tasks.find((item) => item.id === selectedTaskId);
+    const convo = document.getElementById('task-convo');
+    if (task?.sessionId && convo) void mountConversation(convo, task.sessionId);
+  }
 }
 
 async function mountConversation(host, sessionId) {
@@ -421,14 +582,6 @@ async function loadTasks() {
       `/api/tasks?managerId=${encodeURIComponent(managerId)}`
     );
     tasks = Array.isArray(data?.tasks) ? data.tasks : [];
-    if (!selectedTaskId && tasks[0]) selectedTaskId = tasks[0].id;
-    if (
-      selectedTaskId &&
-      !tasks.some((task) => task.id === selectedTaskId) &&
-      tasks[0]
-    ) {
-      selectedTaskId = tasks[0].id;
-    }
     const signature = JSON.stringify(
       tasks.map((task) => [
         task.id,
@@ -436,13 +589,27 @@ async function loadTasks() {
         task.updatedAt,
         task.title,
         task.result,
+        task.runs,
+        task.agentName,
       ])
     );
     if (signature !== listSignature) {
       listSignature = signature;
       renderTaskList();
     }
-    renderSelectedTask();
+    if (selectedTaskId) {
+      if (!tasks.some((task) => task.id === selectedTaskId)) {
+        selectedTaskId = '';
+        viewSignature = '';
+        updateTaskUrl('');
+        showListView();
+        renderTaskList();
+        return;
+      }
+      renderSelectedTask();
+    } else {
+      showListView();
+    }
   } catch (error) {
     const host = document.getElementById('tasks-list');
     if (host) {
@@ -454,12 +621,27 @@ async function loadTasks() {
 
 function init() {
   bindTitlebar();
+  document.getElementById('tasks-search')?.addEventListener('input', (event) => {
+    taskQuery = String(event.target?.value || '').trim();
+    renderTaskList();
+  });
+  document.getElementById('task-back')?.addEventListener('click', leaveTaskDetail);
+  for (const button of document.querySelectorAll('#task-tabs .ticket-tab')) {
+    button.addEventListener('click', () => setTaskTab(button.dataset.tab));
+  }
+  if (selectedTaskId) {
+    showDetailView();
+    setTaskTab('overview');
+  } else {
+    showListView();
+  }
   void loadTasks();
   setInterval(() => void loadTasks(), 3000);
   setInterval(() => {
+    if (!selectedTaskId || activeTaskTab !== 'conversation') return;
     const task = tasks.find((item) => item.id === selectedTaskId);
     const convo = document.getElementById('task-convo');
-    if (task && convo) void mountConversation(convo, task.sessionId);
+    if (task?.sessionId && convo) void mountConversation(convo, task.sessionId);
   }, 2500);
 }
 

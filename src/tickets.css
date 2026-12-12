@@ -1266,136 +1266,79 @@ summary.convo-tool-head::-webkit-details-marker {
 /* ------------------------------ tasks tab -------------------------- */
 
 .tasks-shell {
-  display: grid;
+  display: flex;
   flex: 1;
-  grid-template-columns: 280px minmax(0, 1fr);
-  gap: 12px;
+  flex-direction: column;
   min-height: 0;
-  padding: 14px 22px 20px;
+  padding: 20px 26px 30px;
   overflow: hidden;
 }
 
-.tasks-list {
+.task-list-page {
   display: flex;
+  flex: 1;
   flex-direction: column;
-  gap: 5px;
-  min-height: 0;
-  padding: 6px;
-  overflow-y: auto;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--card);
-}
-
-.task-list-item {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
+  gap: 12px;
   width: 100%;
-  padding: 9px 10px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
+  max-width: 1180px;
+  min-height: 0;
+  margin: 0 auto;
+  overflow: hidden;
 }
 
-.task-list-item:hover {
-  background: rgba(74, 54, 40, 0.04);
-}
-
-.task-list-item.active {
-  background: rgba(185, 111, 61, 0.11);
-}
-
-.task-list-head {
-  display: flex;
-  align-items: baseline;
-  gap: 7px;
-  min-width: 0;
-}
-
-.task-list-key {
+.task-list-page .tickets-search-wrap {
   flex: none;
-  color: var(--accent-deep);
-  font-size: 9.5px;
-  font-weight: 700;
 }
 
-.task-list-title {
-  overflow: hidden;
-  color: var(--text);
-  font-size: 12px;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.task-list-meta {
-  color: var(--faint);
-  font-size: 10px;
-}
-
-.task-list-ticket {
-  overflow: hidden;
-  color: var(--faint);
-  font-size: 9.5px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.task-view {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+.task-list-page .tickets-list {
+  flex: 1;
   min-height: 0;
   overflow-y: auto;
   padding-right: 2px;
 }
 
-.task-view-head {
+.task-detail-page {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 15px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--card);
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  max-width: 1180px;
+  min-height: 0;
+  margin: 0 auto;
+  overflow: hidden;
 }
 
-.task-view-title-wrap {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
+.task-detail-page .ticket-tabs {
+  flex: none;
 }
 
 #task-title {
-  margin: 0;
+  margin: 2px 0 0;
   color: var(--text);
-  font-size: 22px;
+  font-size: 24px;
   font-weight: 700;
   line-height: 1.25;
 }
 
-.task-view .ticket-overview-grid {
+#task-panel-conversation.active {
+  overflow: hidden;
+  padding-bottom: 0;
+}
+
+#task-panel-conversation .ticket-system-host {
   flex: none;
 }
 
-.task-view .ticket-convo {
-  flex: none;
-  min-height: 340px;
+.task-convo-full {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
 }
 
 @media (max-width: 860px) {
   .tasks-shell {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .tasks-list {
-    max-height: 180px;
+    padding: 14px;
   }
 }
 
