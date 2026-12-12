@@ -5759,6 +5759,10 @@ async function selectAgent(agentId) {
   refreshContextBlocks();
   closeAgentMenu();
   if (state.composerOpen) dom.input.focus();
+  if (!Array.isArray(session.msgs) || session.msgs.length === 0) {
+    saveChatsSoon();
+    return;
+  }
   if (next === previous) return;
   try {
     await api.setSessionAgent(session.id, next);
