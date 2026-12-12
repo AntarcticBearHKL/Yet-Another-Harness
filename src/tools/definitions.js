@@ -783,14 +783,20 @@ const TICKET_TOOLS = [
   ),
   fn(
     'ticket_report',
-    `Record a progress report on a ticket so the user can follow the project from the home page. Use it for meaningful progress, decisions, verification and blockers. Omit ticketId to use the bound ticket. ${REPORT_MARKDOWN_HELP}`,
+    `Record a report on a ticket so the user can follow the project from the home page. Every call must set category: "process" for lifecycle events (ticket submitted, task created, task started, retry), "progress" for milestones and status changes (task finished, accepted, ticket complete), and "report" for real narrative reports (decisions, findings, verification, blockers). Omit ticketId to use the bound ticket. ${REPORT_MARKDOWN_HELP}`,
     {
       ticketId: str('Ticket id; omit to use the bound ticket'),
+      category: {
+        type: 'string',
+        enum: ['process', 'progress', 'report'],
+        description:
+          'Required report category: process, progress or report',
+      },
       title: str('Short report title'),
       summary: str('Markdown report document: what happened, what changed, what was verified and what remains'),
       note: str('Optional extra Markdown detail'),
     },
-    ['summary']
+    ['category', 'summary']
   ),
   fn(
     'ticket_task_create',

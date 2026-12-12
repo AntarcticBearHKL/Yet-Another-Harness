@@ -172,6 +172,7 @@ function ticketReport(args = {}, context = null) {
   if (!ticketId) return error('ticketId is required');
   try {
     const ticket = service().report(ticketId, context?.sessionId || '', {
+      category: args.category,
       title: args.title,
       summary: args.summary,
       note: args.note,

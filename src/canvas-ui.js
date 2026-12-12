@@ -2472,18 +2472,59 @@ function workspaceReportTime(at) {
   });
 }
 
+function workspaceReportCategory(report) {
+  const value = String(report?.category || '').trim().toLowerCase();
+  if (value === 'process' || value === 'progress' || value === 'report') {
+    return value;
+  }
+  const kind = String(report?.kind || '').trim();
+  if (
+    kind === 'progress' ||
+    kind === 'result' ||
+    kind === 'accept' ||
+    kind === 'check' ||
+    kind === 'complete'
+  ) {
+    return 'progress';
+  }
+  if (
+    kind === 'report' ||
+    kind === 'question' ||
+    kind === 'answer' ||
+    kind === 'blocked' ||
+    kind === 'error'
+  ) {
+    return 'report';
+  }
+  return 'process';
+}
+
+function workspaceReportCategoryLabel(category) {
+  if (category === 'progress') return '进度';
+  if (category === 'report') return '报告';
+  return '流程';
+}
+
 function workspaceReportCard(report) {
   const card = el('button', 'workspace-report-card');
   card.type = 'button';
+  const category = workspaceReportCategory(report);
+  card.dataset.category = category;
   const head = el('div', 'workspace-report-head');
-  head.append(
+  const headLeft = el('div', 'workspace-report-head-left');
+  headLeft.append(
+    el(
+      'span',
+      `workspace-report-category tone-${category}`,
+      workspaceReportCategoryLabel(category)
+    ),
     el(
       'span',
       'workspace-report-ticket',
       [report.ticketKey, report.ticketTitle].filter(Boolean).join(' · ')
     )
   );
-  head.append(el('span', 'workspace-report-time', workspaceReportTime(report.at)));
+  head.append(headLeft, el('span', 'workspace-report-time', workspaceReportTime(report.at)));
   card.append(head);
   card.append(el('span', 'workspace-report-title', report.title || '进展报告'));
   const summary =
@@ -2507,13 +2548,15 @@ function workspaceReportCard(report) {
         : actorRole
     )
   );
-  meta.append(
-    el(
-      'span',
-      `workspace-report-kind tone-${workspaceReportKindTone(report.kind)}`,
-      workspaceReportKind(report.kind)
-    )
-  );
+  if (String(report.kind || '') !== 'report' || !report.category) {
+    meta.append(
+      el(
+        'span',
+        `workspace-report-kind tone-${workspaceReportKindTone(report.kind)}`,
+        workspaceReportKind(report.kind)
+      )
+    );
+  }
   if (report.ticketStatus) {
     meta.append(
       el('span', 'workspace-report-status', workspaceReportStatus(report.ticketStatus))
@@ -2787,6 +2830,126 @@ function workspaceQuestionSection(nodes, onResolved) {
   return section.children.length > 0 ? section : null;
 }
 
+function workspaceQuestionAnswerList(node, index) {
+  const raw = Array.isArray(node.payload?.answers)
+    ? node.payload.answers[index]
+    : null;
+  if (Array.isArray(raw)) {
+    return raw.map((item) => String(item ?? '').trim()).filter(Boolean);
+  }
+  if (raw && typeof raw === 'object') {
+    const value = raw.answer ?? raw.value ?? raw.text ?? '';
+    const text = String(value ?? '').trim();
+    return text ? [text] : [];
+  }
+  const text = String(raw ?? '').trim();
+  return text ? [text] : [];
+}
+
+function workspaceQuestionHistorySection(nodes) {
+  const items = (nodes || [])
+    .filter(
+      (node) => node.type === 'questionnaire' && node.status !== 'pending'
+    )
+    .sort((left, right) => {
+      const leftAt =
+        Number(left.payload?.resolvedAt) ||
+        Number(left.updatedAt) ||
+        Number(left.createdAt) ||
+        0;
+      const rightAt =
+        Number(right.payload?.resolvedAt) ||
+        Number(right.updatedAt) ||
+        Number(right.createdAt) ||
+        0;
+      return rightAt - leftAt;
+    });
+  if (items.length === 0) return null;
+  const section = el('section', 'workspace-home-question-history');
+  const head = el('div', 'workspace-home-question-history-head');
+  head.append(
+    el('span', 'workspace-home-question-history-title', '问卷记录'),
+    el('span', 'workspace-home-question-history-count', `${items.length} 份`)
+  );
+  section.append(head);
+  for (const node of items) {
+    const details = document.createElement('details');
+    details.className = 'workspace-question-record';
+    const questions = Array.isArray(node.payload?.questions)
+      ? node.payload.questions
+      : [];
+    const answered = questions.some(
+      (_question, index) => workspaceQuestionAnswerList(node, index).length > 0
+    );
+    const summary = document.createElement('summary');
+    summary.append(
+      el(
+        'span',
+        'workspace-question-record-badge',
+        answered ? '已回答' : '未回答'
+      ),
+      el(
+        'span',
+        'workspace-question-record-title',
+        node.title || '提问记录'
+      ),
+      el(
+        'span',
+        'workspace-question-record-time',
+        workspaceReportTime(
+          Number(node.payload?.resolvedAt) ||
+            Number(node.updatedAt) ||
+            Number(node.createdAt)
+        )
+      )
+    );
+    details.append(summary);
+    const body = el('div', 'workspace-question-record-body');
+    if (questions.length === 0) {
+      body.append(
+        el('div', 'workspace-question-record-empty', '没有题目内容')
+      );
+    }
+    questions.forEach((raw, index) => {
+      const question =
+        typeof raw === 'string' ? { question: raw } : raw || {};
+      const item = el('div', 'workspace-question-record-item');
+      item.append(
+        el(
+          'div',
+          'workspace-question-record-question',
+          `${index + 1}. ${String(question.question || '').trim()}`
+        )
+      );
+      const answers = workspaceQuestionAnswerList(node, index);
+      item.append(
+        el(
+          'div',
+          'workspace-question-record-answer',
+          answers.length > 0
+            ? `回答：${answers.join('、')}`
+            : node.payload?.cancelled
+              ? '回答：未回答（已取消）'
+              : '回答：未回答'
+        )
+      );
+      body.append(item);
+    });
+    if (node.payload?.sourceTitle) {
+      body.append(
+        el(
+          'div',
+          'workspace-question-record-source',
+          `来源：${node.payload.sourceTitle}`
+        )
+      );
+    }
+    details.append(body);
+    section.append(details);
+  }
+  return section;
+}
+
 function workspaceApprovalSection(nodes, onResolved) {
   const pending = (nodes || []).filter(
     (node) => node.type === 'approval' && node.status === 'pending'
@@ -2843,11 +3006,13 @@ function workspaceApprovalSection(nodes, onResolved) {
 function workspaceHomePage(manager) {
   const page = el('div', 'workspace-home-page');
   const pendingHost = el('div', 'workspace-home-questions-host');
+  const historyHost = el('div', 'workspace-home-question-history-host');
   const feed = el('div', 'workspace-home-feed');
-  page.append(pendingHost, feed);
+  page.append(pendingHost, historyHost, feed);
 
   let signature = '';
   let pendingSignature = '';
+  let historySignature = '';
   const load = async () => {
     try {
       const [reportsResult, nodesResult] = await Promise.all([
@@ -2864,6 +3029,7 @@ function workspaceHomePage(manager) {
       const next = JSON.stringify(
         items.map((report) => [
           report.id,
+          report.category,
           report.kind,
           report.at,
           report.title,
@@ -2882,6 +3048,9 @@ function workspaceHomePage(manager) {
       );
       const pendingQuestions = nodes.filter(
         (node) => node.type === 'questionnaire' && node.status === 'pending'
+      );
+      const historyQuestions = nodes.filter(
+        (node) => node.type === 'questionnaire' && node.status !== 'pending'
       );
       const nextPending = JSON.stringify([
         pendingApprovals.map((node) => [
@@ -2916,6 +3085,25 @@ function workspaceHomePage(manager) {
         );
         if (approvals) pendingHost.append(approvals);
         if (questions) pendingHost.append(questions);
+      }
+      const nextHistory = JSON.stringify(
+        historyQuestions.map((node) => [
+          node.id,
+          node.status,
+          node.updatedAt,
+          node.title,
+          node.payload?.questions,
+          node.payload?.answers,
+          node.payload?.sourceTitle,
+          node.payload?.cancelled,
+          node.payload?.resolvedAt,
+        ])
+      );
+      if (nextHistory !== historySignature) {
+        historySignature = nextHistory;
+        historyHost.replaceChildren();
+        const history = workspaceQuestionHistorySection(historyQuestions);
+        if (history) historyHost.append(history);
       }
     } catch (error) {
       console.error('load reports failed', error);

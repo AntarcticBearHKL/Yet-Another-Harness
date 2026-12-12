@@ -28,6 +28,36 @@ const OPEN_STATUSES = new Set([
   'blocked',
 ]);
 
+const REPORT_CATEGORIES = new Set(['process', 'progress', 'report']);
+
+function normalizeReportCategory(value) {
+  const category = String(value || '').trim().toLowerCase();
+  return REPORT_CATEGORIES.has(category) ? category : '';
+}
+
+function inferReportCategory(kind) {
+  const value = String(kind || '').trim();
+  if (
+    value === 'progress' ||
+    value === 'result' ||
+    value === 'accept' ||
+    value === 'check' ||
+    value === 'complete'
+  ) {
+    return 'progress';
+  }
+  if (
+    value === 'report' ||
+    value === 'question' ||
+    value === 'answer' ||
+    value === 'blocked' ||
+    value === 'error'
+  ) {
+    return 'report';
+  }
+  return 'process';
+}
+
 function text(value, limit = 8000) {
   return String(value ?? '').trim().slice(0, limit);
 }
@@ -297,13 +327,23 @@ function createTicketService({
     ticket.flow = ticket.flow.slice(-500);
   }
 
-  function pushReport(ticket, actor, title, summary, note = '', kind = 'report') {
+  function pushReport(
+    ticket,
+    actor,
+    title,
+    summary,
+    note = '',
+    kind = 'report',
+    category = ''
+  ) {
+    const kindValue = String(kind || 'report');
     ticket.reports = Array.isArray(ticket.reports) ? ticket.reports : [];
     ticket.reports.push({
       id: id('report'),
       at: Date.now(),
       actor: actor || actorFor(null),
-      kind: String(kind || 'report'),
+      kind: kindValue,
+      category: normalizeReportCategory(category) || inferReportCategory(kindValue),
       format: 'markdown',
       title: clip(title || '进展报告', 300),
       summary: clip(summary || '', 32000),
@@ -1166,6 +1206,12 @@ function createTicketService({
     const title = text(input.title, 300) || '进展报告';
     const summary = text(input.summary || input.text, 32000);
     if (!summary) throw new Error('report summary is required');
+    const category = normalizeReportCategory(input.category);
+    if (!category) {
+      throw new Error(
+        'report category is required: process, progress or report'
+      );
+    }
     return updateTicket(ticket.id, (entry) => {
       pushReport(
         entry,
@@ -1173,7 +1219,8 @@ function createTicketService({
         title,
         summary,
         input.note,
-        input.kind === 'report' ? 'report' : 'progress'
+        'report',
+        category
       );
       pushFlow(entry, 'report', actorFor(actor), title, {
         note: input.note,
