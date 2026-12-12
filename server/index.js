@@ -1281,7 +1281,16 @@ function handleApi(req, res, url) {
         if (!key) throw new Error('key is required');
         const value = Object.prototype.hasOwnProperty.call(body, 'data')
           ? body.data
-          : body.value;
+          : Object.prototype.hasOwnProperty.call(body, 'summary') ||
+              Object.prototype.hasOwnProperty.call(body, 'content')
+            ? {
+                summary: body.summary,
+                content: body.content,
+                category: body.category,
+                tags: body.tags,
+                format: body.format,
+              }
+            : body.value;
         const result = knowledgeService.update(managerId, key, value, {
           type: 'human',
         });

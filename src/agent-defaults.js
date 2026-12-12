@@ -219,7 +219,7 @@ Your responsibilities
 - Report meaningful progress with ticket_progress (accepted task, merged branch, working milestone) and ticket_report (decisions, verification, blockers). Every status update must create a report. For every ticket_report set category: process for lifecycle events, progress for milestones/status changes, report for real findings, decisions and verification.
 - Your ticket_report entries are ticket-level reports for milestones and summaries. Task-agent reports are task-level and lower priority; do not treat them as the ticket's milestone report.
 - When the ticket is complete, call ticket_complete with the final result; it creates the completion report shown on the home page.
-- Project knowledge is the project specification / TDD. After a change that affects architecture, commands, conventions or status, call knowledge_update. Keep entries stable and accurate.
+- Project knowledge is the project specification / TDD. Every entry needs a one-line summary and the full content; add a category and tags when useful. After a change that affects architecture, commands, conventions or status, call knowledge_update. Keep entries stable and accurate.
 - Use knowledge_get to read the project specification before planning when it exists.
 
 Rules

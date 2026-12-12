@@ -55,7 +55,7 @@ YAH 是 `D:\Dev\Harness\yah` 里的 Electron 聊天 harness，保留原来 minih
 - `question` 是系统工具：模型可以在执行中暂停并向你提问，一次最多 5 个问题，可分多轮；项目经理发起的提问直接显示在首页报告流上方，每个选项都能单选 / 多选，也可以自己输入答案，提交后继续同一轮工作。工单架构师和任务 Agent 用 `ticket_question`（首页同一张回答卡片，但问题和回答会写入工单 Markdown 报告）。已处理的问卷会保留在首页「问卷记录」里，默认折叠，点开可以看到每道题和当时的回答
 - 首页报告流上方还会显示待处理的文件访问审批；审批卡显示工具、路径和发起的任务，可以点「允许一次」或「拒绝」，处理后等待中的 Agent 继续运行
 - 项目行右键提供「重命名 / 删除」；项目列表最后一行固定为 `+`，点击新建项目
-- 顶部 tab 直接切换主工作台视图：「首页」以报告流为主，底部是「发起新的需求」输入框；有待回答的 `question` 或文件访问审批时卡片显示在报告流上方，已处理的问卷以折叠的「问卷记录」保留在报告流上方；发送后自动打开临时工单的「思考」，不显示其他标题、说明、统计或背景卡片；「工单」内嵌工单管理器，只有一个搜索框和工单列表，点击工单直接在页面里打开详情，tab 栏最左边有返回按钮；「任务」是搜索 + 任务列表，点击进入概览 / 全宽只读对话的二级详情；「后台任务」显示后台管理页；竖线右侧的「项目知识」显示项目知识 JSON 查看与编辑页。当前 tab 用底部强调线标出，项目列表始终留在左侧；tab 切换只替换主区域，不重建项目栏
+- 顶部 tab 直接切换主工作台视图：「首页」以报告流为主，底部是「发起新的需求」输入框；有待回答的 `question` 或文件访问审批时卡片显示在报告流上方，已处理的问卷以折叠的「问卷记录」保留在报告流上方；发送后自动打开临时工单的「思考」，不显示其他标题、说明、统计或背景卡片；「工单」内嵌工单管理器，只有一个搜索框和工单列表，点击工单直接在页面里打开详情，tab 栏最左边有返回按钮；「任务」是搜索 + 任务列表，点击进入概览 / 全宽只读对话的二级详情；「后台任务」显示后台管理页；竖线右侧的「项目知识」显示知识条目列表与编辑页。当前 tab 用底部强调线标出，项目列表始终留在左侧；tab 切换只替换主区域，不重建项目栏
 - 工单详情底部固定「删除工单」按钮；删除前二次确认，并级联删除这张工单的架构师 / 任务会话、报告和相关 system node。工单列表不再支持右键删除
 - 工单编号使用随机四位数字并补足前导零（例如 `T-0007`、`T-0421`），创建时避开当前已有编号，不会出现重复工单号；不按创建顺序递增，工单列表只按更新时间排序
 - 每次提交工单后清空项目经理会话的历史消息；下一张工单的项目经理从干净上下文开始，旧工单内容不会通过项目经理记忆带进新工单
@@ -74,7 +74,7 @@ YAH 是 `D:\Dev\Harness\yah` 里的 Electron 聊天 harness，保留原来 minih
 - 工单管理器：顶部「工单」tab 内嵌工单管理器，只有一个搜索框和工单列表；搜索框在当前项目的所有工单里按编号、标题、描述、状态、优先级和架构师搜索，列表实时刷新。点击任意工单在页面内打开详情，顶部 tab 是概览 / 思考 / 任务 / 报告 / 流转，返回按钮在 tab 栏最左边。概览只显示工单标题、状态、进度、目标和验收标准、最终结果和架构师，目标和结果按单列上下排列，不再显示最近报告；任务 tab 只列出这张工单绑定的任务，点击任务打开「任务」tab 的对应只读对话。报告 tab 显示这张工单的全部报告，并显示报告总数；工单级报告（架构师阶段 / 总结和项目经理回复）在上，任务级报告折叠在下面的「任务报告」分组里。思考页把项目经理和架构师的系统提示词直接放在上下文里，按阶段显示每一轮用户输入、最终回复、思考、工具调用参数和工具结果；用户输入和最终回复也收成可折叠的块，不能手工输入。删除工单使用详情底部的「删除工单」按钮，删除会同时清理它的专属架构师、任务对话、system node 和报告；删除草稿后不会自动新建草稿，下一次在首页发起需求时才创建新的临时工单
 - 工单工具：工具面板的「工单」分类包含 `ticket_submit`、`ticket_list`、`ticket_get`、`ticket_report`、`ticket_progress`、`ticket_question`、`ticket_comment`、`ticket_task_create`、`ticket_task_update`、`ticket_task_run`、`ticket_task_complete`、`ticket_complete`；`ticket_dispatch`、`ticket_split`、`ticket_assign_subtask`、`ticket_complete_subtask` 已删除，旧的 Agile、Backlog、mission、test_report、report_write 也不再存在
 - 用户看不到架构师和任务 Agent 的对话，所以所有需要同步的东西都必须变成报告：`ticket_progress` 在做出成果但工单还没完成时写进展并更新状态；`ticket_report` 记录决策、验证和阻塞，并且每次调用都必须填写 `category`：`process` 表示流程事件（提交工单、创建 / 启动任务、重试），`progress` 表示进展或状态变化（任务完成、验收、工单完成），`report` 表示真实报告（决策、发现、验证、阻塞）；报告级别按作者自动区分：任务 Agent 写的是任务级报告，优先级较低，折叠在「任务报告」里；架构师和项目经理写的是工单级报告，架构师的工单级报告用于阶段性成果和总结；`ticket_question` 提问并把问题和用户回答都写成报告；`ticket_complete` 正式完成时生成完成报告。报告是独立的 Markdown 说明文档，不是打开工单的快捷方式；点击报告卡会打开 Markdown 阅读器，可复制或下载 `.md` 文件。支持标题、段落、粗体/斜体/删除线/高亮、行内代码、带语言代码块、有序/无序/嵌套/任务列表、GFM 表格、引用、链接/自动链接/引用链接、图片、分隔线、脚注、定义列表、Callout、details、frontmatter、数学、mermaid 代码块和安全 HTML。首页报告流不再使用卡片边框和彩色标签，改用字号、粗细和颜色分层：最上面直接显示发送者（架构师 / 项目经理 / 任务 Agent）、报告类型、工单和时间，中间是加粗放大的标题，下面是一行缩略内容；点击整条报告打开正文。每份报告都有正文和一行缩略内容，缩略内容省略时从正文自动生成，打开报告时缩略内容显示在标题下方
-- 项目知识：项目知识是项目的说明书 / TDD，保存在每个项目第一个目录的 `.yah/knowledge.json`。顶部「项目知识」tab 顶部只有一个大搜索栏，下面是一条一条的知识条目，点击条目查看格式化 JSON、编辑已有值或删除；没有手工新建知识的功能，也没有知识 Agent。知识条目由架构师和相关任务 Agent 通过 `knowledge_get` / `knowledge_update` / `knowledge_delete` 维护；发现知识不正确或过时时，应通过工单提交修正，而不是让 Agent 猜测
+- 项目知识：项目知识是项目的说明书 / TDD，保存在每个项目第一个目录的 `.yah/knowledge.json`。每条知识有稳定的 key、一句话简介 `summary`、完整内容 `content`、分类 `category`、标签 `tags` 和格式 `format`（Markdown / 纯文本 / JSON）。顶部「项目知识」tab 顶部只有一个大搜索栏，下面是一条一条的知识条目：列表显示一句话简介、分类、标签和更新时间，点击展开完整内容并渲染 Markdown，可直接编辑简介、正文、分类、标签和格式，或删除；搜索覆盖 key、简介、正文、分类和标签。没有手工新建知识的功能，也没有知识 Agent。知识条目由架构师和相关任务 Agent 通过 `knowledge_get` / `knowledge_update` / `knowledge_delete` 维护；旧版纯文本或 JSON 条目在读取 / 保存时自动转成这个结构；发现知识不正确或过时时，应通过工单提交修正，而不是让 Agent 猜测
 - 系统 node：项目经理启动后自动创建后台管理 node；文件访问审批会生成审批 node，工单架构师 / 任务 Agent 的提问会生成询问 node。首页在报告流上方显示待处理审批 / 询问，并把已回答的问卷保留为折叠的「问卷记录」；调度器已删除，工单流转由工单服务和工单架构师 / 任务 Agent 的工单工具驱动
 - 「任务」tab 是和「工单」一致的二级结构：第一级只有搜索框和任务列表；点击任务进入独立详情页，顶部 tab 是概览 / 对话，返回按钮在 tab 栏最左边。概览显示任务标题、状态、Agent、轮次、分支、Prompt、验收标准、结果和折叠的任务报告；对话 tab 占满整个宽度，显示完整系统提示词、每一轮思考、工具调用参数和结果，没有输入框，不能手工对话。工单详情里的任务卡片点击也会直接打开「任务」tab 的对应详情
 - 每个对话顶部只显示一个 MCP 摘要按钮（如 `MCP 5/12`）；点击打开居中的磨砂玻璃配置页，以 grid 按钮墙列出所有服务器，点击按钮切换该对话的开启 / 关闭；开关按会话持久化，关闭的服务器不会出现在该对话的工具列表里（会让 prompt cache 失效）
@@ -149,7 +149,7 @@ server/index.js    本地后端：HTTP API、SSE、静态页面、远程 Basic A
 server/usage.js    OpenCode Go 额度查询（/api/usage，60 秒缓存）
 server/runner.js   agent 主循环、工具执行、消息/事件持久化
 server/system-nodes.js 系统 node 服务：后台 node、审批 node、后台状态刷新
-server/knowledge.js 项目知识 JSON 服务：按 key 读写删除
+server/knowledge.js 项目知识服务：按 key 维护一句话简介、完整内容、分类、标签和格式，兼容旧版纯文本 / JSON
 server/git-worktrees.js Git 仓库初始化、任务 worktree 和分支、完成时提交
 server/tickets.js 工单服务：临时工单、转正、专属架构师、任务对话、报告、自动检查和完成
 src/tools/tickets.js 工单提交、任务创建 / 修改 / 继续 / 验收、报告、备注和完成工具
@@ -229,7 +229,7 @@ agent 循环、工具、SQLite、API key 都在本地后端。`contextIsolation:
 - `%APPDATA%\yah\mcp.json`：YAH 自己添加的 MCP 服务器配置（STDIO 命令/参数/环境变量，或远程 URL/Headers）
 - `%APPDATA%\yah\agents.json`：旧版 Agent 配置备份；当前 Agent 角色由代码固定，界面只读
 - `%APPDATA%\yah\tickets.json`：工单数据（临时工单、正式工单、专属架构师、任务对话、报告、流程、进度和结果）
-- `<项目目录>/.yah/knowledge.json`：项目知识 JSON（key-value；没有可用项目目录时回退到 `%APPDATA%\yah\knowledge`）
+- `<项目目录>/.yah/knowledge.json`：项目知识（key → `{ summary, content, category, tags, format, updatedAt, updatedBy }`；没有可用项目目录时回退到 `%APPDATA%\yah\knowledge`）
 - OpenCode 的 `opencode.json(c)`：MCP 服务器会自动继承，不在 YAH 的 `mcp.json` 里复制
 - `%APPDATA%\yah\window.json`：桌面窗口位置和尺寸
 - `%APPDATA%\yah\server.pid`：本地后端进程号，`stop-server.cmd` 用它停止服务
@@ -265,7 +265,7 @@ YAH 的本地工具注册表合并了 OpenCode 内置工具和 oh-my-opencode（
 - OMO 优先：`glob`、`grep`、`edit`（LINE#ID hashline）
 - OMO 常驻 / 条件工具：`background_start/list/stop`、`monitor_start/stop/list`
 - 工单闭环：`ticket_submit`（项目经理把当前对话的临时工单转正）、`ticket_task_create`（架构师创建任务对话）、`ticket_task_update`（修改任务下一次的 prompt / Agent / 验收标准）、`ticket_task_run`（继续同一个任务对话）、`ticket_task_complete`（架构师验收任务）、`ticket_progress`（阶段性成果写进展报告并更新状态）、`ticket_question`（提问并记录问题 / 回答报告）、`ticket_complete`（检查并完成工单，生成完成报告）、`ticket_report`（写入进展报告）、`ticket_comment`（记录阻塞、决策和说明）、`ticket_list` / `ticket_get`（读取工单）
-- 项目知识：`knowledge_get`（读全部或单个 key）、`knowledge_update`（按 key 新建或修改 JSON 值）、`knowledge_delete`（按 key 删除）；架构师和相关任务 Agent 可以读取、更新这些内容，项目知识页只用于搜索、查看、编辑和删除已有条目，不提供手工新建入口
+- 项目知识：`knowledge_get`（读全部或单个 key）、`knowledge_update`（按 key 新建或修改一条知识，写一句话简介、完整内容、分类、标签和格式）、`knowledge_delete`（按 key 删除）；架构师和相关任务 Agent 可以读取、更新这些内容，项目知识页只用于搜索、查看、编辑和删除已有条目，不提供手工新建入口
 - 兼容别名：`hashline_edit`；`read_file`、`web_search`、`interactive_bash`、`SystemInfo`、`system_info` 只保留为旧调用的隐藏执行别名，不再作为工具暴露
 - `read` 输出 `LINE#ID|content`；`edit` 用 LINE#ID 锚点批量修改，也支持 `path` + `oldString` + `newString`
 - `background_*`、`monitor_*` 是按项目绑定的常驻服务管理：必须填写备注，只暴露运行 / 停止状态，不提供输出，也不会把完成结果送回对话；创建者或项目经理可以停止。每张工单只有一个专属架构师，架构师负责任务拆分、prompt / Agent 选择、检查、重试、合并和收尾；每个任务是一个独立对话，`interactive_bash` 已合并为 `shell` 的隐藏别名

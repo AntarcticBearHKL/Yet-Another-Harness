@@ -3149,63 +3149,92 @@ function workspaceHomePage(manager) {
   return page;
 }
 
-function knowledgeValueText(value) {
-  if (typeof value === 'string') return value;
-  if (value === null || value === undefined) return '';
-  try {
-    return JSON.stringify(value, null, 2);
-  } catch {
-    return String(value);
-  }
+function knowledgeSummary(content) {
+  const plain = String(content || '')
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/^#{1,6}\s*/gm, '')
+    .replace(/^\s*[-*+>]\s+/gm, '')
+    .replace(/[-*_]{3,}/g, ' ')
+    .replace(/\|/g, ' ')
+    .replace(/[*~]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const sentence =
+    plain.match(/^[\s\S]*?[。！？]/)?.[0] ||
+    plain.match(/^[\s\S]*?\.\s/)?.[0] ||
+    plain;
+  return sentence.length > 120 ? `${sentence.slice(0, 120)}…` : sentence;
 }
 
-function knowledgeValueForSave(raw) {
-  const text = String(raw ?? '');
-  const trimmed = text.trim();
+function knowledgeTags(value) {
+  const source = Array.isArray(value)
+    ? value
+    : typeof value === 'string'
+      ? value.split(',')
+      : [];
+  return source
+    .map((item) => String(item || '').trim())
+    .filter(Boolean)
+    .slice(0, 20);
+}
+
+function knowledgeEntry(value) {
   if (
-    (trimmed.startsWith('{') && trimmed.endsWith('}')) ||
-    (trimmed.startsWith('[') && trimmed.endsWith(']'))
+    value &&
+    typeof value === 'object' &&
+    !Array.isArray(value) &&
+    (Object.prototype.hasOwnProperty.call(value, 'summary') ||
+      Object.prototype.hasOwnProperty.call(value, 'content') ||
+      Object.prototype.hasOwnProperty.call(value, 'value'))
   ) {
+    const content = String(value.content ?? value.value ?? '').trim();
+    const format = String(value.format || '').toLowerCase();
+    return {
+      summary: String(value.summary || '').trim() || knowledgeSummary(content),
+      content,
+      category: String(value.category || '').trim(),
+      tags: knowledgeTags(value.tags),
+      format: ['markdown', 'text', 'json'].includes(format)
+        ? format
+        : 'markdown',
+      updatedAt: Number(value.updatedAt) || 0,
+      updatedBy:
+        value.updatedBy && typeof value.updatedBy === 'object'
+          ? value.updatedBy
+          : null,
+    };
+  }
+  let content = '';
+  if (typeof value === 'string') {
+    content = value;
+  } else {
     try {
-      return JSON.parse(trimmed);
+      content = JSON.stringify(value ?? '', null, 2);
     } catch {
-      return text;
+      content = String(value ?? '');
     }
   }
-  return text;
+  return {
+    summary: knowledgeSummary(content),
+    content,
+    category: '',
+    tags: [],
+    format: typeof value === 'string' ? 'text' : 'json',
+    updatedAt: 0,
+    updatedBy: null,
+  };
 }
 
-function knowledgeParsed(value) {
-  if (typeof value !== 'string') {
-    return { json: value !== null && typeof value === 'object', value };
-  }
-  const trimmed = value.trim();
-  if (
-    (trimmed.startsWith('{') && trimmed.endsWith('}')) ||
-    (trimmed.startsWith('[') && trimmed.endsWith(']'))
-  ) {
-    try {
-      return { json: true, value: JSON.parse(trimmed) };
-    } catch {
-      return { json: false, value };
-    }
-  }
-  return { json: false, value };
-}
-
-function knowledgePreviewText(value) {
-  const parsed = knowledgeParsed(value);
-  const source = parsed.json
-    ? JSON.stringify(parsed.value)
-    : String(parsed.value ?? '');
-  return source.replace(/\s+/g, ' ').trim().slice(0, 90);
-}
-
-function knowledgeBytes(value) {
+function knowledgeBytes(entry) {
+  const content = String(entry?.content || '');
   try {
-    return new Blob([knowledgeValueText(value)]).size;
+    return new Blob([content]).size;
   } catch {
-    return knowledgeValueText(value).length;
+    return content.length;
   }
 }
 
@@ -3215,65 +3244,32 @@ function knowledgeByteLabel(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function knowledgeLeaf(label, value) {
-  const row = el('div', 'workspace-knowledge-leaf');
-  const name = el('span', 'workspace-knowledge-leaf-key', label);
-  const type =
-    value === null
-      ? 'null'
-      : Array.isArray(value)
-        ? 'array'
-        : typeof value;
-  const node = el('span', `workspace-knowledge-leaf-value ${type}`);
-  node.textContent =
-    typeof value === 'string' ? value : JSON.stringify(value);
-  row.append(name, node);
-  return row;
+function knowledgeUpdatedLabel(entry) {
+  if (!entry?.updatedAt) return '';
+  return new Date(entry.updatedAt).toLocaleString('zh-CN', {
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
 }
 
-function knowledgeTree(value, label = '', depth = 0) {
-  if (
-    value === null ||
-    typeof value !== 'object' ||
-    (Array.isArray(value) && value.length === 0) ||
-    (!Array.isArray(value) && Object.keys(value).length === 0)
-  ) {
-    return knowledgeLeaf(label, value);
-  }
-  const details = document.createElement('details');
-  details.className = 'workspace-knowledge-node';
-  details.open = depth < 2;
-  const summary = document.createElement('summary');
-  const name = el('span', 'workspace-knowledge-node-key', label);
-  const count = Array.isArray(value)
-    ? `${value.length} 项`
-    : `${Object.keys(value).length} 个字段`;
-  summary.append(name, el('span', 'workspace-knowledge-node-count', count));
-  details.append(summary);
-  const children = el('div', 'workspace-knowledge-children');
-  const entries = Array.isArray(value)
-    ? value.map((item, index) => [`[${index}]`, item])
-    : Object.entries(value);
-  const limit = 300;
-  for (const [key, item] of entries.slice(0, limit)) {
-    children.append(knowledgeTree(item, key, depth + 1));
-  }
-  if (entries.length > limit) {
-    children.append(
-      el(
-        'div',
-        'workspace-knowledge-more',
-        `还有 ${entries.length - limit} 项未显示`
-      )
-    );
-  }
-  details.append(children);
-  return details;
+function knowledgeSearchText(key, entry) {
+  return [
+    key,
+    entry.summary,
+    entry.content,
+    entry.category,
+    ...(entry.tags || []),
+  ]
+    .join(' ')
+    .toLowerCase();
 }
 
-function knowledgeGroupName(key) {
-  const match = String(key).match(/^([^./:_-]+)[./:_-]/);
-  return match ? match[1] : '未分组';
+function knowledgeField(label, control) {
+  const field = el('label', 'workspace-knowledge-field');
+  field.append(el('span', 'workspace-knowledge-field-label', label), control);
+  return field;
 }
 
 function workspaceKnowledgePage(manager) {
@@ -3282,7 +3278,7 @@ function workspaceKnowledgePage(manager) {
   const search = document.createElement('input');
   search.className = 'workspace-knowledge-search-large';
   search.type = 'search';
-  search.placeholder = '搜索项目知识：key、内容…';
+  search.placeholder = '搜索项目知识：简介、内容、分类、标签…';
   search.autocomplete = 'off';
   search.spellcheck = false;
   const count = el('span', 'workspace-knowledge-count', '加载中…');
@@ -3297,7 +3293,7 @@ function workspaceKnowledgePage(manager) {
   const pageSize = 80;
   let editingKey = '';
   let openKey = '';
-  const previews = new Map();
+  const searchIndex = new Map();
 
   const setStatus = (value) => {
     status.textContent = value || '';
@@ -3309,39 +3305,56 @@ function workspaceKnowledgePage(manager) {
   const filteredKeys = () => {
     const needle = query.trim().toLowerCase();
     if (!needle) return sortedKeys();
-    return sortedKeys().filter((key) => {
-      if (key.toLowerCase().includes(needle)) return true;
-      return (previews.get(key) || '').toLowerCase().includes(needle);
-    });
+    return sortedKeys().filter((key) =>
+      (searchIndex.get(key) || '').includes(needle)
+    );
   };
 
-  const typeLabel = (value) => {
-    if (value === null) return 'null';
-    if (Array.isArray(value)) return 'array';
-    return typeof value === 'object' ? 'object' : typeof value;
-  };
-
-  const valueView = (key) => {
-    const value = data[key];
-    const parsed = knowledgeParsed(value);
-    if (parsed.json) {
-      const tree = el('div', 'workspace-knowledge-tree');
-      tree.append(knowledgeTree(parsed.value, key, 0));
-      return tree;
+  const contentView = (entry) => {
+    const host = el('div', 'workspace-knowledge-item-content');
+    if (
+      entry.format === 'markdown' &&
+      typeof window.YahMarkdown?.render === 'function'
+    ) {
+      window.YahMarkdown.render(host, entry.content || '还没有完整内容。');
+      host.classList.add('md-body');
+      return host;
     }
-    const pre = el('pre', 'workspace-knowledge-text');
-    pre.textContent = String(value ?? '');
-    return pre;
+    const pre = el(
+      'pre',
+      'workspace-knowledge-item-text',
+      entry.content || '还没有完整内容。'
+    );
+    host.append(pre);
+    return host;
   };
 
-  const saveValue = async (key, textarea) => {
+  const saveValue = async (key, fields) => {
+    const summary = fields.summary.value.trim();
+    const content = fields.content.value;
+    if (!summary) {
+      setStatus('一句话简介不能为空');
+      fields.summary.focus();
+      return;
+    }
+    if (!content.trim()) {
+      setStatus('完整知识内容不能为空');
+      fields.content.focus();
+      return;
+    }
     try {
       await requestJson('/api/knowledge', {
         method: 'POST',
         body: {
           managerId: manager.id,
           key,
-          value: knowledgeValueForSave(textarea.value),
+          data: {
+            summary,
+            content,
+            category: fields.category.value.trim(),
+            tags: knowledgeTags(fields.tags.value),
+            format: fields.format.value,
+          },
         },
       });
       editingKey = '';
@@ -3372,7 +3385,75 @@ function workspaceKnowledgePage(manager) {
     }
   };
 
+  const editor = (key, entry) => {
+    const form = el('div', 'workspace-knowledge-form');
+    form.append(el('div', 'workspace-knowledge-form-key', key));
+    const summary = document.createElement('input');
+    summary.type = 'text';
+    summary.className = 'workspace-knowledge-input';
+    summary.value = entry.summary || '';
+    summary.placeholder = '一句话说明这条知识解决什么问题';
+    const content = document.createElement('textarea');
+    content.className = 'workspace-knowledge-value-input';
+    content.rows = 10;
+    content.spellcheck = false;
+    content.value = entry.content || '';
+    content.placeholder = '完整知识内容，支持 Markdown';
+    const category = document.createElement('input');
+    category.type = 'text';
+    category.className = 'workspace-knowledge-input';
+    category.value = entry.category || '';
+    category.placeholder = '例如 architecture / commands / conventions';
+    const tags = document.createElement('input');
+    tags.type = 'text';
+    tags.className = 'workspace-knowledge-input';
+    tags.value = (entry.tags || []).join(', ');
+    tags.placeholder = '用逗号分隔，例如 auth, api, deploy';
+    const format = document.createElement('select');
+    format.className = 'workspace-knowledge-input';
+    for (const [value, label] of [
+      ['markdown', 'Markdown'],
+      ['text', '纯文本'],
+      ['json', 'JSON'],
+    ]) {
+      const option = document.createElement('option');
+      option.value = value;
+      option.textContent = label;
+      if (entry.format === value) option.selected = true;
+      format.append(option);
+    }
+    const row = el('div', 'workspace-knowledge-form-row');
+    row.append(
+      knowledgeField('分类', category),
+      knowledgeField('格式', format)
+    );
+    form.append(
+      knowledgeField('一句话简介', summary),
+      knowledgeField('完整知识内容', content),
+      row,
+      knowledgeField('标签', tags)
+    );
+    const actions = el('div', 'workspace-knowledge-item-actions');
+    const cancel = el('button', 'workspace-knowledge-button', '取消');
+    cancel.type = 'button';
+    cancel.addEventListener('click', () => {
+      editingKey = '';
+      openKey = key;
+      renderList();
+    });
+    const save = el('button', 'workspace-knowledge-button primary', '保存');
+    save.type = 'button';
+    save.addEventListener('click', () =>
+      void saveValue(key, { summary, content, category, tags, format })
+    );
+    actions.append(cancel, save);
+    form.append(actions);
+    requestAnimationFrame(() => summary.focus());
+    return form;
+  };
+
   const renderItem = (key) => {
+    const entry = knowledgeEntry(data[key]);
     const details = document.createElement('details');
     details.className = 'workspace-knowledge-item';
     details.open = key === openKey || key === editingKey;
@@ -3383,46 +3464,47 @@ function workspaceKnowledgePage(manager) {
 
     const summary = el('summary', 'workspace-knowledge-item-summary');
     const head = el('div', 'workspace-knowledge-item-head');
-    head.append(el('span', 'workspace-knowledge-item-key', key));
-    const value = data[key];
     head.append(
+      el('span', 'workspace-knowledge-item-key', key),
       el(
         'span',
-        'workspace-knowledge-item-meta',
-        `${typeLabel(value)} · ${knowledgeByteLabel(knowledgeBytes(value))}`
+        'workspace-knowledge-item-category',
+        entry.category || '未分类'
       )
     );
+    const meta = [];
+    meta.push(
+      entry.format === 'markdown'
+        ? 'Markdown'
+        : entry.format === 'json'
+          ? 'JSON'
+          : '纯文本'
+    );
+    if (entry.updatedAt) meta.push(`更新 ${knowledgeUpdatedLabel(entry)}`);
+    meta.push(knowledgeByteLabel(knowledgeBytes(entry)));
+    head.append(el('span', 'workspace-knowledge-item-meta', meta.join(' · ')));
     summary.append(head);
-    const preview = previews.get(key) || '';
-    if (preview) {
-      summary.append(
-        el('span', 'workspace-knowledge-item-preview', preview.slice(0, 160))
-      );
+    summary.append(
+      el(
+        'span',
+        'workspace-knowledge-item-summary-text',
+        entry.summary || '还没有一句话简介'
+      )
+    );
+    if (entry.tags.length > 0) {
+      const tagRow = el('div', 'workspace-knowledge-item-tags');
+      for (const tag of entry.tags) {
+        tagRow.append(el('span', 'workspace-knowledge-tag', tag));
+      }
+      summary.append(tagRow);
     }
     details.append(summary);
 
     const body = el('div', 'workspace-knowledge-item-body');
     if (editingKey === key) {
-      const textarea = document.createElement('textarea');
-      textarea.className = 'workspace-knowledge-value-input';
-      textarea.value = knowledgeValueText(value);
-      textarea.spellcheck = false;
-      const actions = el('div', 'workspace-knowledge-item-actions');
-      const cancel = el('button', 'workspace-knowledge-button', '取消');
-      cancel.type = 'button';
-      cancel.addEventListener('click', () => {
-        editingKey = '';
-        openKey = key;
-        renderList();
-      });
-      const save = el('button', 'workspace-knowledge-button primary', '保存');
-      save.type = 'button';
-      save.addEventListener('click', () => void saveValue(key, textarea));
-      actions.append(cancel, save);
-      body.append(textarea, actions);
-      requestAnimationFrame(() => textarea.focus());
+      body.append(editor(key, entry));
     } else {
-      body.append(valueView(key));
+      body.append(contentView(entry));
       const actions = el('div', 'workspace-knowledge-item-actions');
       const edit = el('button', 'workspace-knowledge-button', '编辑');
       edit.type = 'button';
@@ -3503,8 +3585,10 @@ function workspaceKnowledgePage(manager) {
       data =
         result?.data && typeof result.data === 'object' ? result.data : {};
       const keys = sortedKeys();
-      previews.clear();
-      for (const key of keys) previews.set(key, knowledgePreviewText(data[key]));
+      searchIndex.clear();
+      for (const key of keys) {
+        searchIndex.set(key, knowledgeSearchText(key, knowledgeEntry(data[key])));
+      }
       if (preferredKey && preferredKey in data) openKey = preferredKey;
       if (!editingKey && openKey && !(openKey in data)) openKey = '';
       renderList();

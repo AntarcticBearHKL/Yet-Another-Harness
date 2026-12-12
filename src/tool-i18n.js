@@ -273,13 +273,18 @@ const TOOL_I18N = {
     ticketId: '工单 ID；省略时使用当前绑定的工单',
     text: '备注内容',
   }),
-  knowledge_get: t('读取项目知识', '读取项目知识 JSON；省略 key 时返回全部条目，传入 key 时返回单个值。', {
+  knowledge_get: t('读取项目知识', '读取项目知识；每条包含一句话简介、完整内容、分类、标签和格式。省略 key 时返回全部条目，传入 key 时返回单条。', {
     key: '知识 key；省略时返回全部',
   }),
-  knowledge_update: t('更新项目知识', '按 key 新建或修改项目知识 JSON 中的一条内容，值为纯文本或 JSON。', {
+  knowledge_update: t('更新项目知识', '按 key 新建或修改项目知识；写入一句话简介 summary 和完整知识内容 content，可选分类、标签和格式。', {
     key: '知识 key，例如 architecture、commands、current-status',
-    value: '纯文本值或 JSON 字符串',
-    data: '结构化 JSON 值；提供时优先于 value',
+    summary: '一句话简介，显示在知识列表里',
+    content: '完整知识内容；默认 Markdown，也可以是纯文本或 JSON',
+    category: '分类，例如 architecture、commands、conventions、status',
+    tags: '搜索标签数组',
+    format: 'markdown / text / json，默认 markdown',
+    value: '旧版纯文本值或 JSON 字符串',
+    data: '旧版结构化 JSON 值',
   }),
   knowledge_delete: t('删除项目知识', '按 key 删除项目知识 JSON 中的一条内容。', {
     key: '要删除的知识 key',

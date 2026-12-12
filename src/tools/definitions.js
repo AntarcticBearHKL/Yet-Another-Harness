@@ -868,16 +868,25 @@ const TICKET_TOOLS = [
 const KNOWLEDGE_TOOLS = [
   fn(
     'knowledge_get',
-    'Read the project knowledge JSON. Omit key to read every entry, or pass a key to read one value.',
+    'Read project knowledge. Every entry has a one-line summary, full content, optional category, tags and format. Omit key to read every entry, or pass a key to read one entry.',
     { key: str('Knowledge key; omit to return all entries') }
   ),
   fn(
     'knowledge_update',
-    'Create or update one entry in the project knowledge JSON. Use a stable descriptive key and a plain text or JSON value. This writes project knowledge, not product code.',
+    'Create or update one project knowledge entry. Write a concise one-line summary and the complete knowledge content; optionally set category, tags and format. Use a stable descriptive key. This writes project knowledge, not product code.',
     {
       key: str('Knowledge key, such as architecture, commands or current-status'),
-      value: str('Plain text value, or a JSON string'),
-      data: obj('Structured JSON value; overrides value when provided'),
+      summary: str('One-line plain-text introduction shown in the knowledge list'),
+      content: str('Full knowledge content; Markdown by default, or plain text / JSON'),
+      category: str('Optional category, such as architecture, commands, conventions or status'),
+      tags: arr('Optional search tags', { type: 'string' }),
+      format: {
+        type: 'string',
+        enum: ['markdown', 'text', 'json'],
+        description: 'How the full content should be rendered; default markdown',
+      },
+      value: str('Legacy plain text or JSON string; use summary/content for new entries'),
+      data: obj('Legacy structured JSON value; use summary/content for new entries'),
     },
     ['key']
   ),

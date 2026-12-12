@@ -32,6 +32,21 @@ function error(message) {
 
 function parseValue(args = {}) {
   if (Object.prototype.hasOwnProperty.call(args, 'data')) return args.data;
+  if (
+    Object.prototype.hasOwnProperty.call(args, 'summary') ||
+    Object.prototype.hasOwnProperty.call(args, 'content') ||
+    Object.prototype.hasOwnProperty.call(args, 'category') ||
+    Object.prototype.hasOwnProperty.call(args, 'tags') ||
+    Object.prototype.hasOwnProperty.call(args, 'format')
+  ) {
+    const structured = {};
+    for (const field of ['summary', 'content', 'category', 'tags', 'format']) {
+      if (Object.prototype.hasOwnProperty.call(args, field)) {
+        structured[field] = args[field];
+      }
+    }
+    return structured;
+  }
   const raw = args.value;
   if (typeof raw === 'string') {
     const trimmed = raw.trim();
