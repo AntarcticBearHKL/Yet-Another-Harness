@@ -1254,33 +1254,29 @@ summary.convo-tool-head::-webkit-details-marker {
 .ticket-report {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
+  width: 100%;
+  box-sizing: border-box;
   padding: 11px 13px;
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--surface-card);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 
-.ticket-report-head {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-}
-
-.ticket-report-ticket {
-  overflow: hidden;
-  color: var(--accent-deep);
-  font-size: 10px;
-  font-weight: 700;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.ticket-report:hover {
+  border-color: rgba(185, 111, 61, 0.22);
+  background: rgba(185, 111, 61, 0.045);
 }
 
 .ticket-report-title {
-  flex: 1;
   color: var(--text);
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.35;
 }
 
 .ticket-report-time {
@@ -1289,24 +1285,28 @@ summary.convo-tool-head::-webkit-details-marker {
   font-size: 9.5px;
 }
 
-.ticket-report-scope {
+.ticket-report-foot {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 1px;
+}
+
+.ticket-report-category {
   flex: none;
-  padding: 1px 7px;
-  border-radius: 999px;
-  background: rgba(74, 54, 40, 0.06);
   color: var(--faint);
-  font-size: 9px;
+  font-size: 9.5px;
   font-weight: 600;
+  letter-spacing: 0.05em;
 }
 
-.ticket-report-scope.tone-ticket {
-  background: rgba(185, 111, 61, 0.12);
+.ticket-report-category.tone-progress {
+  color: #3d6b8c;
+}
+
+.ticket-report-category.tone-report {
   color: var(--accent-deep);
-}
-
-.ticket-report-scope.tone-task {
-  background: rgba(74, 54, 40, 0.055);
-  color: var(--dim);
 }
 
 .ticket-report.task-report {
@@ -1433,35 +1433,6 @@ summary.convo-tool-head::-webkit-details-marker {
   padding: 4px 0 2px;
 }
 
-.ticket-report-kind {
-  flex: none;
-  padding: 1px 7px;
-  border-radius: 999px;
-  background: rgba(74, 54, 40, 0.06);
-  color: var(--dim);
-  font-size: 9px;
-}
-
-.ticket-report-kind.tone-active {
-  background: rgba(185, 111, 61, 0.12);
-  color: var(--accent-deep);
-}
-
-.ticket-report-kind.tone-review {
-  background: rgba(160, 122, 44, 0.14);
-  color: #7d5d22;
-}
-
-.ticket-report-kind.tone-done {
-  background: rgba(63, 115, 88, 0.13);
-  color: #33644a;
-}
-
-.ticket-report-kind.tone-error {
-  background: rgba(164, 75, 62, 0.13);
-  color: #963f33;
-}
-
 .ticket-report-summary {
   overflow: hidden;
   color: var(--dim);
@@ -1469,16 +1440,6 @@ summary.convo-tool-head::-webkit-details-marker {
   line-height: 1.6;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.ticket-report-actor {
-  color: var(--faint);
-  font-size: 9.5px;
-}
-
-.ticket-report-actions {
-  display: flex;
-  justify-content: flex-end;
 }
 
 .tickets-button.primary {

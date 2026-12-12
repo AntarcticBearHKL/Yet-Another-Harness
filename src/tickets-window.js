@@ -77,44 +77,43 @@ function statusTone(status) {
   return 'idle';
 }
 
-function reportKindLabel(kind) {
-  const labels = {
-    submit: '提交',
-    progress: '进展',
-    complete: '完成',
-    question: '提问',
-    answer: '回答',
-    task: '任务',
-    result: '结果',
-    accept: '验收',
-    check: '检查',
-    blocked: '阻塞',
-    error: '错误',
-    retry: '重试',
-    report: '报告',
-  };
-  return labels[kind] || '报告';
-}
-
-function reportKindTone(kind) {
-  if (kind === 'complete' || kind === 'accept') return 'done';
-  if (kind === 'question') return 'review';
-  if (kind === 'blocked' || kind === 'error') return 'error';
-  if (kind === 'answer' || kind === 'check') return 'active';
-  return 'idle';
-}
-
 function reportScope(report) {
   const value = String(report?.scope || '').trim().toLowerCase();
   if (value === 'task' || value === 'ticket') return value;
   return report?.actor?.role === 'task' ? 'task' : 'ticket';
 }
 
-function reportScopeLabel(report) {
-  if (reportScope(report) === 'task') return '任务报告';
-  if (report?.actor?.role === 'architect') return '架构师报告';
-  if (report?.actor?.role === 'manager') return '项目经理';
-  return '工单报告';
+function reportCategory(report) {
+  const value = String(report?.category || '').trim().toLowerCase();
+  if (value === 'process' || value === 'progress' || value === 'report') {
+    return value;
+  }
+  const kind = String(report?.kind || '').trim();
+  if (
+    kind === 'progress' ||
+    kind === 'result' ||
+    kind === 'accept' ||
+    kind === 'check' ||
+    kind === 'complete'
+  ) {
+    return 'progress';
+  }
+  if (
+    kind === 'report' ||
+    kind === 'question' ||
+    kind === 'answer' ||
+    kind === 'blocked' ||
+    kind === 'error'
+  ) {
+    return 'report';
+  }
+  return 'process';
+}
+
+function reportCategoryLabel(category) {
+  if (category === 'progress') return '进度';
+  if (category === 'report') return '报告';
+  return '流程';
 }
 
 function reportExcerptText(report) {
@@ -453,48 +452,28 @@ function renderFlow(ticket) {
 
 function reportCard(report, options = {}) {
   const scope = reportScope(report);
+  const category = reportCategory(report);
   const card = el(
-    'article',
+    'button',
     `ticket-report${scope === 'task' ? ' task-report' : ''}`
   );
-  const head = el('div', 'ticket-report-head');
-  if (options.ticket) {
-    head.append(
-      el(
-        'span',
-        'ticket-report-ticket',
-        [options.ticket.key, options.ticket.title].filter(Boolean).join(' · ')
-      )
-    );
-  }
-  head.append(
-    el(
-      'span',
-      `ticket-report-scope tone-${scope}`,
-      reportScopeLabel(report)
-    )
-  );
-  head.append(el('span', 'ticket-report-title', report.title || '进展报告'));
-  head.append(
-    el(
-      'span',
-      `ticket-report-kind tone-${reportKindTone(report.kind)}`,
-      reportKindLabel(report.kind)
-    )
-  );
-  head.append(el('span', 'ticket-report-time', dateText(report.at)));
-  card.append(head);
+  card.type = 'button';
   const excerpt = reportExcerptText(report);
+  card.append(el('div', 'ticket-report-title', report.title || '进展报告'));
   if (excerpt) {
     card.append(el('div', 'ticket-report-summary', excerpt));
   }
-  card.append(
-    el('div', 'ticket-report-actor', actorText(report.actor))
+  const foot = el('div', 'ticket-report-foot');
+  foot.append(
+    el(
+      'span',
+      `ticket-report-category tone-${category}`,
+      reportCategoryLabel(category)
+    ),
+    el('span', 'ticket-report-time', dateText(report.at))
   );
-  const actions = el('div', 'ticket-report-actions');
-  const read = el('button', 'tickets-button', '阅读报告');
-  read.type = 'button';
-  read.addEventListener('click', () => {
+  card.append(foot);
+  card.addEventListener('click', () => {
     if (!window.YahMarkdown?.openReport) return;
     window.YahMarkdown.openReport(
       {
@@ -507,8 +486,6 @@ function reportCard(report, options = {}) {
       { ticket: options.ticket || null }
     );
   });
-  actions.append(read);
-  card.append(actions);
   return card;
 }
 

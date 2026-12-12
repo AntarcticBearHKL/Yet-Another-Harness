@@ -2977,52 +2977,28 @@ body.workspace-home .workspace-main {
   background: rgba(185, 111, 61, 0.035);
 }
 
-.workspace-report-sender {
+.workspace-report-foot {
   display: flex;
   align-items: baseline;
-  gap: 7px;
-  min-width: 0;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 2px;
 }
 
-.workspace-report-sender-name {
-  flex: none;
-  color: var(--accent-deep);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-}
-
-.workspace-report-sender-name.role-manager {
-  color: #3d6b8c;
-}
-
-.workspace-report-sender-name.role-task {
-  color: var(--faint);
-}
-
-.workspace-report-sender-name.role-worker {
-  color: var(--dim);
-}
-
-.workspace-report-sender-name.role-system {
-  color: var(--dim);
-}
-
-.workspace-report-sender-kind {
+.workspace-report-category-text {
   flex: none;
   color: var(--faint);
   font-size: 9.5px;
+  font-weight: 600;
   letter-spacing: 0.05em;
 }
 
-.workspace-report-sender-ticket {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  color: var(--dim);
-  font-size: 10px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.workspace-report-category-text.tone-progress {
+  color: #3d6b8c;
+}
+
+.workspace-report-category-text.tone-report {
+  color: var(--accent-deep);
 }
 
 .workspace-report-excerpt {

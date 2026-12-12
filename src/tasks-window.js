@@ -526,26 +526,27 @@ function renderTaskReports(task) {
   details.append(summary);
   const list = el('div', 'task-report-fold-list');
   for (const report of reports) {
-    const card = el('article', 'ticket-report task-report');
-    const head = el('div', 'ticket-report-head');
-    head.append(
-      el('span', 'ticket-report-scope tone-task', '任务报告'),
-      el('span', 'ticket-report-title', report.title || '进展报告'),
-      el('span', 'ticket-report-kind', taskReportCategoryLabel(report)),
-      el('span', 'ticket-report-time', dateText(report.at))
-    );
-    card.append(head);
+    const card = el('button', 'ticket-report task-report');
+    card.type = 'button';
     const excerpt = taskReportExcerpt(report);
+    card.append(el('div', 'ticket-report-title', report.title || '进展报告'));
     if (excerpt) {
       card.append(el('div', 'ticket-report-summary', excerpt));
     }
-    card.append(
-      el('div', 'ticket-report-actor', '任务级报告 · 优先级低于工单级报告')
+    const category = String(report.category || '').toLowerCase();
+    const tone =
+      category === 'progress' || category === 'report' ? category : 'process';
+    const foot = el('div', 'ticket-report-foot');
+    foot.append(
+      el(
+        'span',
+        `ticket-report-category tone-${tone}`,
+        taskReportCategoryLabel(report)
+      ),
+      el('span', 'ticket-report-time', dateText(report.at))
     );
-    const actions = el('div', 'ticket-report-actions');
-    const read = el('button', 'tickets-button', '阅读报告');
-    read.type = 'button';
-    read.addEventListener('click', () => {
+    card.append(foot);
+    card.addEventListener('click', () => {
       if (!window.YahMarkdown?.openReport) return;
       window.YahMarkdown.openReport(
         {
@@ -564,8 +565,6 @@ function renderTaskReports(task) {
         }
       );
     });
-    actions.append(read);
-    card.append(actions);
     list.append(card);
   }
   details.append(list);

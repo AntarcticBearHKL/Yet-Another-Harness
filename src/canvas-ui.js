@@ -2505,26 +2505,10 @@ function workspaceReportScope(report) {
   return report?.actor?.role === 'task' ? 'task' : 'ticket';
 }
 
-function workspaceReportRole(report) {
-  const role = String(report?.actor?.role || '').trim().toLowerCase();
-  if (
-    role === 'architect' ||
-    role === 'manager' ||
-    role === 'task' ||
-    role === 'worker'
-  ) {
-    return role;
-  }
-  return 'system';
-}
-
-function workspaceReportSenderLabel(report) {
-  const role = workspaceReportRole(report);
-  if (role === 'architect') return '架构师';
-  if (role === 'manager') return '项目经理';
-  if (role === 'task') return '任务 Agent';
-  if (role === 'worker') return '执行 Agent';
-  return '系统';
+function workspaceReportCategoryLabel(category) {
+  if (category === 'progress') return '进度';
+  if (category === 'report') return '报告';
+  return '流程';
 }
 
 function workspaceReportExcerpt(report) {
@@ -2548,38 +2532,26 @@ function workspaceReportCard(report, options = {}) {
     'aria-label',
     `阅读报告：${report.title || '进展报告'}`
   );
-  const role = workspaceReportRole(report);
   const category = workspaceReportCategory(report);
   const scope = workspaceReportScope(report);
   card.dataset.category = category;
   card.dataset.scope = scope;
 
-  const sender = el('span', 'workspace-report-sender');
-  sender.append(
-    el(
-      'span',
-      `workspace-report-sender-name role-${role}`,
-      workspaceReportSenderLabel(report)
-    )
-  );
-  const kindLabel = workspaceReportKind(report.kind);
-  if (kindLabel) {
-    sender.append(el('span', 'workspace-report-sender-kind', kindLabel));
-  }
-  sender.append(
-    el(
-      'span',
-      'workspace-report-sender-ticket',
-      [report.ticketKey, report.ticketTitle].filter(Boolean).join(' · ')
-    ),
-    el('span', 'workspace-report-time', workspaceReportTime(report.at))
-  );
-  card.append(sender);
   card.append(el('span', 'workspace-report-title', report.title || '进展报告'));
   const excerpt = workspaceReportExcerpt(report);
   if (excerpt) {
     card.append(el('span', 'workspace-report-excerpt', excerpt));
   }
+  const foot = el('span', 'workspace-report-foot');
+  foot.append(
+    el(
+      'span',
+      `workspace-report-category-text tone-${category}`,
+      workspaceReportCategoryLabel(category)
+    ),
+    el('span', 'workspace-report-time', workspaceReportTime(report.at))
+  );
+  card.append(foot);
 
   card.addEventListener('click', () => {
     if (!window.YahMarkdown?.openReport) {
@@ -2626,25 +2598,6 @@ function workspaceTaskReportGroup(reports) {
     toggle.textContent = details.open ? '收起' : '展开';
   });
   return details;
-}
-
-function workspaceReportKind(kind) {
-  const labels = {
-    submit: '提交',
-    progress: '进展',
-    complete: '完成',
-    question: '提问',
-    answer: '回答',
-    task: '任务',
-    result: '结果',
-    accept: '验收',
-    check: '检查',
-    blocked: '阻塞',
-    error: '错误',
-    retry: '重试',
-    report: '报告',
-  };
-  return labels[kind] || '报告';
 }
 
 function workspacePendingNodes(systemNodes) {
