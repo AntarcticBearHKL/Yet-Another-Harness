@@ -209,6 +209,8 @@ async function ticketQuestion(args = {}, context = null) {
     service().question(ticketId, session.id, {
       questions: args.questions,
       title: args.title,
+      mode: args.mode,
+      timeoutSeconds: args.timeout_seconds ?? args.timeoutSeconds,
     });
   } catch (questionError) {
     return error(questionError.message);

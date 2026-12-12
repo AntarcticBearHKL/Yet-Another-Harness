@@ -664,7 +664,7 @@ const GIT_TOOLS = [
 
 const QUESTION = fn(
   'question',
-  'Ask the user one or more questions. For the product manager (项目经理), this sends a questionnaire to the home page and ends the current turn; the answer resumes the manager. Other agents wait for answers in place. Use this when a decision or missing detail cannot be inferred safely. Up to five questions; options are optional.',
+  'Ask the user one or more questions. Choose blocking for a critical question only the user can answer: it waits forever and never times out. Choose timed for a non-critical preference or detail: the timer measures user inactivity, every interaction resets it, and when it expires you must continue with your best judgment. Up to five questions; options are optional.',
   {
     questions: arr('Questions to ask', {
       type: 'object',
@@ -683,8 +683,15 @@ const QUESTION = fn(
       },
       required: ['question', 'header'],
     }),
-    mode: str('blocking (wait for the user) or timed'),
-    timeoutSeconds: num('Timed mode timeout in seconds'),
+    mode: {
+      type: 'string',
+      enum: ['blocking', 'timed'],
+      description:
+        'blocking waits forever for an answer; timed proceeds after the user is inactive for timeoutSeconds',
+    },
+    timeoutSeconds: num(
+      'Timed mode inactivity timeout in seconds, 15-3600; every user interaction resets it. Ignored for blocking.'
+    ),
   },
   ['questions']
 );
@@ -719,7 +726,7 @@ const OMO = [
 
 const TICKET_QUESTION = fn(
   'ticket_question',
-  'Architect or task agent. Ask the user for information that only they can provide. The question and the answer are written to the ticket as reports so the user can follow them on the home page. Up to five questions; options are optional.',
+  'Architect or task agent. Ask the user for information that only they can provide. Choose blocking for a critical question with no safe fallback: it waits forever and never times out. Choose timed for a non-critical decision: the timer measures user inactivity, every interaction resets it, and when it expires you must continue with your best judgment. The question and answer are written to the ticket as reports so the user can follow them on the home page. Up to five questions; options are optional.',
   {
     questions: arr('Questions to ask', {
       type: 'object',
@@ -738,8 +745,15 @@ const TICKET_QUESTION = fn(
       },
       required: ['question', 'header'],
     }),
-    mode: str('blocking (wait for the user) or timed'),
-    timeoutSeconds: num('Timed mode timeout in seconds'),
+    mode: {
+      type: 'string',
+      enum: ['blocking', 'timed'],
+      description:
+        'blocking waits forever for an answer; timed proceeds after the user is inactive for timeoutSeconds',
+    },
+    timeoutSeconds: num(
+      'Timed mode inactivity timeout in seconds, 15-3600; every user interaction resets it. Ignored for blocking.'
+    ),
   },
   ['questions']
 );

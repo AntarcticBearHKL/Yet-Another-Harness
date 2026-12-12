@@ -52,8 +52,8 @@ function normalizeQuestionMode(value) {
 
 function normalizeQuestionTimeout(value) {
   const seconds = Number(value);
-  if (!Number.isFinite(seconds) || seconds <= 0) return 60;
-  return Math.max(5, Math.min(600, Math.round(seconds)));
+  if (!Number.isFinite(seconds) || seconds <= 0) return 300;
+  return Math.max(15, Math.min(3600, Math.round(seconds)));
 }
 
 const QUESTIONNAIRE_PAUSE = '__YAH_QUESTIONNAIRE_PAUSE__';
@@ -70,21 +70,6 @@ async function questionTool(args, context = null) {
     mode === 'timed'
       ? normalizeQuestionTimeout(args?.timeout_seconds ?? args?.timeoutSeconds)
       : 0;
-  if (
-    context?.nodeRole === 'manager' &&
-    typeof context.askQuestionnaire === 'function'
-  ) {
-    const questionnaire = await context.askQuestionnaire(questions, {
-      mode: 'blocking',
-      timeoutSeconds: 0,
-    });
-    if (!questionnaire || questionnaire.ok === false) {
-      return `tool error: failed to send questionnaire${
-        questionnaire?.error ? `: ${questionnaire.error}` : ''
-      }`;
-    }
-    return `${QUESTIONNAIRE_PAUSE}问卷已发送到「交互」列。本轮到此结束，等待用户填写后继续。`;
-  }
   if (typeof context?.askQuestions !== 'function') {
     return 'tool error: interactive questions are not available in this client';
   }
@@ -113,11 +98,11 @@ async function questionTool(args, context = null) {
     );
     if (!answered) {
       return timeout > 0
-        ? `The user did not answer within ${timeout} seconds. No answer was provided. Continue with your best judgment.`
+        ? `The user was inactive on this question for ${timeout} seconds and did not answer. Continue with your best judgment.`
         : 'The question timer expired with no answer. Continue with your best judgment.';
     }
     return timeout > 0
-      ? `The ${timeout}-second question timer expired. Answers entered so far: ${formatted}. Continue with your best judgment for unanswered questions.`
+      ? `The user was inactive on this question for ${timeout} seconds. Answers entered so far: ${formatted}. Continue with your best judgment for unanswered questions.`
       : `The question timer expired. Answers entered so far: ${formatted}. Continue with your best judgment for unanswered questions.`;
   }
   return `User has answered your questions: ${formatted}. You can now continue with the user's answers in mind.`;

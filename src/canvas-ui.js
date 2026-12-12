@@ -2741,6 +2741,13 @@ function workspacePendingSection(systemNodes) {
   return section;
 }
 
+function questionTimeoutLabel(seconds) {
+  const value = Math.max(15, Math.min(3600, Math.round(Number(seconds) || 300)));
+  if (value < 60) return `${value} 秒`;
+  if (value % 60 === 0) return `${value / 60} 分钟`;
+  return `${Math.floor(value / 60)} 分 ${value % 60} 秒`;
+}
+
 function workspaceQuestionSection(nodes, onResolved) {
   const pending = (nodes || []).filter(
     (node) => node.type === 'questionnaire' && node.status === 'pending'
@@ -2753,12 +2760,42 @@ function workspaceQuestionSection(nodes, onResolved) {
       : [];
     if (questions.length === 0) continue;
     const card = el('section', 'workspace-question-card');
+    const questionId = String(node.payload?.questionId || '').trim();
+    const mode = node.payload?.mode === 'timed' ? 'timed' : 'blocking';
+    const timeoutSeconds = Number(node.payload?.timeoutSeconds) || 300;
     const head = el('div', 'workspace-question-head');
     head.append(
       el('span', 'workspace-question-title', node.title || '提问'),
       el('span', 'workspace-question-source', node.payload?.sourceTitle || '')
     );
     card.append(head);
+    card.append(
+      el(
+        'div',
+        `workspace-question-mode ${mode}`,
+        mode === 'timed'
+          ? `限时问卷 · 无操作 ${questionTimeoutLabel(timeoutSeconds)}后自动继续`
+          : '不限时问卷 · 永久等待回答'
+      )
+    );
+    if (mode === 'timed' && questionId) {
+      let lastHeartbeat = 0;
+      const heartbeat = () => {
+        const now = Date.now();
+        if (now - lastHeartbeat < 700) return;
+        lastHeartbeat = now;
+        requestJson(
+          `/api/questions/${encodeURIComponent(questionId)}/heartbeat`,
+          { method: 'POST' }
+        ).catch(() => {});
+      };
+      card.addEventListener('pointerdown', heartbeat);
+      card.addEventListener('keydown', heartbeat);
+      card.addEventListener('input', heartbeat);
+      card.addEventListener('change', heartbeat);
+      card.addEventListener('focusin', heartbeat);
+      card.addEventListener('wheel', heartbeat, { passive: true });
+    }
     const custom = [];
     questions.forEach((raw, index) => {
       const question =
@@ -2817,7 +2854,6 @@ function workspaceQuestionSection(nodes, onResolved) {
         if (typed) selected.push(typed);
         return [...new Set(selected)];
       });
-      const questionId = String(node.payload?.questionId || '').trim();
       if (!questionId) {
         error.textContent = '提问 ID 缺失';
         submit.disabled = false;

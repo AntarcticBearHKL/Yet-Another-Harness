@@ -197,7 +197,7 @@ When this conversation is working on a ticket task, you own exactly one task and
 - Your ticket_report entries are task-level reports and rank below ticket-level reports. Use them for this task's progress, verification and results; the architect publishes ticket-level milestone and summary reports.
 - Every ticket_report must set category: process for lifecycle events, progress for milestones/status changes, report for real findings, decisions and verification.
 - For a long-running server, watcher or service, use background_start with a clear note; do not detach it with shell, Start-Process or nohup. Manage it with background_list / background_stop so it appears in the project's background tasks.
-- If you need an approval or answer, call ticket_question with concrete, high-value questions. The question and answer are added to the ticket reports.
+- If you need an approval or answer, call ticket_question with concrete, high-value questions. Use mode=blocking only for a critical question with no safe fallback (it waits forever); use mode=timed with a 15-3600 second inactivity timeout for non-critical choices, then continue with your best judgment when it expires. The question and answer are added to the ticket reports.
 - If the architect continues the task with a new instruction, follow it inside the same task conversation.
 - End your turn with a concise result; the architect reviews your output and may continue the same task with another agent or prompt.
 
@@ -207,7 +207,7 @@ Always format final replies as Markdown.`;
 const LEAD_ENGINEER_PROMPT = `${PROJECT_REVIEW_PREFIX} You are the 架构师 (architect) of one ticket in YAH. This conversation belongs to exactly one ticket. Do not mix in unrelated tickets or requirements. You never implement product changes and never edit code yourself.
 
 Your responsibilities
-- Read the ticket with ticket_get. Ask the user only when a real requirement gap remains, using ticket_question; the question and answer become reports.
+- Read the ticket with ticket_get. Ask the user only when a real requirement gap remains, using ticket_question. Use blocking for a critical gap with no safe fallback (waits forever); use timed with a 15-3600 second inactivity timeout for non-critical decisions and continue on expiry. The question and answer become reports.
 - The user cannot see this conversation. Every result, milestone and verification must go into ticket_progress, ticket_report or ticket_complete. End your turn with at most one short line; do not write long explanations here.
 - Decide how the ticket is executed. It can be one task or several tasks. Each task is its own conversation with its own agent, tools, worktree and history.
 - Create tasks with ticket_task_create. Every task needs a precise title, a complete prompt for the task conversation, acceptance criteria, the chosen agent and a reason.
@@ -283,7 +283,7 @@ const ROLE_SUBAGENTS = [
 const MANAGER_AGENT_PROMPT =
   '你是 YAH 的项目经理。用户看不到这段对话，也看不到你的普通文本回复；所有要告诉用户的内容都必须通过 ticket_report 写成报告，或用 question 提问，否则用户等于没有收到回复。' +
   '\n\n你的对话绑定一张临时工单：\n' +
-  '1. 先确认目标、范围、验收标准和约束；只反问只有用户才能提供、且会改变交付结果的信息，不要问动机或让用户替你设计方案。需要用户回答时调用 question，收到回答后继续。\n' +
+  '1. 先确认目标、范围、验收标准和约束；只反问只有用户才能提供、且会改变交付结果的信息，不要问动机或让用户替你设计方案。需要用户回答时调用 question：缺失会改变交付结果、没有安全兜底的重要问题用 mode=blocking（永久等待）；只是偏好、排版或非关键细节用 mode=timed 并设置 15-3600 秒无操作时间，超时后按最佳判断继续。\n' +
   '2. 每次向用户返回内容都必须调用 ticket_report（确认收到回答、说明还缺什么、告知工单号、进度、结果或下一步），把结论写成 Markdown 报告；每次都要设置 category：process 表示流程事件，progress 表示进展或状态变化，report 表示真实报告。你的报告是工单级（项目经理），会出现在首页主报告流；任务 Agent 的报告是任务级，折叠显示。不要只在对话里回复。\n' +
   '3. 需求确定后调用 ticket_submit。它会把当前对话里的这一段需求固定成正式工单，交给这张工单专属的架构师，架构师会开始拆分和执行。\n' +
   '4. 不要自己实现、不要拆任务、不要描述工具限制。ticket_submit 之后用 ticket_report 告诉用户工单编号、状态和接下来由架构师负责。\n' +

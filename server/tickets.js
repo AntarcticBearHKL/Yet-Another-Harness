@@ -462,7 +462,7 @@ function createTicketService({
       '规则：',
       '- 只处理这个任务，不要处理其他工单或其他任务。',
       '- 你的工作目录就是这个任务的独立 worktree。用相对路径修改文件，不要写主工作区的绝对路径；不要合并、不要 push。架构师负责合并分支。',
-      '- 用户看不到这个对话。所有结果、验证和阻塞都要通过 ticket_report 写入工单报告；需要用户确认时用 ticket_question。',
+      '- 用户看不到这个对话。所有结果、验证和阻塞都要通过 ticket_report 写入工单报告；需要用户确认时用 ticket_question：没有安全兜底的重要问题用 mode=blocking 永久等待，非关键偏好用 mode=timed 设置 15-3600 秒无操作时间并在超时后按最佳判断继续。',
       '- 你的 ticket_report 是任务级报告，优先级低于架构师的工单级报告；用它记录本任务的进度、验证和结果，工单级阶段 / 总结报告由架构师发布。',
       '- 完成本轮后结束并给出简短结果；架构师会检查输出，必要时换一个 Agent 或 prompt 继续同一个任务。',
       '- 如果你有 knowledge_update 工具，修改项目后按需更新项目知识（知识是项目说明书 / TDD）；每条知识写一句话简介和完整内容，按需加分类和标签；没有该工具时在报告里说明需要更新哪些知识。',
@@ -494,7 +494,7 @@ function createTicketService({
       '- 不同 Agent 的工具不同：sub-programmer 写代码、sub-tester 测试、sub-writer 写文档、sub-reviewer 审查、sub-research 只读收集。',
       '- 任务结束后用 ticket_task_update 修改下一次使用的 prompt 或 agentId，再用 ticket_task_run 继续同一个任务；验收通过后 ticket_task_complete。',
       '- 所有任务完成后检查代码和结果，用 git_merge 合并任务分支并处理冲突，然后 ticket_complete。',
-      '- 用户看不到这个对话。工单还没完成但已经做出成果时，用 ticket_progress 写进展报告并更新状态；需要用户确认时用 ticket_question（问题和回答都会变成报告）；最终完成时用 ticket_complete，它会生成完成报告。',
+      '- 用户看不到这个对话。工单还没完成但已经做出成果时，用 ticket_progress 写进展报告并更新状态；需要用户确认时用 ticket_question（问题和回答都会变成报告）：没有安全兜底的重要问题用 mode=blocking 永久等待，非关键偏好用 mode=timed 设置 15-3600 秒无操作时间并在超时后按最佳判断继续；最终完成时用 ticket_complete，它会生成完成报告。',
       '- 你的 ticket_report 是工单级报告，用来发布阶段性成果和总结；任务 Agent 的 ticket_report 是任务级报告，优先级更低，不要把任务流水账当成工单报告。',
       '- 任何用户需要知道的结果都必须写进报告，不要只留在最终回复里。最终回复保持简短（例如「完成，报告已更新」），除非下一步还需要说明。',
       '- 修改项目后用 knowledge_update 更新项目知识；每条知识写一句话简介和完整内容，按需加分类和标签。',
@@ -1407,6 +1407,18 @@ function createTicketService({
         options ? `（可选：${options}）` : ''
       }`;
     });
+    const mode = input.mode === 'timed' ? 'timed' : 'blocking';
+    const timeoutSeconds =
+      mode === 'timed'
+        ? Math.max(
+            15,
+            Math.min(3600, Math.round(Number(input.timeoutSeconds) || 300))
+          )
+        : 0;
+    const modeLine =
+      mode === 'timed'
+        ? `模式：限时，用户无操作 ${timeoutSeconds} 秒后继续`
+        : '模式：不限时，永久等待回答';
     const title =
       text(input.title, 300) ||
       `需要确认：${String(questions[0]?.header || questions[0]?.question || '').slice(
@@ -1419,7 +1431,7 @@ function createTicketService({
         entry,
         actorFor(actor),
         title,
-        lines.join('\n'),
+        `${modeLine}\n\n${lines.join('\n')}`,
         '',
         'question'
       );

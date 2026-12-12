@@ -171,10 +171,10 @@ function denyRunApprovals(runId) {
 
 function questionTimeoutMs(timeoutSeconds) {
   const seconds = Math.max(
-    5,
-    Math.min(600, Math.round(Number(timeoutSeconds) || 60))
+    15,
+    Math.min(3600, Math.round(Number(timeoutSeconds) || 300))
   );
-  return seconds * 1000 + 2000;
+  return seconds * 1000;
 }
 
 function armQuestionTimer(questionId, entry) {
@@ -204,10 +204,10 @@ function requestQuestions(sessionId, runId, questions, options = {}) {
     const timeoutSeconds =
       mode === 'timed'
         ? Math.max(
-            5,
+            15,
             Math.min(
-              600,
-              Math.round(Number(options?.timeoutSeconds) || 60)
+              3600,
+              Math.round(Number(options?.timeoutSeconds) || 300)
             )
           )
         : 0;

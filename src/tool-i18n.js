@@ -192,11 +192,11 @@ const TOOL_I18N = {
     noCommit: '只应用改动而不创建提交',
     mainline: '拣选合并提交时使用的主线父提交编号',
   }),
-  question: t('提问', '当需要用户做决定、选择或补充信息时，最多提出 5 个问题。提问会出现在当前对话的底部面板里，提交回答后同一个 Agent 继续工作。', {
-    mode: '模式：blocking 等待用户回答；timed 超时后自动提交',
+  question: t('提问', '当需要用户做决定、选择或补充信息时，最多提出 5 个问题。blocking 用于只有用户能回答、缺失会改变结果的重要问题：永远等待，不会超时；timed 用于非关键偏好：按用户无操作时间计时，任何交互都会重置，超时后按最佳判断继续。', {
+    mode: '模式：blocking 永久等待；timed 按无操作时间超时后继续',
     questions: '要提问的问题（1-5 个）',
-    timeout_seconds: '定时模式：自动提交前的秒数（5-600，默认 60）',
-    timeoutSeconds: '定时模式：自动提交前的秒数（5-600，默认 60）',
+    timeout_seconds: 'timed 模式：用户无操作多少秒后继续（15-3600，默认 300）',
+    timeoutSeconds: 'timed 模式：用户无操作多少秒后继续（15-3600，默认 300）',
   }),
   glob: t('文件匹配', '按 glob 模式快速匹配文件（如 **/*.js），按修改时间排序返回路径。'),
   grep: t('内容搜索', '使用正则表达式在文件内容中搜索；可用 include 过滤文件，支持 content、files_with_matches、count 三种输出。', {
@@ -234,10 +234,10 @@ const TOOL_I18N = {
     note: '可选补充 Markdown',
     status: 'in_progress / review / blocked，默认 in_progress',
   }),
-  ticket_question: t('向用户提问', '架构师或任务 Agent。向用户询问只有用户才能提供的信息；问题本身和用户回答都会写入工单报告，首页可见。', {
+  ticket_question: t('向用户提问', '架构师或任务 Agent。向用户询问只有用户才能提供的信息；blocking 用于没有安全兜底的重要问题，永久等待；timed 按用户无操作时间计时，任何交互重置，超时后按最佳判断继续。问题和回答都会写入工单报告，首页可见。', {
     questions: '问题列表，最多 5 个',
-    mode: 'blocking（等待回答）或 timed',
-    timeoutSeconds: 'timed 模式的超时秒数',
+    mode: '模式：blocking 永久等待；timed 按无操作时间超时后继续',
+    timeoutSeconds: 'timed 模式：用户无操作多少秒后继续（15-3600，默认 300）',
   }),
   ticket_task_create: t('创建任务', '架构师专用。创建一个独立任务对话，指定 Agent、完整 prompt 和验收标准。', {
     title: '任务标题',

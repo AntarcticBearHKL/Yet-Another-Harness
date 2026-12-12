@@ -3417,6 +3417,20 @@ body.workspace-home .workspace-main {
   white-space: nowrap;
 }
 
+.workspace-question-mode {
+  margin-top: -2px;
+  color: var(--faint);
+  font-size: 9.5px;
+}
+
+.workspace-question-mode.timed {
+  color: var(--accent-deep);
+}
+
+.workspace-question-mode.blocking {
+  color: #7d5d22;
+}
+
 .workspace-question-item {
   display: flex;
   flex-direction: column;
