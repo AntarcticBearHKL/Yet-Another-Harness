@@ -3074,6 +3074,10 @@ body.workspace-home .workspace-main {
   color: var(--accent-deep);
 }
 
+.workspace-report-category-text.tone-question {
+  color: #6b5a8c;
+}
+
 .workspace-report-foot-left {
   display: flex;
   align-items: baseline;
@@ -3115,6 +3119,35 @@ body.workspace-home .workspace-main {
 
 .workspace-home-feed .workspace-report-card.is-task-report .workspace-report-excerpt {
   font-size: 11px;
+}
+
+.workspace-home-feed .workspace-feed-question {
+  display: block;
+  padding: 0;
+}
+
+.workspace-feed-question > summary {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 13px 4px;
+  list-style: none;
+  cursor: pointer;
+}
+
+.workspace-feed-question > summary::-webkit-details-marker {
+  display: none;
+}
+
+.workspace-feed-question-body {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin: 0 4px 10px;
+  padding: 9px 10px;
+  border: 1px solid rgba(74, 54, 40, 0.1);
+  border-radius: 8px;
+  background: rgba(74, 54, 40, 0.025);
 }
 
 .workspace-task-reports {

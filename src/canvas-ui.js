@@ -2885,129 +2885,93 @@ function questionnairePurpose(node) {
   return String(node?.payload?.sourceTitle || node?.title || '用于确认下一步').trim();
 }
 
-function workspaceQuestionHistorySection(nodes) {
-  const items = (nodes || [])
-    .filter(
-      (node) => node.type === 'questionnaire' && node.status !== 'pending'
-    )
-    .sort((left, right) => {
-      const leftAt =
-        Number(left.payload?.resolvedAt) ||
-        Number(left.updatedAt) ||
-        Number(left.createdAt) ||
-        0;
-      const rightAt =
-        Number(right.payload?.resolvedAt) ||
-        Number(right.updatedAt) ||
-        Number(right.createdAt) ||
-        0;
-      return rightAt - leftAt;
-    });
-  if (items.length === 0) return null;
-  const section = el('section', 'workspace-home-question-history');
-  const head = el('div', 'workspace-home-question-history-head');
-  head.append(
-    el('span', 'workspace-home-question-history-title', '问卷记录'),
-    el('span', 'workspace-home-question-history-count', `${items.length} 份`)
+function workspaceQuestionFeedCard(node, openIds = null) {
+  const questions = Array.isArray(node.payload?.questions)
+    ? node.payload.questions
+    : [];
+  const at =
+    Number(node.payload?.resolvedAt) ||
+    Number(node.updatedAt) ||
+    Number(node.createdAt) ||
+    0;
+  const details = document.createElement('details');
+  details.className = 'workspace-report-card workspace-feed-question';
+  details.dataset.reportId = node.id || '';
+  details.dataset.reportAt = String(at);
+
+  const summary = document.createElement('summary');
+  summary.className = 'workspace-feed-question-summary';
+  const read = questionnaireIsRead(node);
+  const readNode = el(
+    'span',
+    `workspace-report-read ${read ? 'is-read' : 'is-unread'}`,
+    read ? '已阅读' : '未阅读'
   );
-  section.append(head);
-  for (const node of items) {
-    const details = document.createElement('details');
-    details.className = 'workspace-question-record';
-    const questions = Array.isArray(node.payload?.questions)
-      ? node.payload.questions
-      : [];
-    const summary = document.createElement('summary');
-    summary.append(
-      el(
-        'span',
-        'workspace-question-record-title',
-        node.title || '提问记录'
-      ),
-      el(
-        'span',
-        'workspace-question-record-purpose',
-        questionnairePurpose(node)
-      )
-    );
-    const readNode = el(
+  summary.append(
+    el('span', 'workspace-report-title', node.title || '问卷'),
+    el(
       'span',
-      `workspace-question-record-read ${questionnaireIsRead(node) ? 'is-read' : 'is-unread'}`,
-      questionnaireIsRead(node) ? '已阅读' : '未阅读'
-    );
-    const summaryFoot = el('span', 'workspace-question-record-foot');
-    summaryFoot.append(
+      'workspace-report-excerpt',
+      questionnairePurpose(node)
+    )
+  );
+  const foot = el('span', 'workspace-report-foot');
+  const footLeft = el('span', 'workspace-report-foot-left');
+  footLeft.append(
+    el('span', 'workspace-report-category-text tone-question', '问卷'),
+    readNode
+  );
+  foot.append(
+    footLeft,
+    el('span', 'workspace-report-time', workspaceReportTime(at))
+  );
+  summary.append(foot);
+  details.append(summary);
+
+  const body = el('div', 'workspace-feed-question-body');
+  if (questions.length === 0) {
+    body.append(el('div', 'workspace-question-record-empty', '没有题目内容'));
+  }
+  questions.forEach((raw, index) => {
+    const question = typeof raw === 'string' ? { question: raw } : raw || {};
+    const item = el('div', 'workspace-question-record-item');
+    item.append(
       el(
-        'span',
-        'workspace-question-record-label',
-        ['问卷记录', node.payload?.sourceTitle]
-          .filter(Boolean)
-          .join(' · ')
-      ),
-      readNode,
-      el(
-        'span',
-        'workspace-question-record-time',
-        workspaceReportTime(
-          Number(node.payload?.resolvedAt) ||
-            Number(node.updatedAt) ||
-            Number(node.createdAt)
-        )
+        'div',
+        'workspace-question-record-question',
+        `${index + 1}. ${String(question.question || '').trim()}`
       )
     );
-    summary.append(summaryFoot);
-    details.append(summary);
-    details.addEventListener('toggle', () => {
-      if (!details.open || questionnaireIsRead(node)) return;
-      markQuestionnaireRead(node);
-      readNode.textContent = '已阅读';
-      readNode.classList.remove('is-unread');
-      readNode.classList.add('is-read');
-    });
-    const body = el('div', 'workspace-question-record-body');
-    if (questions.length === 0) {
-      body.append(
-        el('div', 'workspace-question-record-empty', '没有题目内容')
-      );
+    const answers = workspaceQuestionAnswerList(node, index);
+    item.append(
+      el(
+        'div',
+        'workspace-question-record-answer',
+        answers.length > 0
+          ? `回答：${answers.join('、')}`
+          : node.payload?.cancelled
+            ? '回答：未回答（已取消）'
+            : '回答：未回答'
+      )
+    );
+    body.append(item);
+  });
+  details.append(body);
+
+  details.open = Boolean(openIds?.has(node.id));
+  details.addEventListener('toggle', () => {
+    if (!details.open) {
+      openIds?.delete(node.id);
+      return;
     }
-    questions.forEach((raw, index) => {
-      const question =
-        typeof raw === 'string' ? { question: raw } : raw || {};
-      const item = el('div', 'workspace-question-record-item');
-      item.append(
-        el(
-          'div',
-          'workspace-question-record-question',
-          `${index + 1}. ${String(question.question || '').trim()}`
-        )
-      );
-      const answers = workspaceQuestionAnswerList(node, index);
-      item.append(
-        el(
-          'div',
-          'workspace-question-record-answer',
-          answers.length > 0
-            ? `回答：${answers.join('、')}`
-            : node.payload?.cancelled
-              ? '回答：未回答（已取消）'
-              : '回答：未回答'
-        )
-      );
-      body.append(item);
-    });
-    if (node.payload?.sourceTitle) {
-      body.append(
-        el(
-          'div',
-          'workspace-question-record-source',
-          `来源：${node.payload.sourceTitle}`
-        )
-      );
-    }
-    details.append(body);
-    section.append(details);
-  }
-  return section;
+    openIds?.add(node.id);
+    if (questionnaireIsRead(node)) return;
+    markQuestionnaireRead(node);
+    readNode.textContent = '已阅读';
+    readNode.classList.remove('is-unread');
+    readNode.classList.add('is-read');
+  });
+  return details;
 }
 
 function workspaceApprovalSection(nodes, onResolved) {
@@ -3073,7 +3037,7 @@ function workspaceHomeFilters() {
     return current;
   }
   const filters = {
-    categories: new Set(['process', 'progress', 'report']),
+    categories: new Set(['process', 'progress', 'report', 'question']),
     reads: new Set(['read', 'unread']),
   };
   canvasState.homeReportFilters = filters;
@@ -3088,12 +3052,6 @@ function workspaceHomeFilterSignature() {
   ].join('|');
 }
 
-function workspaceReportMatchesFilters(report) {
-  const filters = workspaceHomeFilters();
-  if (!filters.categories.has(workspaceReportCategory(report))) return false;
-  return filters.reads.has(report?.readAt ? 'read' : 'unread');
-}
-
 function refreshWorkspaceHomeFeed() {
   if (typeof canvasState.homeFeedRefresh === 'function') {
     canvasState.homeFeedRefresh();
@@ -3103,18 +3061,17 @@ function refreshWorkspaceHomeFeed() {
 function workspaceHomePage(manager) {
   const page = el('div', 'workspace-home-page');
   const pendingHost = el('div', 'workspace-home-questions-host');
-  const historyHost = el('div', 'workspace-home-question-history-host');
   const feed = el('div', 'workspace-home-feed');
   const nav = el('nav', 'workspace-report-nav');
   nav.setAttribute('aria-label', '报告时间跳转');
   const feedWrap = el('div', 'workspace-home-feed-wrap');
   feedWrap.append(feed, nav);
-  page.append(pendingHost, historyHost, feedWrap);
+  page.append(pendingHost, feedWrap);
 
   let signature = '';
   let pendingSignature = '';
-  let historySignature = '';
   let navSignature = '';
+  const openQuestionIds = new Set();
 
   const reportCards = () =>
     [...feed.children].filter((child) =>
@@ -3203,6 +3160,17 @@ function workspaceHomePage(manager) {
       const items = Array.isArray(reportsResult?.reports)
         ? reportsResult.reports
         : [];
+      const nodes = Array.isArray(nodesResult?.nodes) ? nodesResult.nodes : [];
+      const pendingApprovals = nodes.filter(
+        (node) => node.type === 'approval' && node.status === 'pending'
+      );
+      const pendingQuestions = nodes.filter(
+        (node) => node.type === 'questionnaire' && node.status === 'pending'
+      );
+      const historyQuestions = nodes.filter(
+        (node) => node.type === 'questionnaire' && node.status !== 'pending'
+      );
+
       const filterKey = workspaceHomeFilterSignature();
       const next = JSON.stringify({
         filterKey,
@@ -3217,24 +3185,74 @@ function workspaceHomePage(manager) {
           report.note,
           report.readAt,
         ]),
+        questions: historyQuestions.map((node) => [
+          node.id,
+          node.status,
+          node.updatedAt,
+          node.title,
+          node.payload?.questions,
+          node.payload?.answers,
+          node.payload?.sourceTitle,
+          node.payload?.cancelled,
+          node.payload?.resolvedAt,
+          questionnaireIsRead(node),
+        ]),
       });
       if (next !== signature) {
         signature = next;
         feed.replaceChildren();
-        const visible = items.filter(workspaceReportMatchesFilters);
-        const ticketReports = visible.filter(
-          (report) => workspaceReportScope(report) !== 'task'
-        );
-        const taskReports = visible.filter(
-          (report) => workspaceReportScope(report) === 'task'
-        );
-        for (const report of ticketReports) {
-          feed.append(workspaceReportCard(report));
+        const filters = workspaceHomeFilters();
+        const reportItems = items.map((report) => ({
+          type: 'report',
+          at: Number(report.at) || 0,
+          report,
+          category: workspaceReportCategory(report),
+          read: Boolean(report.readAt),
+          scope: workspaceReportScope(report),
+        }));
+        const questionItems = historyQuestions.map((node) => ({
+          type: 'question',
+          at:
+            Number(node.payload?.resolvedAt) ||
+            Number(node.updatedAt) ||
+            Number(node.createdAt) ||
+            0,
+          node,
+          category: 'question',
+          read: questionnaireIsRead(node),
+        }));
+        const all = [...reportItems, ...questionItems];
+        const visible = all.filter((item) => {
+          if (!filters.categories.has(item.category)) return false;
+          if (
+            item.type === 'question' &&
+            openQuestionIds.has(item.node.id)
+          ) {
+            return true;
+          }
+          return filters.reads.has(item.read ? 'read' : 'unread');
+        });
+        const main = visible
+          .filter(
+            (item) => item.type === 'question' || item.scope !== 'task'
+          )
+          .sort((left, right) => right.at - left.at);
+        const tasks = visible
+          .filter((item) => item.type === 'report' && item.scope === 'task')
+          .sort((left, right) => right.at - left.at);
+        for (const item of main) {
+          feed.append(
+            item.type === 'question'
+              ? workspaceQuestionFeedCard(item.node, openQuestionIds)
+              : workspaceReportCard(item.report)
+          );
         }
-        if (taskReports.length > 0) {
-          feed.append(workspaceTaskReportGroup(taskReports));
+        if (tasks.length > 0) {
+          feed.append(
+            workspaceTaskReportGroup(tasks.map((item) => item.report))
+          );
         }
-        if (items.length > 0 && visible.length === 0) {
+        if (all.length > 0 && visible.length === 0) {
           feed.append(
             el(
               'div',
@@ -3245,16 +3263,7 @@ function workspaceHomePage(manager) {
         }
         renderReportNav();
       }
-      const nodes = Array.isArray(nodesResult?.nodes) ? nodesResult.nodes : [];
-      const pendingApprovals = nodes.filter(
-        (node) => node.type === 'approval' && node.status === 'pending'
-      );
-      const pendingQuestions = nodes.filter(
-        (node) => node.type === 'questionnaire' && node.status === 'pending'
-      );
-      const historyQuestions = nodes.filter(
-        (node) => node.type === 'questionnaire' && node.status !== 'pending'
-      );
+
       const nextPending = JSON.stringify([
         pendingApprovals.map((node) => [
           node.id,
@@ -3289,29 +3298,11 @@ function workspaceHomePage(manager) {
         if (approvals) pendingHost.append(approvals);
         if (questions) pendingHost.append(questions);
       }
-      const nextHistory = JSON.stringify(
-        historyQuestions.map((node) => [
-          node.id,
-          node.status,
-          node.updatedAt,
-          node.title,
-          node.payload?.questions,
-          node.payload?.answers,
-          node.payload?.sourceTitle,
-          node.payload?.cancelled,
-          node.payload?.resolvedAt,
-        ])
-      );
-      if (nextHistory !== historySignature) {
-        historySignature = nextHistory;
-        historyHost.replaceChildren();
-        const history = workspaceQuestionHistorySection(historyQuestions);
-        if (history) historyHost.append(history);
-      }
     } catch (error) {
       console.error('load reports failed', error);
     }
   };
+
   canvasState.homeFeedRefresh = () => {
     if (page.isConnected) void load();
   };
@@ -3920,6 +3911,7 @@ function workspaceHomeFilterBar() {
         ['process', '流程'],
         ['progress', '进度'],
         ['report', '报告'],
+        ['question', '问卷'],
       ],
       filters.categories
     ),
