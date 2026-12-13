@@ -110,13 +110,11 @@ const GREP = fn(
 
 const SHELL = fn(
   'shell',
-  'Execute a shell command and return stdout, stderr, and exit code. Supports workdir, timeout, and background mode. Background mode is a sustained project service and requires "note".',
+  'Execute a finite shell command and return stdout, stderr, and exit code. The command runs in an isolated process job: when it ends, any process it left behind is terminated. Long-running servers, watchers and services must use background_start instead. Supports workdir and timeout.',
   {
     command: str('Shell command string to execute'),
     workdir: str('Working directory'),
     timeout: num('Timeout in milliseconds (default 120000, 0 disables)'),
-    background: bool('Start in the background and return a job id'),
-    note: str('Required with background: true; a short note describing what the service does'),
   },
   ['command']
 );
@@ -151,9 +149,9 @@ const PATCH = fn(
 
 const BACKGROUND_START = fn(
   'background_start',
-  'Start a sustained project background service (dev server, watcher, npm run dev, a server that must stay up) and return immediately with its id, note and running state. It is not a way to run a task and get a result: no output or completion result is returned. Every call requires a short note. The service is listed in the manager project 后台 node; only its creator or a manager can stop it.',
+  'Start a sustained project background service (dev server, watcher, npm run dev, a server that must stay up) and return immediately with its id, note and running state. The command must stay in the foreground; do not pass a launcher that daemonizes and exits, or the resulting service will not be tracked. Every call requires a short note. The service is listed in the manager project 后台 node; only its creator or a manager can stop it. For a service that is already running, use background_adopt.',
   {
-    command: str('Shell command to run'),
+    command: str('Foreground shell command to run'),
     note: str('Short note describing what this background service is for'),
     workdir: str('Working directory (defaults to the project directory)'),
   },
@@ -170,23 +168,18 @@ const BACKGROUND_STOP = fn(
   { id: str('Background service id') },
   ['id']
 );
-const MONITOR_START = fn(
-  'monitor_start',
-  'Start a sustained project background service and return its monitor id. Requires a short note.',
+const BACKGROUND_ADOPT = fn(
+  'background_adopt',
+  'Adopt an already-running process as a managed background service. Use this when a server was started outside YAH or before the current YAH session. Requires the process id and a short note. The process then appears in background_list and can be stopped with background_stop.',
   {
-    command: str('Command to run'),
-    note: str('Short note describing what this background service is for'),
-    workdir: str('Working directory'),
+    pid: num('Process id to adopt'),
+    note: str('Short note describing what this service is for'),
+    port: num('Listening port for reference, optional'),
+    command: str('Command line for display/restart, optional'),
+    workdir: str('Working directory for display/restart, optional'),
   },
-  ['command', 'note']
+  ['pid', 'note']
 );
-const MONITOR_STOP = fn(
-  'monitor_stop',
-  'Stop a project background service.',
-  { id: str('Monitor id') },
-  ['id']
-);
-const MONITOR_LIST = fn('monitor_list', "List the project's background services.", {});
 
 const HTML_VIEW = fn(
   'html_view',
@@ -719,9 +712,7 @@ const OMO = [
   BACKGROUND_START,
   BACKGROUND_LIST,
   BACKGROUND_STOP,
-  MONITOR_START,
-  MONITOR_STOP,
-  MONITOR_LIST,
+  BACKGROUND_ADOPT,
 ];
 
 const TICKET_QUESTION = fn(

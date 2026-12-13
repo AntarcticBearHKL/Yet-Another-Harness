@@ -38,9 +38,7 @@ const BACKGROUND_TOOLS = [
   'background_start',
   'background_list',
   'background_stop',
-  'monitor_start',
-  'monitor_stop',
-  'monitor_list',
+  'background_adopt',
 ];
 const TICKET_WORKER_TOOLS = [
   'ticket_get',
@@ -155,6 +153,7 @@ const REVIEWER_TOOLS = [
   'background_start',
   'background_list',
   'background_stop',
+  'background_adopt',
   ...GIT_READ_TOOLS,
   ...TICKET_WORKER_TOOLS,
 ];
@@ -178,7 +177,7 @@ When this conversation is working on a ticket task, you own exactly one task and
 - Use ticket_get to read the ticket and your task context before starting.
 - Do not write user-facing reports. The architect reads your final result and writes the user-facing summary. Put technical evidence, file paths and command output in your own task conversation or final result, not in a report.
 - If you need an approval or answer, call ticket_question with concrete, high-value questions. Use mode=blocking only for a critical question with no safe fallback (it waits forever); use mode=timed with a 15-3600 second inactivity timeout for non-critical choices, then continue with your best judgment when it expires. The question and answer are added to the ticket reports.
-- For a long-running server, watcher or service, use background_start with a clear note; do not detach it with shell, Start-Process or nohup. Manage it with background_list / background_stop so it appears in the project's background tasks.
+- For a long-running server, watcher or service, use background_start with a clear note. It expects a foreground command; if a launcher daemonizes and exits, start the actual server in the foreground or use background_adopt for the resulting process. Never detach services with shell, Start-Process or nohup: shell only runs finite commands and any lingering process is terminated. Manage services with background_list / background_stop.
 - If you need an approval or answer, call ticket_question with concrete, high-value questions. Use mode=blocking only for a critical question with no safe fallback (it waits forever); use mode=timed with a 15-3600 second inactivity timeout for non-critical choices, then continue with your best judgment when it expires. The question and answer are added to the ticket reports.
 - If the architect continues the task with a new instruction, follow it inside the same task conversation.
 - End your turn with a concise result; the architect reviews your output and may continue the same task with another agent or prompt.

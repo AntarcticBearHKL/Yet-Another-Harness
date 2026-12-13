@@ -35,7 +35,7 @@
     {
       id: 'background',
       label: '任务',
-      pattern: /background|monitor/i,
+      pattern: /background/i,
     },
     {
       id: 'tickets',
@@ -79,9 +79,7 @@
     ['background_start', 'background'],
     ['background_list', 'background'],
     ['background_stop', 'background'],
-    ['monitor_start', 'background'],
-    ['monitor_stop', 'background'],
-    ['monitor_list', 'background'],
+    ['background_adopt', 'background'],
     ['ticket_submit', 'tickets'],
     ['ticket_list', 'tickets'],
     ['ticket_get', 'tickets'],

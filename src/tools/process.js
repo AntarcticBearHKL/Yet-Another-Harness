@@ -1,5 +1,6 @@
 'use strict';
 
+const fs = require('node:fs');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 const { guardPath } = require('./guard');
@@ -8,6 +9,67 @@ const MAX_OUTPUT = 200_000;
 const DEFAULT_TIMEOUT = 120_000;
 let sequence = 0;
 const jobs = new Map();
+const JOB_RUNNER = path.join(
+  __dirname,
+  '..',
+  '..',
+  'bin',
+  'yah-job-runner.exe'
+);
+const BACKGROUND_STATE = process.env.APPDATA
+  ? path.join(process.env.APPDATA, 'yah', 'backgrounds.json')
+  : path.join(process.cwd(), '.yah', 'backgrounds.json');
+
+function pidAlive(pid) {
+  const value = Number(pid);
+  if (!Number.isInteger(value) || value <= 0) return false;
+  try {
+    process.kill(value, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function readBackgroundState() {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(BACKGROUND_STATE, 'utf8'));
+    return Array.isArray(parsed?.jobs) ? parsed.jobs : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeBackgroundState() {
+  try {
+    const records = [...jobs.values()]
+      .filter((job) => job.projectId)
+      .map((job) => ({
+        id: job.id,
+        projectId: job.projectId,
+        creatorSessionId: job.creatorSessionId,
+        creatorTitle: job.creatorTitle,
+        creatorRole: job.creatorRole,
+        note: job.note,
+        command: job.command,
+        cwd: job.cwd,
+        status: job.status,
+        pid: job.pid || job.child?.pid || null,
+        adopted: job.adopted === true,
+        port: job.port || null,
+        logFile: job.logFile || '',
+        startedAt: job.startedAt,
+        endedAt: job.endedAt || null,
+        exitCode: job.exitCode,
+      }));
+    fs.mkdirSync(path.dirname(BACKGROUND_STATE), { recursive: true });
+    const temporary = `${BACKGROUND_STATE}.tmp`;
+    fs.writeFileSync(temporary, JSON.stringify({ jobs: records }, null, 2));
+    fs.renameSync(temporary, BACKGROUND_STATE);
+  } catch {
+    /* background state is best effort */
+  }
+}
 
 function shellCommand(command) {
   if (process.platform === 'win32') {
@@ -64,17 +126,57 @@ function settleJob(job, status, exitCode = null) {
     clearTimeout(job.timer);
     job.timer = null;
   }
+  if (job.projectId) writeBackgroundState();
 }
 
 function startJob(command, options = {}) {
   const id = `bg-${Date.now().toString(36)}-${(sequence += 1).toString(36)}`;
   const cwd = options.cwd || process.cwd();
-  const shell = shellCommand(command);
-  const child = spawn(shell.file, shell.args, {
+  const contained =
+    options.contained === true &&
+    process.platform === 'win32' &&
+    fs.existsSync(JOB_RUNNER);
+  const shell = contained
+    ? {
+        file: JOB_RUNNER,
+        args: [
+          '--cwd',
+          cwd,
+          '--command-base64',
+          Buffer.from(command, 'utf8').toString('base64'),
+        ],
+      }
+    : shellCommand(command);
+  const spawnOptions = {
     cwd,
     windowsHide: true,
     env: process.env,
-  });
+  };
+  if (options.contained === true && process.platform !== 'win32') {
+    spawnOptions.detached = true;
+  }
+  const persistent = Boolean(options.projectId) && options.capture !== true;
+  let logFile = '';
+  let logDescriptor = null;
+  if (persistent) {
+    logFile = path.join(
+      path.dirname(BACKGROUND_STATE),
+      'logs',
+      `${id}.log`
+    );
+    fs.mkdirSync(path.dirname(logFile), { recursive: true });
+    logDescriptor = fs.openSync(logFile, 'a');
+    spawnOptions.detached = true;
+    spawnOptions.stdio = ['ignore', logDescriptor, logDescriptor];
+  }
+  const child = spawn(shell.file, shell.args, spawnOptions);
+  if (logDescriptor !== null) {
+    try {
+      fs.closeSync(logDescriptor);
+    } catch {
+      /* child keeps its own handle */
+    }
+  }
   const capture = options.capture === true;
   const job = {
     id,
@@ -96,6 +198,9 @@ function startJob(command, options = {}) {
     truncated: false,
     settled: false,
     child,
+    pid: child.pid,
+    adopted: false,
+    logFile,
     timer: null,
   };
   if (capture) {
@@ -110,6 +215,13 @@ function startJob(command, options = {}) {
     settleJob(job, 'error');
   });
   child.on('close', (code) => {
+    if (options.contained === true && process.platform !== 'win32') {
+      try {
+        process.kill(-child.pid, 'SIGKILL');
+      } catch {
+        /* process group already gone */
+      }
+    }
     settleJob(job, code === 0 ? 'done' : 'error', code);
   });
   if (options.timeout !== 0) {
@@ -124,6 +236,7 @@ function startJob(command, options = {}) {
     }, timeout);
   }
   jobs.set(id, job);
+  if (job.projectId) writeBackgroundState();
   return job;
 }
 
@@ -140,6 +253,10 @@ function jobSummary(job) {
     cwd: job.cwd,
     status: job.status,
     running: job.status === 'running',
+    adopted: job.adopted === true,
+    pid: job.pid || job.child?.pid || null,
+    port: job.port || null,
+    logFile: job.logFile || '',
     startedAt: job.startedAt,
     endedAt: job.endedAt,
   };
@@ -153,6 +270,20 @@ function listJobs(projectId = '') {
   const scoped = id
     ? all.filter((job) => job.projectId === id)
     : all;
+  let changed = false;
+  for (const job of scoped) {
+    if (
+      job.status === 'running' &&
+      job.pid &&
+      !pidAlive(job.pid)
+    ) {
+      job.status = 'stopped';
+      job.settled = true;
+      job.endedAt = Date.now();
+      changed = true;
+    }
+  }
+  if (changed) writeBackgroundState();
   return scoped.map(jobSummary);
 }
 
@@ -178,7 +309,7 @@ function cancelJob(id, projectId = '') {
   const job = findJob(id, projectId);
   if (!job) return null;
   if (job.status === 'running') {
-    killProcessTree(job.child);
+    killProcessTree(job.child || { pid: job.pid });
     settleJob(job, 'cancelled');
   }
   return job;
@@ -194,6 +325,7 @@ function forgetJobsForProject(projectId) {
     jobs.delete(jobId);
     removed += 1;
   }
+  writeBackgroundState();
   return removed;
 }
 
@@ -259,6 +391,73 @@ async function backgroundStart(args, context = null) {
   ].join('\n');
 }
 
+async function backgroundAdopt(args, context = null) {
+  const pid = Number(args.pid || args.processId);
+  if (!Number.isInteger(pid) || pid <= 0) {
+    return 'tool error: background_adopt requires a numeric "pid"';
+  }
+  const note = String(args.note || '').trim();
+  if (!note) return 'tool error: background_adopt requires "note"';
+  const projectId = backgroundProjectId(context);
+  if (!projectId) {
+    return 'tool error: background_adopt requires a project (no project in this conversation)';
+  }
+  if (!pidAlive(pid)) {
+    return `tool error: process ${pid} is not running`;
+  }
+  const existing = [...jobs.values()].find(
+    (job) => job.projectId === projectId && job.pid === pid
+  );
+  if (existing) {
+    return [
+      `Background task already adopted: ${existing.id}`,
+      `pid: ${existing.pid}`,
+      `note: ${existing.note}`,
+      `status: ${existing.status}`,
+    ].join('\n');
+  }
+  const cwd = args.workdir
+    ? path.resolve(String(args.workdir))
+    : '';
+  if (args.workdir) {
+    await guardPath(cwd, context, { tool: 'background_adopt' });
+  }
+  const job = {
+    id: `bg-${Date.now().toString(36)}-${(sequence += 1).toString(36)}`,
+    command: String(args.command || '').trim(),
+    cwd,
+    projectId,
+    creatorSessionId: context?.sessionId
+      ? String(context.sessionId)
+      : null,
+    creatorTitle: String(context?.sessionTitle || '').trim(),
+    creatorRole: String(context?.nodeRole || '').trim(),
+    note,
+    status: 'running',
+    output: '',
+    stderr: '',
+    exitCode: null,
+    startedAt: Date.now(),
+    endedAt: null,
+    truncated: false,
+    settled: false,
+    child: null,
+    pid,
+    adopted: true,
+    port: Number(args.port) || null,
+    timer: null,
+  };
+  jobs.set(job.id, job);
+  writeBackgroundState();
+  return [
+    `Adopted background task ${job.id}`,
+    `pid: ${job.pid}`,
+    `note: ${job.note}`,
+    `status: running`,
+    'It is now managed by YAH; use background_stop to stop it.',
+  ].join('\n');
+}
+
 function backgroundList(args = {}, context = null) {
   const projectId = backgroundProjectId(context);
   if (!projectId) return 'tool error: no project in this conversation';
@@ -269,9 +468,9 @@ function backgroundList(args = {}, context = null) {
       (job) =>
         `${job.id}  ${job.running ? 'running' : 'stopped'}  ${
           job.note || '(no note)'
-        }  creator=${job.creatorTitle || job.creatorSessionId || '-'}  ${
-          job.command
-        }`
+        }  creator=${job.creatorTitle || job.creatorSessionId || '-'}  pid=${
+          job.pid || '-'
+        }${job.adopted ? '  adopted' : ''}  ${job.command || ''}`
     )
     .join('\n');
 }
@@ -300,21 +499,13 @@ async function shellTool(args, context = null) {
     ? String(args.workdir)
     : context?.allowedDirs?.[0] || process.cwd();
   if (args.background === true) {
-    const note = String(args.note || '').trim();
-    if (!note) {
-      return 'tool error: shell background mode requires "note"';
-    }
-    const projectId = backgroundProjectId(context);
-    if (!projectId) {
-      return 'tool error: background tasks require a project';
-    }
-    const job = startBackgroundJob(command, { cwd, note }, context);
-    return `Started background job ${job.id} (${job.note})\nstatus: running`;
+    return 'tool error: shell is for finite commands; use background_start for long-running services';
   }
   const job = startJob(command, {
     cwd,
     timeout: args.timeout,
     capture: true,
+    contained: true,
   });
   await new Promise((resolve) => {
     if (job.status !== 'running') {
@@ -331,26 +522,46 @@ async function shellTool(args, context = null) {
   return renderJob(job);
 }
 
-function monitorList(args = {}, context = null) {
-  return backgroundList(args, context);
+function loadBackgroundState() {
+  for (const record of readBackgroundState()) {
+    if (!record?.id) continue;
+    const alive =
+      record.status === 'running' && pidAlive(record.pid);
+    jobs.set(record.id, {
+      id: record.id,
+      command: String(record.command || ''),
+      cwd: String(record.cwd || ''),
+      projectId: String(record.projectId || ''),
+      creatorSessionId: record.creatorSessionId || null,
+      creatorTitle: String(record.creatorTitle || ''),
+      creatorRole: String(record.creatorRole || ''),
+      note: String(record.note || ''),
+      status: alive ? 'running' : 'stopped',
+      output: '',
+      stderr: '',
+      exitCode: record.exitCode ?? null,
+      startedAt: Number(record.startedAt) || Date.now(),
+      endedAt: alive ? null : Number(record.endedAt) || Date.now(),
+      truncated: false,
+      settled: !alive,
+      child: null,
+      pid: Number(record.pid) || null,
+      adopted: record.adopted === true,
+      port: Number(record.port) || null,
+      logFile: String(record.logFile || ''),
+      timer: null,
+    });
+  }
 }
 
-function monitorStart(args, context = null) {
-  return backgroundStart(args, context);
-}
-
-function monitorStop(args, context = null) {
-  return backgroundStop(args, context);
-}
+loadBackgroundState();
 
 module.exports = {
   shellTool,
   backgroundStart,
   backgroundList,
   backgroundStop,
-  monitorStart,
-  monitorStop,
-  monitorList,
+  backgroundAdopt,
   listJobs,
   cancelJob,
   forgetJobsForProject,

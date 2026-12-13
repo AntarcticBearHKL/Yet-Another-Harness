@@ -16,7 +16,7 @@ const t = (name, description, params) => ({
 const TOOL_I18N = {
   read: t('读取', '读取文本文件或目录。每行带 LINE#ID 锚点，便于后续精确编辑；大文件可用 offset 和 limit。'),
   write: t('写入', '写入 UTF-8 文本文件，需要时自动创建父目录。'),
-  shell: t('终端命令', '执行终端命令，返回 stdout、stderr 和退出码；支持工作目录、超时和后台运行。'),
+  shell: t('终端命令', '执行有限终端命令并返回 stdout、stderr 和退出码；支持工作目录和超时。命令结束后进程树会被清理，长期服务请使用 background_start。'),
   interactive_bash: t('交互终端', '执行终端命令。Windows 不支持交互式 tmux 会话，这里按普通终端命令执行。'),
   webfetch: t('网页抓取', '抓取 HTTP/HTTPS 网页内容，返回文本、Markdown 或 HTML；默认 Markdown。', {
     format: '返回格式：markdown（默认）、text 或 html',
@@ -208,9 +208,7 @@ const TOOL_I18N = {
   background_start: t('启动后台服务', '在项目后台启动持续运行的服务（开发服务器、监听器等），立即返回 ID、备注和运行状态；不返回输出或执行结果，必须填写备注。'),
   background_list: t('后台服务列表', '列出当前项目的后台服务及运行状态、备注、创建者和命令。'),
   background_stop: t('停止后台服务', '按 ID 停止项目后台服务；只有创建者或管理员可以停止。'),
-  monitor_start: t('启动后台服务', '在项目后台启动持续运行的服务并返回 ID；必须填写备注。'),
-  monitor_stop: t('停止后台服务', '按 ID 停止项目后台服务。'),
-  monitor_list: t('后台服务列表', '列出当前项目的后台服务。'),
+  background_adopt: t('接管后台服务', '把已经在运行的进程接管为 YAH 后台服务；需要 PID 和备注，可选端口、命令和工作目录。'),
 
   ticket_submit: t('提交工单', '项目经理专用。把当前对话绑定的临时工单转正，需求确定后交给这张工单专属的架构师。', {
     title: '工单标题',

@@ -32,6 +32,7 @@ const TOOL_HANDLERS = {
   background_start: processTools.backgroundStart,
   background_list: processTools.backgroundList,
   background_stop: processTools.backgroundStop,
+  background_adopt: processTools.backgroundAdopt,
   ticket_submit: ticketTools.ticketSubmit,
   ticket_list: ticketTools.ticketList,
   ticket_get: ticketTools.ticketGet,
@@ -47,9 +48,6 @@ const TOOL_HANDLERS = {
   knowledge_get: knowledgeTools.knowledgeGet,
   knowledge_update: knowledgeTools.knowledgeUpdate,
   knowledge_delete: knowledgeTools.knowledgeDelete,
-  monitor_start: processTools.monitorStart,
-  monitor_stop: processTools.monitorStop,
-  monitor_list: processTools.monitorList,
   systeminfo: systemTools.systemInfoTool,
   SystemInfo: systemTools.systemInfoTool,
   system_info: systemTools.systemInfoTool,
@@ -434,8 +432,8 @@ function statusLabel(name, args) {
     return detail ? `${name}: ${detail}` : name;
   }
   if (name === 'patch') return 'patch';
-  if (name.startsWith('background_') || name.startsWith('monitor_')) {
-    const label = value.id || value.command;
+  if (name.startsWith('background_')) {
+    const label = value.id || value.pid || value.command;
     return label ? `${name}: ${String(label).slice(0, 40)}` : name;
   }
   if (name === 'question') {
