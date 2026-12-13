@@ -2251,6 +2251,29 @@ const WORKSPACE_DETAIL_TABS = {
   ],
 };
 
+function warmWorkspaceTabs(manager) {
+  if (!manager?.id || warmWorkspaceTabs.managerId === manager.id) return;
+  warmWorkspaceTabs.managerId = manager.id;
+  setTimeout(() => {
+    if (!canvasOverlayOpen() || !canvasWorkspaceMode()) return;
+    const context = canvasState.workspaceContext;
+    if (!context?.manager || context.manager.id !== manager.id) return;
+    void workspaceTabPage(manager, 'git');
+    void workspaceTabPage(manager, 'knowledge');
+    preloadInlineFrame(
+      `/tasks.html?embed=1&managerId=${encodeURIComponent(manager.id)}`
+    );
+    const background = (context.systemNodes || []).find(
+      (node) => node.type === 'background'
+    );
+    if (background) {
+      preloadInlineFrame(
+        `/?systemNode=${encodeURIComponent(background.id)}&embed=1`
+      );
+    }
+  }, 1200);
+}
+
 function workspacePageKey(manager, tab) {
   return `${manager?.id || ''}:${tab}`;
 }
@@ -5028,6 +5051,7 @@ function renderWorkspaceNodes(index) {
   if (manager) {
     requestAnimationFrame(() => {
       void ensureWorkspaceTabContent(manager, systemNodes);
+      warmWorkspaceTabs(manager);
     });
   }
 }
@@ -5650,6 +5674,11 @@ function createInlineChatFrame() {
     if (loaded !== new URL(pending, window.location.href).href) return;
     frame.dataset.pendingSrc = '';
     frame.dataset.readySrc = pending;
+    if (frame.dataset.preload === '1') {
+      frame.dataset.preload = '';
+      frame.hidden = true;
+      return;
+    }
     activateInlineChatFrame(frame);
   });
   return frame;
@@ -5666,11 +5695,12 @@ function ensureInlineChatHost() {
   );
   const first = createInlineChatFrame();
   const second = createInlineChatFrame();
-  body.append(empty, first, second);
+  const third = createInlineChatFrame();
+  body.append(empty, first, second, third);
   host.append(body);
   canvasDom.stage?.append(host);
   canvasState.inlineHost = host;
-  canvasState.inlineFrames = [first, second];
+  canvasState.inlineFrames = [first, second, third];
   canvasState.inlineEmpty = empty;
   return host;
 }
@@ -5683,6 +5713,32 @@ function inlineChatUrl(sessionId, compose = false) {
   });
   if (compose) params.set('compose', '1');
   return `/?${params.toString()}`;
+}
+
+function preloadInlineFrame(src) {
+  const targetSrc = String(src || '').trim();
+  if (!targetSrc || !canvasOverlayOpen()) return;
+  ensureInlineChatHost();
+  if (
+    canvasState.inlineFrames.some(
+      (frame) =>
+        frame.dataset.readySrc === targetSrc ||
+        frame.dataset.pendingSrc === targetSrc
+    )
+  ) {
+    return;
+  }
+  const target = canvasState.inlineFrames.find(
+    (frame) =>
+      frame !== canvasState.inlineActiveFrame &&
+      !frame.dataset.pendingSrc
+  );
+  if (!target) return;
+  target.hidden = true;
+  target.dataset.preload = '1';
+  target.dataset.pendingSrc = targetSrc;
+  target.dataset.src = targetSrc;
+  target.src = targetSrc;
 }
 
 function showInlineFrame(src, options = {}) {
@@ -5705,15 +5761,20 @@ function showInlineFrame(src, options = {}) {
     return;
   }
   const target =
+    canvasState.inlineFrames.find(
+      (frame) => frame !== active && !frame.dataset.pendingSrc
+    ) ||
     canvasState.inlineFrames.find((frame) => frame !== active) ||
     canvasState.inlineFrames[0];
   if (!target) return;
   if (!force && target.dataset.pendingSrc === src) {
+    target.dataset.preload = '';
     placeInlineChatHost();
     return;
   }
   target.hidden = true;
   suspendInlineFrames();
+  target.dataset.preload = '';
   target.dataset.readySrc = '';
   target.dataset.pendingSrc = src;
   target.dataset.src = src;
