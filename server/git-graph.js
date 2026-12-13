@@ -225,7 +225,7 @@ function buildMermaid({
     '    commitLabelColor: "#6c5a4b"',
     '    commitLabelBackground: "#f7f0e7"',
     '---',
-    'gitGraph TB:',
+    'gitGraph BT:',
   ];
 
   for (const hash of mainline) {

@@ -185,22 +185,6 @@ function markReportRead(report, node) {
   });
 }
 
-function roleLabel(role) {
-  if (role === 'manager') return '项目经理';
-  if (role === 'architect') return '架构师';
-  if (role === 'task') return '任务 Agent';
-  if (role === 'worker') return '执行 Agent';
-  return '系统';
-}
-
-function actorText(actor) {
-  if (!actor) return '系统';
-  const title = String(actor.title || '').trim();
-  const role = roleLabel(actor.role);
-  if (!title) return role;
-  return title.includes(role) ? title : `${title} · ${role}`;
-}
-
 function bindTitlebar() {
   const titlebar = document.getElementById('app-titlebar');
   document
@@ -436,24 +420,33 @@ function renderFlow(ticket) {
   if (!host) return;
   const scrollState = capturePanelScroll(host);
   clear(host);
-  const flow = Array.isArray(ticket.flow) ? ticket.flow : [];
+  const flow = Array.isArray(ticket.flow)
+    ? [...ticket.flow].sort((left, right) => (right.at || 0) - (left.at || 0))
+    : [];
   if (flow.length === 0) {
     host.append(el('div', 'tickets-empty', '还没有流转记录。'));
     restorePanelScroll(scrollState);
     return;
   }
   for (const event of flow) {
-    const row = el('article', `ticket-event tone-${statusTone(event.stage)}`);
-    const head = el('div', 'ticket-event-head');
-    head.append(el('span', 'ticket-event-time', dateText(event.at)));
-    head.append(el('span', 'ticket-event-actor', actorText(event.actor)));
-    head.append(
-      el('span', 'ticket-event-stage', stageText(event.stage))
+    const row = el('div', 'ticket-event');
+    const line = el('div', 'ticket-event-line');
+    const action = String(
+      event.action || stageText(event.stage) || '事件'
+    ).trim();
+    const content = String(event.note || event.result || '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    line.append(el('span', 'ticket-event-action', action));
+    if (content) {
+      line.append(el('span', 'ticket-event-sep', '：'));
+      line.append(el('span', 'ticket-event-content', content));
+    }
+    row.title = content ? `${action}：${content}` : action;
+    row.append(
+      line,
+      el('span', 'ticket-event-time', dateText(event.at))
     );
-    head.append(el('span', 'ticket-event-action', event.action || ''));
-    row.append(head);
-    if (event.note) row.append(el('div', 'ticket-event-note', event.note));
-    if (event.result) row.append(el('div', 'ticket-event-result', event.result));
     host.append(row);
   }
   restorePanelScroll(scrollState);

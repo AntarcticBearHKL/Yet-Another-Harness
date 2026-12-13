@@ -4413,7 +4413,11 @@ function workspaceGitPage(manager) {
 
   const renderCommits = (data) => {
     commitsBody.replaceChildren();
-    const commits = Array.isArray(data.commits) ? data.commits : [];
+    const commits = Array.isArray(data.commits)
+      ? [...data.commits].sort(
+          (left, right) => (right.timestamp || 0) - (left.timestamp || 0)
+        )
+      : [];
     commitsNote.textContent = data.truncated
       ? `${commits.length} 条 · 已截断`
       : `${commits.length} 条`;
