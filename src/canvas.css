@@ -2386,7 +2386,7 @@ body.workspace-home .workspace-main {
 
 .workspace-sidebar-title {
   color: var(--dim);
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 700;
   letter-spacing: 0.08em;
 }
@@ -2416,15 +2416,15 @@ body.workspace-home .workspace-main {
   display: flex;
   align-items: center;
   width: 100%;
-  min-height: 36px;
-  padding: 0 12px;
+  min-height: 46px;
+  padding: 0 14px;
   border: 0;
   border-bottom: 1px solid var(--line);
   border-radius: 0;
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 12.5px;
+  font-size: 14px;
   text-align: left;
   cursor: pointer;
 }
@@ -2463,7 +2463,7 @@ body.workspace-home .workspace-main {
   flex: none;
   margin-left: auto;
   color: var(--faint);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .workspace-main-list {

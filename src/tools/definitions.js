@@ -765,9 +765,9 @@ const TICKET_TOOLS = [
   TICKET_QUESTION,
   fn(
     'ticket_progress',
-    `Architect only. Update the ticket's current user-facing status. This is a rolling status, not a report: it replaces the previous status line and does not create a new report. Call it at meaningful checkpoints only (after planning, after an accepted or merged task, when blocked), not after every action. Write for a non-technical user in plain Chinese: where the work stands, what it means, what happens next and whether the user must do anything. Never include shell commands, file paths, hashes, branch names, tool names, logs, test output, code or implementation minutiae.`,
+    `Architect only. Update the ticket's current user-facing status. This is a rolling status, not a report: it replaces the previous status line and does not create a new report. Call it at meaningful checkpoints only (after planning, after an accepted or merged task, when blocked), not after every action. Write for a non-technical user in plain Chinese: where the work stands, what it means, what happens next and whether the user must do anything. The headline must be a concrete progress sentence, never a bare status label such as "已完成", "进行中", "分析中" or "执行中". Never include shell commands, file paths, hashes, branch names, tool names, logs, test output, code or implementation minutiae.`,
     {
-      headline: str('One short sentence: where the work stands now'),
+      headline: str('One concrete sentence describing the latest progress, such as what was just finished or is happening now; never a bare status label like 已完成 / 进行中'),
       summary: str('2-4 plain-language sentences explaining progress and what it means to the user'),
       next: str('One short sentence: what happens next'),
       needs: str('What the user needs to do now, or leave empty'),
@@ -862,10 +862,11 @@ const TICKET_TOOLS = [
   ),
   fn(
     'ticket_complete',
-    `Architect only. Finish a ticket after every task is accepted, branches are merged and the acceptance criteria are checked. This creates the single completion report for the user. Write the result in plain language: what the user can do now, how to verify it, and any limitations. Do not include commands, paths, hashes, branch names, logs, test output or implementation minutiae. ${REPORT_MARKDOWN_HELP}`,
+    `Architect only. Finish a ticket after every task is accepted, branches are merged and the acceptance criteria are checked. This creates the single completion report for the user. Write the result in plain language: what the user can do now, how to verify it, and any limitations. Also provide a concrete one-sentence headline for the ticket row; never use a bare status label such as "已完成". Do not include commands, paths, hashes, branch names, logs, test output or implementation minutiae. ${REPORT_MARKDOWN_HELP}`,
     {
       ticketId: str('Ticket id; omit to use the bound ticket'),
       result: str('Plain-language final result: what is now possible, how to verify it, and any limitations'),
+      headline: str('One concrete completion sentence for the ticket row; omit to derive from result'),
     },
     ['result']
   ),

@@ -68,6 +68,39 @@ function clip(value, limit = 4000) {
   return `${raw.slice(0, limit)}\n…`;
 }
 
+const GENERIC_PROGRESS_HEADLINES = new Set([
+  '已完成',
+  '完成',
+  '进行中',
+  '处理中',
+  '分析中',
+  '执行中',
+  '复审中',
+  '验收中',
+  '待处理',
+  '等待中',
+  '未开始',
+  '已提交',
+]);
+
+function firstProgressSentence(value, limit = 200) {
+  const plain = String(value ?? '')
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/^#{1,6}.*$/gm, ' ')
+    .replace(/[*_~`>]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const sentence = plain.match(/^[\s\S]*?[。！？.!?](?:\s|$)/)?.[0] || plain;
+  return text(sentence, limit);
+}
+
+function progressHeadline(value, detail) {
+  const headline = text(value, 300);
+  const bare = headline.replace(/[。.!！]+$/, '').trim();
+  if (headline && !GENERIC_PROGRESS_HEADLINES.has(bare)) return headline;
+  return firstProgressSentence(detail) || headline || '进展更新';
+}
+
 function reportExcerpt(value, limit = 180) {
   const plain = String(value ?? '')
     .replace(/```[\s\S]*?```/g, ' ')
@@ -1361,7 +1394,7 @@ function createTicketService({
         result: entry.result,
       });
       applyHumanStatus(entry, actorFor(actor), {
-        headline: '已完成',
+        headline: progressHeadline(input.headline, entry.result),
         detail: entry.result,
         next: '可以查看最终结果；如有问题可以继续提交补充工单。',
       });
@@ -1442,7 +1475,10 @@ function createTicketService({
     ) {
       throw new Error('session is not bound to this ticket');
     }
-    const headline = text(input.headline || input.title, 300) || '进展更新';
+    const headline = progressHeadline(
+      input.headline || input.title,
+      input.summary || input.text
+    );
     const summary = text(input.summary || input.text, 4000);
     if (!summary) throw new Error('progress summary is required');
     const wantedStatus = ['in_progress', 'review', 'blocked'].includes(

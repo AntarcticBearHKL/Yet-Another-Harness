@@ -2484,6 +2484,45 @@ function workspaceReportTime(at) {
   });
 }
 
+const GENERIC_PROGRESS_HEADLINES = new Set([
+  '已完成',
+  '完成',
+  '进行中',
+  '处理中',
+  '分析中',
+  '执行中',
+  '复审中',
+  '验收中',
+  '待处理',
+  '等待中',
+  '未开始',
+  '已提交',
+]);
+
+function workspaceFirstProgressSentence(value, limit = 160) {
+  const plain = String(value || '')
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/^#{1,6}.*$/gm, ' ')
+    .replace(/[*_~`>]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const sentence = (
+    plain.match(/^[\s\S]*?[。！？.!?](?:\s|$)/)?.[0] || plain
+  ).trim();
+  return sentence.length > limit ? `${sentence.slice(0, limit)}…` : sentence;
+}
+
+function workspaceProgressHeadline(ticket, fallback = '') {
+  const headline = String(ticket?.statusHeadline || '').trim();
+  const bare = headline.replace(/[。.!！]+$/, '').trim();
+  if (headline && !GENERIC_PROGRESS_HEADLINES.has(bare)) return headline;
+  return (
+    workspaceFirstProgressSentence(ticket?.statusDetail) ||
+    headline ||
+    fallback
+  );
+}
+
 function workspaceReportCategory(report) {
   const value = String(report?.category || '').trim().toLowerCase();
   if (value === 'process' || value === 'progress' || value === 'report') {
@@ -3255,11 +3294,10 @@ function workspaceHomePage(manager) {
       title.title = ticket.title || '';
       card.append(title);
 
-      const statusLine = ticket.statusHeadline
-        ? ticket.statusHeadline
-        : row.latest
-          ? workspaceHomeItemTitle(row.latest)
-          : '还没有进展';
+      const statusLine = workspaceProgressHeadline(
+        ticket,
+        row.latest ? workspaceHomeItemTitle(row.latest) : '还没有进展'
+      );
       card.append(
         el(
           'span',
@@ -6580,10 +6618,11 @@ function handleTicketNotification(event) {
   }
   if (!previous || previous === ticket.status) return;
   if (ticket.status === 'done') {
+    const progress = workspaceProgressHeadline(ticket);
     notifyUser({
       key: `ticket:${ticket.id}:done`,
       title: `${ticket.key || '工单'} 已完成`,
-      body: `${ticket.title || ''}${ticket.statusHeadline ? ` · ${ticket.statusHeadline}` : ''}`,
+      body: `${ticket.title || ''}${progress ? ` · ${progress}` : ''}`,
       tone: 'success',
       action: () => jumpToTicket(ticket),
     });
@@ -6591,7 +6630,10 @@ function handleTicketNotification(event) {
     notifyUser({
       key: `ticket:${ticket.id}:blocked`,
       title: `${ticket.key || '工单'} 被阻塞`,
-      body: ticket.statusHeadline || ticket.title || '需要你确认下一步。',
+      body: workspaceProgressHeadline(
+        ticket,
+        ticket.title || '需要你确认下一步。'
+      ),
       tone: 'warning',
       action: () => jumpToTicket(ticket),
     });

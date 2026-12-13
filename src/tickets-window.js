@@ -89,6 +89,43 @@ function text(value, fallback = '—') {
   return raw || fallback;
 }
 
+const GENERIC_PROGRESS_HEADLINES = new Set([
+  '已完成',
+  '完成',
+  '进行中',
+  '处理中',
+  '分析中',
+  '执行中',
+  '复审中',
+  '验收中',
+  '待处理',
+  '等待中',
+  '未开始',
+  '已提交',
+]);
+
+function firstProgressSentence(value, limit = 160) {
+  const plain = String(value || '')
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/^#{1,6}.*$/gm, ' ')
+    .replace(/[*_~`>]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const sentence = (
+    plain.match(/^[\s\S]*?[。！？.!?](?:\s|$)/)?.[0] || plain
+  ).trim();
+  return sentence.length > limit ? `${sentence.slice(0, limit)}…` : sentence;
+}
+
+function progressHeadline(ticket, fallback = '') {
+  const headline = String(ticket?.statusHeadline || '').trim();
+  const bare = headline.replace(/[。.!！]+$/, '').trim();
+  if (headline && !GENERIC_PROGRESS_HEADLINES.has(bare)) return headline;
+  return (
+    firstProgressSentence(ticket?.statusDetail) || headline || fallback
+  );
+}
+
 function dateText(value) {
   const stamp = Number(value);
   if (!Number.isFinite(stamp) || stamp <= 0) return '';
@@ -340,7 +377,7 @@ function renderTicketRow(ticket) {
 
   const meta = el('div', 'ticket-row-meta');
   const headline =
-    String(ticket.statusHeadline || '').trim() ||
+    progressHeadline(ticket) ||
     (ticket.status === 'draft' ? '等待提交需求' : '');
   if (headline) {
     meta.append(
@@ -731,7 +768,7 @@ function renderTicket(ticket) {
   }
   const progressLine = document.getElementById('ticket-progress-line');
   if (progressLine) {
-    const headline = String(ticket.statusHeadline || '').trim();
+    const headline = progressHeadline(ticket);
     const text =
       headline ||
       (ticket.status === 'draft' ? '等待提交需求' : '');
