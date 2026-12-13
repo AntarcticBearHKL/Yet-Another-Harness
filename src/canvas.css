@@ -2966,6 +2966,34 @@ body.workspace-home .workspace-main {
   box-sizing: border-box;
 }
 
+.workspace-home-search {
+  flex: none;
+  padding: 0 0 4px;
+}
+
+.workspace-home-search-input {
+  width: 100%;
+  height: 38px;
+  box-sizing: border-box;
+  padding: 0 2px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  outline: none;
+}
+
+.workspace-home-search-input::placeholder {
+  color: var(--faint);
+}
+
+.workspace-home-search-input:focus {
+  border-bottom-color: rgba(185, 111, 61, 0.48);
+}
+
 .workspace-home-context {
   flex: none;
   min-height: 0;

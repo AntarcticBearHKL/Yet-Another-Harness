@@ -2230,8 +2230,7 @@ async function openManagerDraftTicket(managerId) {
 }
 
 const WORKSPACE_TABS = [
-  { id: 'interactions', label: '首页' },
-  { id: 'tickets', label: '工单' },
+  { id: 'interactions', label: '工单' },
   { id: 'tasks', label: '任务' },
   { id: 'git', label: 'Git' },
   { id: 'background', label: '后台任务' },
@@ -2344,6 +2343,7 @@ function workspaceSetTab(tab, manager) {
   canvasState.workspaceTicketId = null;
   canvasState.workspaceTaskId = null;
   canvasState.workspaceDetailTab = 'overview';
+  if (next === 'interactions') canvasState.homeTicketId = null;
   for (const button of canvasDom.nodes?.querySelectorAll(
     '.workspace-project-tool[data-tab]'
   ) || []) {
@@ -2355,7 +2355,7 @@ function workspaceSetTab(tab, manager) {
     return;
   }
   const systemNodes = canvasState.workspaceContext?.systemNodes || [];
-  if (next === 'tickets' || next === 'tasks' || next === 'background') {
+  if (next === 'tasks' || next === 'background') {
     setWorkspaceComposerVisible(list.parentElement, manager, false);
     list.classList.remove('has-inline');
     canvasState.inlineDetailOpen = false;
@@ -2413,7 +2413,7 @@ function workspaceDetailTabBar(kind) {
     '返回'
   );
   back.type = 'button';
-  back.title = kind === 'ticket' ? '返回工单列表' : '返回任务列表';
+  back.title = kind === 'ticket' ? '返回工单' : '返回任务列表';
   back.setAttribute('aria-label', back.title);
   back.addEventListener('click', () => {
     if (kind === 'ticket') workspaceCloseTicket();
@@ -3178,19 +3178,36 @@ function refreshWorkspaceHomeFeed() {
 
 function workspaceHomePage(manager) {
   const page = el('div', 'workspace-home-page');
+  const searchWrap = el('div', 'workspace-home-search');
+  const searchInput = document.createElement('input');
+  searchInput.type = 'search';
+  searchInput.className = 'workspace-home-search-input';
+  searchInput.placeholder = '搜索工单：标题、编号、状态…';
+  searchInput.autocomplete = 'off';
+  searchInput.spellcheck = false;
+  searchWrap.append(searchInput);
   const pendingHost = el('div', 'workspace-home-questions-host');
   const contextHost = el('div', 'workspace-home-context');
   const feed = el('div', 'workspace-home-feed');
   const feedWrap = el('div', 'workspace-home-feed-wrap');
   feedWrap.append(feed);
-  page.append(pendingHost, contextHost, feedWrap);
+  page.append(searchWrap, pendingHost, contextHost, feedWrap);
 
+  let ticketQuery = '';
+  let searchTimer = null;
   let signature = '';
   let pendingSignature = '';
   let lastSelection = null;
   let loading = false;
   let gitWarmed = false;
   const openQuestionIds = new Set();
+  searchInput.addEventListener('input', () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+      ticketQuery = searchInput.value.trim().toLowerCase();
+      if (page.isConnected) void load();
+    }, 120);
+  });
   const categories = ['progress', 'report', 'question', 'process'];
   const reportNav = window.YahMountainNav?.attach({
     scroll: feed,
@@ -3281,6 +3298,14 @@ function workspaceHomePage(manager) {
   };
 
   const renderOverview = (rows) => {
+    if (rows.length === 0) {
+      if (ticketQuery) {
+        feed.append(
+          el('div', 'workspace-home-empty', '没有匹配的工单')
+        );
+      }
+      return;
+    }
     const list = el('div', 'workspace-home-ticket-list');
     for (const row of rows) {
       const ticket = row.ticket;
@@ -3328,9 +3353,7 @@ function workspaceHomePage(manager) {
       });
       list.append(card);
     }
-    if (rows.length > 0) {
-      feed.append(list);
-    }
+    feed.append(list);
   };
 
   const renderTicketFeed = (ticket, stats) => {
@@ -3514,6 +3537,7 @@ function workspaceHomePage(manager) {
 
       const next = JSON.stringify({
         selected: selectedTicket?.id || '',
+        query: ticketQuery,
         reports: items.map((report) => [
           report.id,
           report.ticketId,
@@ -3622,13 +3646,32 @@ function workspaceHomePage(manager) {
             taskLevel: matched.filter((item) => item.scope === 'task'),
           });
         }
+        const rowTime = (row) =>
+          Math.max(
+            row.latest?.at || 0,
+            row.ticket.statusAt || 0,
+            row.ticket.updatedAt || 0
+          );
         const rows = [...statsByTicket.values()].sort(
-          (left, right) =>
-            right.unread - left.unread ||
-            (right.latest?.at || 0) - (left.latest?.at || 0) ||
-            (right.ticket.updatedAt || 0) -
-              (left.ticket.updatedAt || 0)
+          (left, right) => rowTime(right) - rowTime(left)
         );
+        const visibleRows = ticketQuery
+          ? rows.filter((row) => {
+              const ticket = row.ticket;
+              return [
+                ticket.key,
+                ticket.title,
+                ticket.statusHeadline,
+                ticket.statusDetail,
+                workspaceTicketStatusLabel(ticket.status),
+                ticket.architect?.title,
+                row.latest ? workspaceHomeItemTitle(row.latest) : '',
+              ]
+                .join(' ')
+                .toLowerCase()
+                .includes(ticketQuery);
+            })
+          : rows;
 
         const selection = selectedTicket?.id || null;
         const selectionChanged = selection !== lastSelection;
@@ -3639,11 +3682,12 @@ function workspaceHomePage(manager) {
           hadContent &&
           feed.scrollHeight - feed.scrollTop - feed.clientHeight < 48;
         feed.replaceChildren();
+        searchWrap.style.display = selectedTicket ? 'none' : '';
         renderHomeContext(selectedTicket, tickets, statsByTicket);
         if (selectedTicket) {
           renderTicketFeed(selectedTicket, statsByTicket.get(selectedTicket.id));
         } else {
-          renderOverview(rows);
+          renderOverview(visibleRows);
         }
         if (selectionChanged) feed.scrollTop = 0;
         else if (wasAtBottom) feed.scrollTop = feed.scrollHeight;
@@ -4831,6 +4875,12 @@ async function ensureWorkspaceTabContent(manager, systemNodes) {
 }
 
 function workspaceMain(manager, project, systemNodes) {
+  if (
+    canvasState.workspacePage === 'tickets' &&
+    !canvasState.workspaceTicketId
+  ) {
+    canvasState.workspacePage = 'interactions';
+  }
   const column = el('section', 'canvas-manager-column workspace-main');
   column.dataset.column = 'middle';
   const list = el(
@@ -4866,7 +4916,8 @@ function workspaceMain(manager, project, systemNodes) {
     return column;
   }
   if (
-    canvasState.workspacePage === 'tickets' ||
+    (canvasState.workspacePage === 'tickets' &&
+      canvasState.workspaceTicketId) ||
     canvasState.workspacePage === 'tasks'
   ) {
     column.append(list);
@@ -6288,6 +6339,7 @@ function bindCanvasEvents() {
 function workspaceOpenTicket(ticketId) {
   const id = String(ticketId || '').trim();
   if (!id) return;
+  canvasState.homeTicketId = id;
   if (
     canvasState.workspacePage === 'tickets' &&
     canvasState.workspaceTicketId === id
@@ -6302,7 +6354,7 @@ function workspaceOpenTicket(ticketId) {
 }
 
 function workspaceCloseTicket() {
-  canvasState.workspacePage = 'tickets';
+  canvasState.workspacePage = 'interactions';
   canvasState.workspaceTicketId = null;
   canvasState.workspaceDetailTab = 'overview';
   canvasState.workspaceTabMotion = 'back';
@@ -6541,8 +6593,8 @@ function scrollToPendingNode(nodeId, attempt = 0) {
 function jumpToPending(nodeId, ticketId = '') {
   const manager = currentNotificationManager();
   if (!manager) return;
-  if (ticketId) canvasState.homeTicketId = ticketId;
   workspaceSetTab('interactions', manager);
+  if (ticketId) canvasState.homeTicketId = ticketId;
   refreshWorkspaceHomeFeed();
   scrollToPendingNode(nodeId);
 }
@@ -6550,8 +6602,8 @@ function jumpToPending(nodeId, ticketId = '') {
 function jumpToTicket(ticket) {
   const manager = currentNotificationManager();
   if (!manager || !ticket?.id) return;
-  canvasState.homeTicketId = ticket.id;
   workspaceSetTab('interactions', manager);
+  canvasState.homeTicketId = ticket.id;
   refreshWorkspaceHomeFeed();
   setTimeout(() => {
     document
@@ -6577,8 +6629,8 @@ function openReportNotification(report) {
   if (!report?.id) return;
   const manager = currentNotificationManager();
   if (!manager) return;
-  if (report.ticketId) canvasState.homeTicketId = report.ticketId;
   workspaceSetTab('interactions', manager);
+  if (report.ticketId) canvasState.homeTicketId = report.ticketId;
   refreshWorkspaceHomeFeed();
   revealReportCard(report.id);
 }
