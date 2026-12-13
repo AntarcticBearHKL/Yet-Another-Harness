@@ -3259,36 +3259,19 @@ function refreshWorkspaceHomeFeed() {
 
 function workspaceHomePage(manager) {
   const page = el('div', 'workspace-home-page');
-  const searchWrap = el('div', 'workspace-home-search');
-  const searchInput = document.createElement('input');
-  searchInput.type = 'search';
-  searchInput.className = 'workspace-home-search-input';
-  searchInput.placeholder = '搜索工单：标题、编号、状态…';
-  searchInput.autocomplete = 'off';
-  searchInput.spellcheck = false;
-  searchWrap.append(searchInput);
   const pendingHost = el('div', 'workspace-home-questions-host');
   const contextHost = el('div', 'workspace-home-context');
   const feed = el('div', 'workspace-home-feed');
   const feedWrap = el('div', 'workspace-home-feed-wrap');
   feedWrap.append(feed);
-  page.append(searchWrap, pendingHost, contextHost, feedWrap);
+  page.append(pendingHost, contextHost, feedWrap);
 
-  let ticketQuery = '';
-  let searchTimer = null;
   let signature = '';
   let pendingSignature = '';
   let lastSelection = null;
   let loading = false;
   let gitWarmed = false;
   const openQuestionIds = new Set();
-  searchInput.addEventListener('input', () => {
-    clearTimeout(searchTimer);
-    searchTimer = setTimeout(() => {
-      ticketQuery = searchInput.value.trim().toLowerCase();
-      if (page.isConnected) void load();
-    }, 120);
-  });
   const categories = ['progress', 'report', 'question', 'process'];
   const reportNav = window.YahMountainNav?.attach({
     scroll: feed,
@@ -3380,11 +3363,7 @@ function workspaceHomePage(manager) {
 
   const renderOverview = (rows) => {
     if (rows.length === 0) {
-      if (ticketQuery) {
-        feed.append(
-          el('div', 'workspace-home-empty', '没有匹配的工单')
-        );
-      }
+      feed.append(el('div', 'workspace-home-empty', '还没有工单'));
       return;
     }
     const list = el('div', 'workspace-home-ticket-list');
@@ -3616,7 +3595,6 @@ function workspaceHomePage(manager) {
 
       const next = JSON.stringify({
         selected: selectedTicket?.id || '',
-        query: ticketQuery,
         reports: items.map((report) => [
           report.id,
           report.ticketId,
@@ -3734,23 +3712,6 @@ function workspaceHomePage(manager) {
         const rows = [...statsByTicket.values()].sort(
           (left, right) => rowTime(right) - rowTime(left)
         );
-        const visibleRows = ticketQuery
-          ? rows.filter((row) => {
-              const ticket = row.ticket;
-              return [
-                ticket.key,
-                ticket.title,
-                ticket.statusHeadline,
-                ticket.statusDetail,
-                workspaceTicketStatusLabel(ticket.status),
-                ticket.architect?.title,
-                row.latest ? workspaceHomeItemTitle(row.latest) : '',
-              ]
-                .join(' ')
-                .toLowerCase()
-                .includes(ticketQuery);
-            })
-          : rows;
 
         const selection = selectedTicket?.id || null;
         const selectionChanged = selection !== lastSelection;
@@ -3761,12 +3722,11 @@ function workspaceHomePage(manager) {
           hadContent &&
           feed.scrollHeight - feed.scrollTop - feed.clientHeight < 48;
         feed.replaceChildren();
-        searchWrap.style.display = selectedTicket ? 'none' : '';
         renderHomeContext(selectedTicket, tickets, statsByTicket);
         if (selectedTicket) {
           renderTicketFeed(selectedTicket, statsByTicket.get(selectedTicket.id));
         } else {
-          renderOverview(visibleRows);
+          renderOverview(rows);
         }
         if (selectionChanged) feed.scrollTop = 0;
         else if (wasAtBottom) feed.scrollTop = feed.scrollHeight;
@@ -4888,13 +4848,6 @@ async function sendHomeRequirement(manager, input, send, status) {
     });
     if (input) input.value = '';
     if (input) input.style.height = 'auto';
-    const homeSearch = document.querySelector(
-      '.workspace-home-search-input'
-    );
-    if (homeSearch?.value) {
-      homeSearch.value = '';
-      homeSearch.dispatchEvent(new Event('input', { bubbles: true }));
-    }
     canvasState.homeTicketId = null;
     refreshWorkspaceHomeFeed();
     setTimeout(() => {

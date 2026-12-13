@@ -3038,42 +3038,14 @@ body.workspace-home .workspace-main {
   height: 100%;
   min-height: 0;
   overflow: hidden;
-  padding: 12px 14px 14px;
+  padding: 8px 14px 10px;
   box-sizing: border-box;
-}
-
-.workspace-home-search {
-  flex: none;
-  padding: 0 0 4px;
-}
-
-.workspace-home-search-input {
-  width: 100%;
-  height: 38px;
-  box-sizing: border-box;
-  padding: 0 2px;
-  border: 0;
-  border-bottom: 1px solid var(--line);
-  border-radius: 0;
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  font-size: 14px;
-  outline: none;
-}
-
-.workspace-home-search-input::placeholder {
-  color: var(--faint);
-}
-
-.workspace-home-search-input:focus {
-  border-bottom-color: rgba(185, 111, 61, 0.48);
 }
 
 .workspace-home-context {
   flex: none;
   min-height: 0;
-  padding: 0 0 8px;
+  padding: 0 0 5px;
 }
 
 .workspace-home-context:empty,
@@ -3085,7 +3057,7 @@ body.workspace-home .workspace-main {
   display: flex;
   align-items: baseline;
   gap: 10px;
-  padding: 2px 30px 10px 2px;
+  padding: 0 30px 6px 2px;
 }
 
 .workspace-home-section-title {
@@ -3213,18 +3185,18 @@ body.workspace-home .workspace-main {
 .workspace-home-ticket-list {
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  padding: 0 0 8px;
+  gap: 0;
+  padding: 0 0 4px;
 }
 
 .workspace-home-ticket-card {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 3px;
   width: 100%;
   min-width: 0;
   box-sizing: border-box;
-  padding: 14px 0;
+  padding: 8px 0;
   border: 0;
   border-bottom: 1px solid var(--line);
   border-radius: 0;
@@ -3249,7 +3221,7 @@ body.workspace-home .workspace-main {
   color: var(--text);
   font-size: 16px;
   font-weight: 400;
-  line-height: 1.3;
+  line-height: 1.2;
   letter-spacing: normal;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -3260,7 +3232,7 @@ body.workspace-home .workspace-main {
   color: var(--dim);
   font-size: 13px;
   font-weight: 400;
-  line-height: 1.5;
+  line-height: 1.3;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -3270,11 +3242,11 @@ body.workspace-home .workspace-main {
   align-items: baseline;
   justify-content: space-between;
   gap: 8px;
-  min-height: 13px;
+  min-height: 12px;
   color: var(--faint);
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 400;
-  line-height: 1.4;
+  line-height: 1.2;
 }
 
 .workspace-home-ticket-time {
@@ -3285,9 +3257,9 @@ body.workspace-home .workspace-main {
 .workspace-home-status {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  margin: 2px 0 12px;
-  padding: 10px 0;
+  gap: 3px;
+  margin: 0 0 8px;
+  padding: 7px 0;
   border: 0;
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
@@ -3318,7 +3290,7 @@ body.workspace-home .workspace-main {
 .workspace-home-status-detail {
   color: var(--text-soft);
   font-size: 11.5px;
-  line-height: 1.65;
+  line-height: 1.45;
   white-space: pre-wrap;
 }
 
@@ -3407,7 +3379,7 @@ body.workspace-home .workspace-main {
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 0 58px 4px 0;
+  padding: 0 58px 2px 0;
 }
 
 .workspace-home-feed > * {
@@ -3422,8 +3394,8 @@ body.workspace-home .workspace-main {
 }
 
 .workspace-home-feed .workspace-report-card {
-  gap: 5px;
-  padding: 13px 4px;
+  gap: 3px;
+  padding: 9px 4px;
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -3512,8 +3484,8 @@ body.workspace-home .workspace-main {
 .workspace-feed-question > summary {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  padding: 13px 4px;
+  gap: 3px;
+  padding: 9px 4px;
   list-style: none;
   cursor: pointer;
 }
@@ -3590,7 +3562,7 @@ body.workspace-home .workspace-main {
   display: flex;
   flex: none;
   flex-direction: column;
-  padding: 8px 14px 14px;
+  padding: 4px 14px 10px;
   background: transparent;
 }
 
@@ -3598,7 +3570,7 @@ body.workspace-home .workspace-main {
   display: flex;
   align-items: flex-end;
   gap: 8px;
-  padding: 8px 2px;
+  padding: 5px 2px;
   border: 0;
   border-bottom: 1px solid var(--line);
   border-radius: 0;
@@ -3607,16 +3579,16 @@ body.workspace-home .workspace-main {
 
 .workspace-home-composer-input {
   flex: 1;
-  min-height: 38px;
-  max-height: 132px;
+  min-height: 34px;
+  max-height: 110px;
   box-sizing: border-box;
-  padding: 8px 0;
+  padding: 6px 0;
   border: 0;
   background: transparent;
   color: var(--text);
   font: inherit;
   font-size: 14.5px;
-  line-height: 1.5;
+  line-height: 1.45;
   outline: none;
   resize: none;
 }
