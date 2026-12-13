@@ -1225,20 +1225,24 @@ async function loadThinkingPanel(ticket) {
     const previousScrollTop = host.scrollTop;
     const atBottom =
       host.scrollHeight - host.scrollTop - host.clientHeight < 48;
-    host.dataset.signature = signature;
     host.dataset.rendering = '1';
     const token = ++thinkingRenderToken;
-    clear(host);
+    // Build the next transcript off-screen and swap it in at the end. Clearing
+    // the live host first makes the whole panel blink while a long thinking
+    // log is re-rendered (for example during the manager -> architect handoff).
+    const next = document.createDocumentFragment();
 
-    host.append(renderThinkingContext('项目经理', managerInfo));
+    next.append(renderThinkingContext('项目经理', managerInfo));
     if (messages.length === 0) {
-      host.append(
+      next.append(
         el(
           'div',
           'tickets-empty',
           '还没有思考。从首页发起需求后，项目经理和架构师的完整思考会显示在这里。'
         )
       );
+      host.replaceChildren(next);
+      host.dataset.signature = signature;
       host.dataset.rendering = '0';
       return;
     }
@@ -1267,15 +1271,17 @@ async function loadThinkingPanel(ticket) {
       for (; cursor < end; cursor += 1) {
         const item = queue[cursor];
         if (item.kind === 'context') {
-          host.append(renderThinkingContext('架构师', architectInfo));
+          next.append(renderThinkingContext('架构师', architectInfo));
         } else {
-          renderThinkingMessage(host, item.message, item.index);
+          renderThinkingMessage(next, item.message, item.index);
         }
       }
       if (cursor < queue.length) {
         requestAnimationFrame(flush);
         return;
       }
+      host.replaceChildren(next);
+      host.dataset.signature = signature;
       host.dataset.rendering = '0';
       host.scrollTop = atBottom ? host.scrollHeight : previousScrollTop;
     };
