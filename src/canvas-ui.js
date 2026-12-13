@@ -3343,9 +3343,11 @@ function workspaceHomePage(manager) {
       }
       card.append(foot);
       card.addEventListener('click', () => {
-        canvasState.homeTicketId = ticket.id;
-        feed.scrollTop = 0;
-        void load();
+        if (typeof window.yahOpenTicket === 'function') {
+          window.yahOpenTicket(ticket.id);
+        } else {
+          openTicketDetailWindow(ticket.id, manager.id);
+        }
       });
       list.append(card);
     }
@@ -4837,7 +4839,9 @@ async function ensureWorkspaceTabContent(manager, systemNodes) {
     const src = canvasState.workspaceTicketId
       ? `/ticket.html?embed=1&ticketId=${encodeURIComponent(
           canvasState.workspaceTicketId
-        )}&managerId=${encodeURIComponent(manager.id)}`
+        )}&managerId=${encodeURIComponent(
+          manager.id
+        )}&tab=${encodeURIComponent(canvasState.workspaceDetailTab || 'overview')}`
       : `/tickets.html?embed=1&managerId=${encodeURIComponent(manager.id)}`;
     showInlineFrame(src);
     return;
@@ -6344,7 +6348,7 @@ function workspaceOpenTicket(ticketId) {
   }
   canvasState.workspacePage = 'tickets';
   canvasState.workspaceTicketId = id;
-  canvasState.workspaceDetailTab = 'overview';
+  canvasState.workspaceDetailTab = 'reports';
   canvasState.workspaceTabMotion = 'forward';
   workspaceRenderMain();
 }
@@ -6352,6 +6356,7 @@ function workspaceOpenTicket(ticketId) {
 function workspaceCloseTicket() {
   canvasState.workspacePage = 'interactions';
   canvasState.workspaceTicketId = null;
+  canvasState.homeTicketId = null;
   canvasState.workspaceDetailTab = 'overview';
   canvasState.workspaceTabMotion = 'back';
   workspaceRenderMain();

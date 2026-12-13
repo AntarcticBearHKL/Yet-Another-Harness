@@ -452,7 +452,9 @@ async function loadTickets() {
 /* Ticket detail                                                       */
 /* ------------------------------------------------------------------ */
 
-let currentTicket = null;let activeTab = 'overview';
+let currentTicket = null;
+const initialTab = String(params.get('tab') || '').trim();
+let activeTab = DETAIL_TABS.has(initialTab) ? initialTab : 'overview';
 let detailSignature = '';
 let thinkingRenderToken = 0;
 const panelDirty = {
@@ -1368,6 +1370,7 @@ function initTicket() {
     if (title) title.textContent = '缺少 ticketId';
     return;
   }
+  setTab(activeTab);
   void loadTicket();
   setInterval(() => void loadTicket(), 2000);
   setInterval(() => {
