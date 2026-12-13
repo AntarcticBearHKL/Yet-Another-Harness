@@ -2318,6 +2318,7 @@ body.workspace-home .canvas-manager-group {
   box-shadow: none !important;
   overflow: hidden !important;
   color: var(--text);
+  cursor: default;
 }
 
 body.workspace-home .canvas-manager-group.workspace-group {
