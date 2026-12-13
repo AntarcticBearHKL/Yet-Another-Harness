@@ -47,12 +47,8 @@ window.addEventListener('message', (event) => {
   pageActive = active;
   if (!active) return;
   postDetailTabState();
-  if (currentTicket) {
-    void loadTicket();
-    if (activeTab === 'thinking') void loadThinkingPanel(currentTicket);
-  } else {
-    void loadTickets();
-  }
+  void loadTicket();
+  if (activeTab === 'thinking') void loadThinkingPanel(currentTicket);
 });
 
 function el(tag, className = '', text = '') {
