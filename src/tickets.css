@@ -32,10 +32,6 @@ body.embed-ticket-window .app-titlebar {
   display: none;
 }
 
-body.embed-ticket-window .tickets-shell {
-  padding-top: 14px;
-}
-
 .tickets-shell,
 .ticket-shell {
   flex: 1;
@@ -1573,7 +1569,7 @@ summary.convo-tool-head::-webkit-details-marker {
   flex: 1;
   flex-direction: column;
   min-height: 0;
-  padding: 20px 26px 30px;
+  padding: 20px 26px 36px;
   overflow: hidden;
 }
 
@@ -1581,7 +1577,7 @@ summary.convo-tool-head::-webkit-details-marker {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
   width: 100%;
   max-width: 1180px;
   min-height: 0;
