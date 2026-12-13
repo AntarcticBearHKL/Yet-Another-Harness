@@ -12,10 +12,8 @@ const { DEFAULT_AGENT_ID } = require('../src/agent-defaults');
 const attachments = require('../src/attachments');
 const tools = require('../src/tools');
 const processTools = require('../src/tools/process');
-const worknodeTools = require('../src/tools/worknode');
 const { createCanvasStore } = require('../src/canvas-store');
 const runner = require('./runner');
-const llm = require('./llm');
 const usage = require('./usage');
 const { McpManager } = require('./mcp/manager');
 const { createSkillService } = require('./skills');
@@ -41,21 +39,38 @@ const ASSETS_DIR = path.join(ROOT, 'assets');
 attachments.init(path.join(DATA_DIR, 'attachments'));
 const gitWorktrees = createGitWorktreeService();
 
-function ensureChatGitRepos(chats) {
+function chatDirectories(chats) {
   const directories = new Set();
   for (const project of chats?.projects || []) {
     for (const directory of project.directories || []) {
-      directories.add(directory);
+      const target = String(directory || '').trim();
+      if (target) directories.add(target);
     }
   }
   for (const session of chats?.sessions || []) {
     if (session.nodeRole !== 'manager') continue;
     for (const directory of session.nodeConfig?.directories || []) {
-      directories.add(directory);
+      const target = String(directory || '').trim();
+      if (target) directories.add(target);
     }
   }
-  ensureYahDirs([...directories]);
-  gitWorktrees.ensureRepositories([...directories]);
+  return [...directories];
+}
+
+let gitRepoSignature = '';
+let gitRepoTimer = null;
+
+function scheduleEnsureChatGitRepos(chats) {
+  const directories = chatDirectories(chats);
+  const signature = directories.slice().sort().join('\n');
+  if (signature === gitRepoSignature) return;
+  gitRepoSignature = signature;
+  clearTimeout(gitRepoTimer);
+  gitRepoTimer = setTimeout(() => {
+    gitRepoTimer = null;
+    ensureYahDirs(directories);
+    gitWorktrees.ensureRepositories(directories);
+  }, 150);
 }
 
 const canvasStore = createCanvasStore(path.join(DATA_DIR, 'canvas.json'));
@@ -85,18 +100,6 @@ const systemNodeService = createSystemNodeService({
   store,
   runner,
   canvasStore,
-  createWorkNode: (manager, options) =>
-    worknodeTools.createManagedWorkNode(manager, options),
-  createEngineer: (manager, index) =>
-    worknodeTools.createGroupEngineer(manager, index),
-  closeEngineer: (manager, id) =>
-    worknodeTools.worknodeClose({ id }, { sessionId: manager.id }),
-  ensureWorktree: (manager, session) =>
-    worknodeTools.ensureSessionWorktree(manager, session),
-  prepareTestWorktree: gitWorktrees.prepareTestWorktree,
-  commitWorktree: gitWorktrees.commitWorktree,
-  branchSummary: gitWorktrees.branchSummary,
-  getAgent: (agentId) => getAgent(agentId),
   ticketForSession: (session) => ticketService?.ticketForSession(session),
   notify: (event) => runner.publishGlobal(event),
 });
@@ -121,9 +124,6 @@ tools.configure({
   systemNodeService,
   ticketService,
   knowledgeService,
-  mergeTaskBranches: gitWorktrees.mergeBranches,
-  prepareWorktree: gitWorktrees.prepareWorktree,
-  branchSummary: gitWorktrees.branchSummary,
   store,
   canvasStore,
   runner,
@@ -181,6 +181,20 @@ const MIME = {
   '.woff': 'font/woff',
   '.woff2': 'font/woff2',
 };
+
+function systemNodeSummary(node) {
+  const payload = node?.payload || {};
+  return {
+    ...node,
+    payload: {
+      ...payload,
+      steps: [],
+      humanReport: undefined,
+      reportMarkdown: undefined,
+      jobs: Array.isArray(payload.jobs) ? [] : undefined,
+    },
+  };
+}
 
 function sendJson(res, status, data) {
   const body = JSON.stringify(data);
@@ -299,7 +313,6 @@ function settingsView() {
     hasApiKey,
     apiKey: '',
     reasoningEffort: normalizeReasoningEffort(settings.reasoningEffort),
-    sessionModels: {},
   };
 }
 
@@ -394,6 +407,56 @@ function watchManagerReply(session, runId, agentSeq, ticket) {
   });
 }
 
+function taskReportsFor(ticket, task, summary) {
+  return (ticket.reports || [])
+    .filter((report) => {
+      const scope =
+        report.scope || (report.actor?.role === 'task' ? 'task' : 'ticket');
+      return (
+        scope === 'task' &&
+        (report.taskId === task.id ||
+          report.actor?.sessionId === task.sessionId)
+      );
+    })
+    .map((report) => ({
+      ...report,
+      ...(summary ? { summary: undefined, note: undefined } : {}),
+      scope: 'task',
+      excerpt: report.excerpt || reportExcerpt(report.summary),
+    }));
+}
+
+function taskView(ticket, task, summary = false) {
+  const base = {
+    id: task.id,
+    ticketId: ticket.id,
+    ticketKey: ticket.key,
+    ticketTitle: ticket.title,
+    ticketStatus: ticket.status,
+    title: task.title,
+    status: task.status,
+    agentId: task.agentId,
+    agentName: task.agentName,
+    sessionId: task.sessionId,
+    runs: Array.isArray(task.runs) ? task.runs.length : 0,
+    createdAt: task.createdAt,
+    updatedAt: task.updatedAt,
+    startedAt: task.startedAt,
+    doneAt: task.doneAt,
+  };
+  if (summary) return base;
+  return {
+    ...base,
+    prompt: task.prompt,
+    acceptance: task.acceptance,
+    reason: task.reason,
+    result: task.result,
+    branches: Array.isArray(task.branches) ? task.branches : [],
+    directories: Array.isArray(task.directories) ? task.directories : [],
+    reports: taskReportsFor(ticket, task, false),
+  };
+}
+
 function handleApi(req, res, url) {
   const { pathname } = url;
 
@@ -484,7 +547,6 @@ function handleApi(req, res, url) {
             body.reasoningEffort
           );
         }
-        next.sessionModels = {};
         store.saveSettings(next);
         sendJson(res, 200, settingsView());
       })
@@ -494,45 +556,24 @@ function handleApi(req, res, url) {
     return true;
   }
 
-  if (req.method === 'GET' && pathname === '/api/llm-config') {
-    try {
-      sendJson(res, 200, llm.view());
-    } catch (error) {
-      sendJson(res, 500, {
-        ok: false,
-        error: error instanceof Error ? error.message : String(error),
-      });
-    }
-    return true;
-  }
-
-  if (req.method === 'PUT' && pathname === '/api/llm-config') {
-    readJson(req)
-      .then((body) => sendJson(res, 200, llm.save(body)))
-      .catch((error) =>
-        sendJson(res, error.status || 400, {
-          ok: false,
-          error: error.message,
-        })
-      );
-    return true;
-  }
-
   if (req.method === 'GET' && pathname === '/api/chats') {
-    const chats = store.loadChats();
-    for (const session of chats.sessions) {
-      ensureAgentsMd(session, chats);
-    }
     const focusId = String(url.searchParams.get('focus') || '').trim();
+    const full = url.searchParams.get('full') === '1';
+    const summary =
+      url.searchParams.get('summary') === '1' || (!focusId && !full);
+    const chats = store.loadChats({
+      summary,
+      messageSessionId: focusId,
+    });
+    if (!summary) {
+      for (const session of chats.sessions) {
+        if (session.msgs.length === 0) continue;
+        ensureAgentsMd(session, chats);
+      }
+    }
     const focusApplied =
       Boolean(focusId) &&
       chats.sessions.some((session) => session.id === focusId);
-    if (focusApplied) {
-      for (const session of chats.sessions) {
-        if (session.id === focusId) continue;
-        session.msgs = [];
-      }
-    }
     sendJson(res, 200, { ...chats, focusApplied });
     return true;
   }
@@ -569,7 +610,7 @@ function handleApi(req, res, url) {
       .then((body) => {
         store.saveStructure(body);
         sendJson(res, 200, { ok: true });
-        setTimeout(() => ensureChatGitRepos(store.loadChats()), 50);
+        scheduleEnsureChatGitRepos(body);
       })
       .catch((error) =>
         sendJson(res, error.status || 400, { error: error.message })
@@ -679,6 +720,26 @@ function handleApi(req, res, url) {
     }
     sendJson(res, 200, { ok: true, ...description });
     return true;
+  }
+
+  {
+    const requestMatch = pathname.match(
+      /^\/api\/sessions\/([^/]+)\/messages\/(\d+)\/requests\/(\d+)$/
+    );
+    if (req.method === 'GET' && requestMatch) {
+      const sessionId = decodeURIComponent(requestMatch[1]);
+      const request = store.getChatRequest(
+        sessionId,
+        Number(requestMatch[2]),
+        Number(requestMatch[3])
+      );
+      if (!request) {
+        sendJson(res, 404, { error: 'request not found' });
+        return true;
+      }
+      sendJson(res, 200, { ok: true, request });
+      return true;
+    }
   }
 
   if (req.method === 'GET' && pathname.startsWith('/api/sessions/')) {
@@ -867,31 +928,6 @@ function handleApi(req, res, url) {
     return true;
   }
 
-  if (req.method === 'POST' && pathname === '/api/skills/resolve') {
-    readJson(req)
-      .then(async (body) => {
-        const sessionId = String(body?.sessionId || '');
-        const allowed = sessionAllowedSkills(sessionId);
-        const requested = Array.isArray(body?.skills)
-          ? body.skills.filter((skill) => {
-              if (!allowed) return true;
-              const id = String(skill?.id || '');
-              return (
-                id.startsWith('system:') ||
-                allowed.includes(id)
-              );
-            })
-          : [];
-        const result = await skillService.resolveMany(
-          requested,
-          sessionMcpDisabled(sessionId)
-        );
-        sendJson(res, 200, { ok: true, ...result });
-      })
-      .catch((error) => sendJson(res, 400, { error: error.message }));
-    return true;
-  }
-
   if (req.method === 'POST' && pathname === '/api/send') {
     readJson(req)
       .then(async (body) => {
@@ -1014,7 +1050,10 @@ function handleApi(req, res, url) {
 
   if (req.method === 'GET' && pathname === '/api/system-nodes') {
     const managerId = String(url.searchParams.get('managerId') || '');
-    sendJson(res, 200, { nodes: systemNodeService.list(managerId) });
+    const summary = url.searchParams.get('summary') === '1';
+    let nodes = systemNodeService.list(managerId);
+    if (summary) nodes = nodes.map(systemNodeSummary);
+    sendJson(res, 200, { nodes });
     return true;
   }
 
@@ -1022,9 +1061,7 @@ function handleApi(req, res, url) {
     const nodeId = decodeURIComponent(
       pathname.slice('/api/system-nodes/'.length)
     );
-    const node = systemNodeService
-      .list()
-      .find((item) => item.id === nodeId);
+    const node = systemNodeService.get(nodeId);
     if (!node) {
       sendJson(res, 404, { error: 'system node not found' });
       return true;
@@ -1061,11 +1098,6 @@ function handleApi(req, res, url) {
     return true;
   }
 
-  if (req.method === 'POST' && pathname === '/api/agents') {
-    sendJson(res, 403, { error: 'agent profiles are read-only' });
-    return true;
-  }
-
   if (req.method === 'GET' && pathname === '/api/catalog') {
     void mcpManager.ensureConnections();
     const allTools = tools.definitions();
@@ -1093,30 +1125,6 @@ function handleApi(req, res, url) {
 
   if (req.method === 'GET' && pathname === '/api/mcp/events') {
     openMcpEventStream(req, res);
-    return true;
-  }
-
-  if (req.method === 'POST' && pathname === '/api/mcp/reload') {
-    mcpManager
-      .reload()
-      .then((state) => sendJson(res, 200, state))
-      .catch((error) => sendJson(res, 400, { error: error.message }));
-    return true;
-  }
-
-  if (req.method === 'POST' && pathname === '/api/mcp/servers') {
-    readJson(req)
-      .then((body) => {
-        if (typeof body?.json === 'string' && body.json.trim()) {
-          sendJson(res, 200, mcpManager.importServers(body.json));
-          return;
-        }
-        const input = body?.server && typeof body.server === 'object'
-          ? body.server
-          : body;
-        sendJson(res, 200, mcpManager.addServer(input));
-      })
-      .catch((error) => sendJson(res, error.status || 400, { error: error.message }));
     return true;
   }
 
@@ -1236,18 +1244,7 @@ function handleApi(req, res, url) {
     const summary = url.searchParams.get('summary') === '1';
     let systemNodes = systemNodeService.list();
     if (summary) {
-      systemNodes = systemNodes.map((node) => {
-        const payload = node.payload || {};
-        return {
-          ...node,
-          payload: {
-            ...payload,
-            steps: [],
-            humanReport: undefined,
-            reportMarkdown: undefined,
-          },
-        };
-      });
+      systemNodes = systemNodes.map(systemNodeSummary);
     }
     sendJson(res, 200, {
       ...canvasStore.state(),
@@ -1336,50 +1333,30 @@ function handleApi(req, res, url) {
     return true;
   }
 
+  if (req.method === 'GET' && pathname.startsWith('/api/tasks/')) {
+    const taskId = decodeURIComponent(
+      pathname.slice('/api/tasks/'.length)
+    );
+    for (const ticket of ticketService.list()) {
+      const task = (ticket.tasks || []).find((item) => item.id === taskId);
+      if (!task) continue;
+      sendJson(res, 200, {
+        ok: true,
+        task: taskView(ticket, task, false),
+      });
+      return true;
+    }
+    sendJson(res, 404, { error: 'task not found' });
+    return true;
+  }
+
   if (req.method === 'GET' && pathname === '/api/tasks') {
     const managerId = String(url.searchParams.get('managerId') || '');
+    const summary = url.searchParams.get('full') !== '1';
     const tasks = [];
     for (const ticket of ticketService.list(managerId)) {
       for (const task of ticket.tasks || []) {
-        tasks.push({
-          id: task.id,
-          ticketId: ticket.id,
-          ticketKey: ticket.key,
-          ticketTitle: ticket.title,
-          ticketStatus: ticket.status,
-          title: task.title,
-          status: task.status,
-          agentId: task.agentId,
-          agentName: task.agentName,
-          sessionId: task.sessionId,
-          prompt: task.prompt,
-          acceptance: task.acceptance,
-          reason: task.reason,
-          result: task.result,
-          branches: Array.isArray(task.branches) ? task.branches : [],
-          directories: Array.isArray(task.directories) ? task.directories : [],
-          reports: (ticket.reports || [])
-            .filter((report) => {
-              const scope =
-                report.scope ||
-                (report.actor?.role === 'task' ? 'task' : 'ticket');
-              return (
-                scope === 'task' &&
-                (report.taskId === task.id ||
-                  report.actor?.sessionId === task.sessionId)
-              );
-            })
-            .map((report) => ({
-              ...report,
-              scope: 'task',
-              excerpt: report.excerpt || reportExcerpt(report.summary),
-            })),
-          runs: Array.isArray(task.runs) ? task.runs.length : 0,
-          createdAt: task.createdAt,
-          updatedAt: task.updatedAt,
-          startedAt: task.startedAt,
-          doneAt: task.doneAt,
-        });
+        tasks.push(taskView(ticket, task, summary));
       }
     }
     tasks.sort((left, right) => (right.updatedAt || 0) - (left.updatedAt || 0));
@@ -1410,13 +1387,18 @@ function handleApi(req, res, url) {
 
   if (req.method === 'GET' && pathname === '/api/tickets') {
     const managerId = String(url.searchParams.get('managerId') || '');
+    const summary = url.searchParams.get('summary') === '1';
     const tickets = ticketService.list(managerId).map((ticket) => ({
       id: ticket.id,
       key: ticket.key,
       title: ticket.title,
       titlePending: ticket.titlePending === true,
-      description: ticket.description,
-      acceptance: ticket.acceptance,
+      ...(summary
+        ? {}
+        : {
+            description: ticket.description,
+            acceptance: ticket.acceptance,
+          }),
       status: ticket.status,
       progress: ticket.progress,
       priority: ticket.priority,
@@ -1457,8 +1439,44 @@ function handleApi(req, res, url) {
     return true;
   }
 
+  if (
+    req.method === 'GET' &&
+    pathname.startsWith('/api/reports/') &&
+    pathname !== '/api/reports/read'
+  ) {
+    const reportId = decodeURIComponent(
+      pathname.slice('/api/reports/'.length)
+    );
+    for (const ticket of ticketService.list()) {
+      const report = (ticket.reports || []).find(
+        (item) => item.id === reportId
+      );
+      if (!report) continue;
+      sendJson(res, 200, {
+        ok: true,
+        report: {
+          ...report,
+          scope:
+            report.scope ||
+            (report.actor?.role === 'task' ? 'task' : 'ticket'),
+          taskId: report.taskId || report.actor?.taskId || '',
+          excerpt: report.excerpt || reportExcerpt(report.summary),
+          managerId: ticket.managerId,
+          ticketId: ticket.id,
+          ticketKey: ticket.key,
+          ticketTitle: ticket.title,
+          ticketStatus: ticket.status,
+        },
+      });
+      return true;
+    }
+    sendJson(res, 404, { error: 'report not found' });
+    return true;
+  }
+
   if (req.method === 'GET' && pathname === '/api/reports') {
     const managerId = String(url.searchParams.get('managerId') || '');
+    const summary = url.searchParams.get('summary') === '1';
     const limit = Math.max(
       1,
       Math.min(200, Number(url.searchParams.get('limit')) || 60)
@@ -1468,9 +1486,14 @@ function handleApi(req, res, url) {
       for (const report of ticket.reports || []) {
         reports.push({
           ...report,
+          ...(summary ? { summary: undefined, note: undefined } : {}),
           scope: report.scope || (report.actor?.role === 'task' ? 'task' : 'ticket'),
           taskId: report.taskId || report.actor?.taskId || '',
-          excerpt: report.excerpt || reportExcerpt(report.summary),
+          excerpt:
+            report.excerpt ||
+            (summary
+              ? String(report.summary || '').slice(0, 180)
+              : reportExcerpt(report.summary)),
           managerId: ticket.managerId,
           ticketId: ticket.id,
           ticketKey: ticket.key,
@@ -1496,13 +1519,27 @@ function handleApi(req, res, url) {
       sendJson(res, 404, { error: 'ticket not found' });
       return true;
     }
+    const summary = url.searchParams.get('summary') === '1';
     const reports = (ticket.reports || []).map((report) => ({
       ...report,
+      ...(summary ? { summary: undefined, note: undefined } : {}),
       scope: report.scope || (report.actor?.role === 'task' ? 'task' : 'ticket'),
       taskId: report.taskId || report.actor?.taskId || '',
-      excerpt: report.excerpt || reportExcerpt(report.summary),
+      excerpt:
+        report.excerpt ||
+        (summary
+          ? String(report.summary || '').slice(0, 180)
+          : reportExcerpt(report.summary)),
     }));
-    sendJson(res, 200, { ok: true, ticket: { ...ticket, reports } });
+    const tasks = (ticket.tasks || []).map((task) => {
+      if (!summary) return task;
+      const { prompt, acceptance, ...rest } = task;
+      return rest;
+    });
+    sendJson(res, 200, {
+      ok: true,
+      ticket: { ...ticket, reports, tasks },
+    });
     return true;
   }
 
@@ -1574,86 +1611,15 @@ function handleApi(req, res, url) {
         };
       })
       .sort((left, right) => (right.archivedAt || 0) - (left.archivedAt || 0));
-    const jobs = store.listArchivedJobs(ids);
     sendJson(res, 200, {
       session: { id: session.id, title: session.title },
       subagents,
-      jobs,
     });
-    return true;
-  }
-
-  if (req.method === 'GET' && pathname === '/api/archive/job') {
-    const sessionId = String(url.searchParams.get('sessionId') || '');
-    const jobId = String(url.searchParams.get('id') || '');
-    const session = sessionId ? store.getSession(sessionId) : null;
-    if (!session) {
-      sendJson(res, 404, { error: 'session not found' });
-      return true;
-    }
-    const job = jobId ? store.getArchivedJob(jobId) : null;
-    if (!job || !store.sessionSubtreeIds(sessionId).includes(job.sessionId)) {
-      sendJson(res, 404, { error: 'archived task not found' });
-      return true;
-    }
-    sendJson(res, 200, { job });
     return true;
   }
 
   if (req.method === 'GET' && pathname === '/api/background/events') {
     openBackgroundEventStream(req, res);
-    return true;
-  }
-
-  if (req.method === 'GET' && pathname === '/api/background') {
-    const sessionId = String(url.searchParams.get('sessionId') || '');
-    let projectId = String(url.searchParams.get('projectId') || '');
-    if (!projectId && sessionId) {
-      projectId = store.getSessionMeta(sessionId)?.projectId || '';
-    }
-    sendJson(res, 200, { jobs: processTools.listJobs(projectId) });
-    return true;
-  }
-
-  if (req.method === 'POST' && pathname === '/api/background/stop') {
-    readJson(req)
-      .then((body) => {
-        const sessionId = String(body?.sessionId || '');
-        let projectId = String(body?.projectId || '');
-        if (!projectId && sessionId) {
-          projectId = store.getSessionMeta(sessionId)?.projectId || '';
-        }
-        if (!projectId) {
-          sendJson(res, 400, { error: 'projectId is required' });
-          return;
-        }
-        const job = processTools.cancelJob(body?.id, projectId);
-        if (!job) {
-          sendJson(res, 404, { error: 'background task not found' });
-          return;
-        }
-        sendJson(res, 200, { ok: true, job: processTools.jobSummary(job) });
-      })
-      .catch((error) =>
-        sendJson(res, error.status || 400, { error: error.message })
-      );
-    return true;
-  }
-
-  if (req.method === 'POST' && pathname === '/api/background/stop-project') {
-    readJson(req)
-      .then((body) => {
-        const projectId = String(body?.projectId || '').trim();
-        if (!projectId) {
-          sendJson(res, 400, { error: 'projectId is required' });
-          return;
-        }
-        const cancelled = processTools.forgetJobsForProject(projectId);
-        sendJson(res, 200, { ok: true, cancelled });
-      })
-      .catch((error) =>
-        sendJson(res, error.status || 400, { error: error.message })
-      );
     return true;
   }
 
@@ -1671,16 +1637,6 @@ function handleApi(req, res, url) {
     sendJson(res, 200, {
       runId: runner.activeRunForSession(sessionId) || null,
     });
-    return true;
-  }
-
-  if (req.method === 'GET' && pathname === '/api/events/last') {
-    const sessionId = String(url.searchParams.get('sessionId') || '');
-    if (!sessionId) {
-      sendJson(res, 400, { error: 'sessionId is required' });
-      return true;
-    }
-    sendJson(res, 200, { seq: store.lastEventSeq(sessionId) });
     return true;
   }
 
@@ -1871,20 +1827,39 @@ function serveStatic(req, res, url) {
     return;
   }
 
-  fs.readFile(filePath, (error, data) => {
-    if (error) {
+  fs.stat(filePath, (statError, stat) => {
+    if (statError || !stat.isFile()) {
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
       res.end('not found');
       return;
     }
     const ext = path.extname(filePath).toLowerCase();
-    res.writeHead(200, {
+    const etag = `W/"${stat.size.toString(16)}-${Math.trunc(
+      stat.mtimeMs
+    ).toString(16)}"`;
+    const headers = {
       'Content-Type': MIME[ext] || 'application/octet-stream',
       'Cache-Control': ext === '.html' ? 'no-store' : 'no-cache',
+      ETag: etag,
+      'Last-Modified': stat.mtime.toUTCString(),
       'X-Content-Type-Options': 'nosniff',
+    };
+    if (req.headers['if-none-match'] === etag) {
+      res.writeHead(304, headers);
+      res.end();
+      return;
+    }
+    fs.readFile(filePath, (error, data) => {
+      if (error) {
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('not found');
+        return;
+      }
+      headers['Content-Length'] = data.length;
+      res.writeHead(200, headers);
+      if (req.method === 'HEAD') res.end();
+      else res.end(data);
     });
-    if (req.method === 'HEAD') res.end();
-    else res.end(data);
   });
 }
 
@@ -1982,7 +1957,7 @@ localServer.listen(LOCAL_PORT, HOST, () => {
   } catch (error) {
     console.error('cleanup orphans failed', error);
   }
-  setTimeout(() => ensureChatGitRepos(store.loadChats()), 1000);
+  setTimeout(() => scheduleEnsureChatGitRepos(store.loadChats({ summary: true })), 1000);
   systemNodeService.start();
   ticketService.start();
   fs.mkdirSync(DATA_DIR, { recursive: true });

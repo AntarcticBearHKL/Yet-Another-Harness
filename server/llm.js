@@ -3,10 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const store = require('../src/store');
-const {
-  normalizeConfig,
-  publicModels,
-} = require('../llm-gateway/src/config');
+const { normalizeConfig } = require('../llm-gateway/src/config');
 
 const FLASH_MODEL_ID = 'deepseek-v4.1-flash';
 const FLASH_MODEL_NAME = 'deepseek-v4.1-flash';
@@ -61,42 +58,15 @@ function syncConfigFile(file) {
   fs.writeFileSync(target, text, 'utf8');
 }
 
-function viewOf(config, file) {
-  return {
-    ok: true,
-    configFile: file,
-    models: publicModels(config),
-    routes: { ...config.routes },
-    defaultModel: config.defaultModel,
-    tasks: [...config.tasks],
-  };
-}
-
 function getConfig() {
   const file = configFile();
   syncConfigFile(file);
   return canonicalConfig();
 }
 
-function view() {
-  const file = configFile();
-  syncConfigFile(file);
-  return viewOf(canonicalConfig(), file);
-}
-
-function save() {
-  const file = configFile();
-  syncConfigFile(file);
-  return viewOf(canonicalConfig(), file);
-}
-
 module.exports = {
   configFile,
   getConfig,
-  view,
-  save,
   FLASH_MODEL_ID,
-  FLASH_MODEL_NAME,
   FLASH_PROVIDER,
-  FLASH_LABEL,
 };

@@ -70,16 +70,10 @@ function cacheDir(context, ...parts) {
   return dir;
 }
 
-function cacheFile(context, name) {
-  const dir = cacheDir(context);
-  return path.join(dir, String(name));
-}
-
 module.exports = {
   YAH_DIR,
   ensureYahDir,
   ensureYahDirs,
   firstExistingYah,
   cacheDir,
-  cacheFile,
 };

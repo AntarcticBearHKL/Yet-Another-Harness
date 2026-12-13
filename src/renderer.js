@@ -107,20 +107,6 @@ const dom = {
   webContentBody: $('web-content-body'),
   composerEffortRail: $('composer-effort-rail'),
   composerEffortLevel: $('composer-effort-level'),
-  modelPickerButton: $('model-picker-button'),
-  modelPickerValue: $('model-picker-value'),
-  modelMenu: $('model-menu'),
-  gatewayState: $('gateway-state'),
-  gatewayRoutes: $('gateway-routes'),
-  gatewayModelList: $('gateway-model-list'),
-  gatewayModelCount: $('gateway-model-count'),
-  gatewayModelLabel: $('gateway-model-label'),
-  gatewayModelProvider: $('gateway-model-provider'),
-  gatewayModelId: $('gateway-model-id'),
-  gatewayModelAdd: $('gateway-model-add'),
-  gatewaySave: $('gateway-save'),
-  gatewaySaveState: $('gateway-save-state'),
-  llmConfigFile: $('llm-config-file'),
   mcpConfig: $('mcp-config'),
   mcpConfigSummary: $('mcp-config-summary'),
   mcpConfigGrid: $('mcp-config-grid'),
@@ -138,16 +124,7 @@ const state = {
     apiKey: '',
     hasApiKey: false,
     reasoningEffort: DEFAULT_EFFORT,
-    sessionModels: {},
   },
-  models: [],
-  llmConfigFile: '',
-  gatewayRoutes: {},
-  gatewayDefaultModel: '',
-  gatewayTasks: [],
-  gatewayDraft: null,
-  gatewaySaving: false,
-  modelMenuIndex: 0,
   activeProjectId: null,
   composerOpen: false,
   effortDragging: false,
@@ -461,17 +438,22 @@ const api = {
   loadSettings: () => requestJson('/api/settings'),
   saveSettings: (settings) =>
     requestJson('/api/settings', { method: 'PUT', body: settings }),
-  loadLlmConfig: () => requestJson('/api/llm-config'),
-  saveLlmConfig: (config) =>
-    requestJson('/api/llm-config', { method: 'PUT', body: config }),
   loadChats: (options = {}) => {
+    const params = new URLSearchParams();
     const focus = String(options?.focus || '').trim();
-    return requestJson(
-      focus ? `/api/chats?focus=${encodeURIComponent(focus)}` : '/api/chats'
-    );
+    if (focus) params.set('focus', focus);
+    if (options?.summary === true) params.set('summary', '1');
+    const query = params.toString();
+    return requestJson(query ? `/api/chats?${query}` : '/api/chats');
   },
   loadSession: (sessionId) =>
     requestJson(`/api/sessions/${encodeURIComponent(sessionId)}`),
+  loadRequest: (sessionId, messageSeq, round = 0) =>
+    requestJson(
+      `/api/sessions/${encodeURIComponent(
+        sessionId
+      )}/messages/${Number(messageSeq) || 0}/requests/${Number(round) || 0}`
+    ),
   setSessionAgent: (sessionId, agentId) =>
     requestJson(`/api/sessions/${encodeURIComponent(sessionId)}/agent`, {
       method: 'POST',
@@ -557,12 +539,6 @@ const api = {
   loadCatalog: () => requestJson('/api/catalog'),
   loadArchive: (sessionId) =>
     requestJson(`/api/archive?sessionId=${encodeURIComponent(sessionId)}`),
-  loadArchiveJob: (sessionId, jobId) =>
-    requestJson(
-      `/api/archive/job?sessionId=${encodeURIComponent(
-        sessionId
-      )}&id=${encodeURIComponent(jobId)}`
-    ),
   loadSkills: (sessionId, mcpDisabled = []) =>
     requestJson(
       `/api/skills?sessionId=${encodeURIComponent(
@@ -951,7 +927,6 @@ function settingsPayload() {
   return {
     ...(key ? { apiKey: key } : {}),
     reasoningEffort: currentEffort(),
-    sessionModels: state.settings.sessionModels || {},
   };
 }
 
@@ -1107,12 +1082,61 @@ function stepCardKey(messageIndex, stepIndex) {
   return `s:${messageIndex}:${stepIndex}`;
 }
 
+let cardMap = new Map();
+
 function cardByKey(key) {
   if (!key) return null;
+  const cached = cardMap.get(key);
+  if (cached?.isConnected) return cached;
   for (const card of dom.messages.querySelectorAll('.message-card')) {
-    if (card.dataset.cardKey === key) return card;
+    if (card.dataset.cardKey === key) {
+      cardMap.set(key, card);
+      return card;
+    }
   }
   return null;
+}
+
+let streamDeltaFrame = 0;
+let streamDeltaPending = null;
+
+function cancelStreamDelta() {
+  if (streamDeltaFrame) {
+    cancelAnimationFrame(streamDeltaFrame);
+    streamDeltaFrame = 0;
+  }
+  streamDeltaPending = null;
+}
+
+function flushStreamDelta() {
+  streamDeltaFrame = 0;
+  const pending = streamDeltaPending;
+  streamDeltaPending = null;
+  if (!pending) return;
+  const session = currentSession();
+  if (!session || session.msgs[pending.messageIndex] !== pending.msg) return;
+  const card = cardByKey(pending.key);
+  if (!card) return;
+  let textNode = card.querySelector('.card-text');
+  if (!textNode) {
+    textNode = el('div', 'card-text');
+    const body = card.querySelector('.card-body-inner');
+    if (!body) return;
+    body.append(textNode);
+  }
+  renderTextContent(textNode, pending.text);
+  textNode.classList.remove('card-waiting');
+  api.updateContent({ key: pending.key, text: pending.text });
+  card.classList.add('streaming');
+  updateCardClip(card);
+  stickStreamingText(card);
+  syncLiveReplyViewer(pending.msg, pending.messageIndex);
+}
+
+function scheduleStreamDelta(pending) {
+  streamDeltaPending = pending;
+  if (streamDeltaFrame) return;
+  streamDeltaFrame = requestAnimationFrame(flushStreamDelta);
 }
 
 function setCardExpanded(card, expanded) {
@@ -2260,8 +2284,16 @@ function rawRoundLabel(round) {
 }
 
 function requestAt(msg, round) {
-  if (!msg || !Array.isArray(msg.requests)) return null;
-  return msg.requests[round] || null;
+  if (!msg) return null;
+  if (Array.isArray(msg.requests) && msg.requests[round]) {
+    return msg.requests[round];
+  }
+  const session = currentSession();
+  if (!session?.id || !Number.isInteger(msg.seq)) return null;
+  return api
+    .loadRequest(session.id, msg.seq, round)
+    .then((data) => data?.request || null)
+    .catch(() => null);
 }
 
 function inspectStep(msg, step) {
@@ -3559,6 +3591,7 @@ function pinChatTurn(index, duration = 360) {
 }
 
 function renderMessages({ animate = true } = {}) {
+  cancelStreamDelta();
   if (state.chatWindow) scheduleChatTurnNav();
   const session = currentSession();
   const sessionId = session ? session.id : null;
@@ -3669,6 +3702,7 @@ function renderMessages({ animate = true } = {}) {
     state.openCardKey = autoKey;
   }
   const cards = [...dom.messages.querySelectorAll('.message-card')];
+  cardMap = new Map(cards.map((card) => [card.dataset.cardKey, card]));
   const cardKeys = new Set(cards.map((card) => card.dataset.cardKey));
   if (state.foldRestored && autoKey && !cardKeys.has(autoKey)) {
     autoKey = autoCardKey();
@@ -3799,7 +3833,6 @@ function openComposer() {
 
 function closeComposer() {
   closeAgentMenu();
-  closeModelMenu();
   if (!state.composerOpen) return;
   state.composerOpen = false;
   dom.composer.classList.remove('open');
@@ -4900,7 +4933,7 @@ async function startPrompt(
   if (clearInput) dom.input.value = '';
   updateSendState();
 
-  if (!state.settings.hasApiKey && state.models.length === 0) {
+  if (!state.settings.hasApiKey) {
     agent.text = NO_KEY_HINT;
     agent.request = null;
     agent.steps = [
@@ -5117,17 +5150,6 @@ async function sendMessage() {
   });
 }
 
-window.yahSendWorkspaceMessage = async (text) => {
-  const value = String(text ?? '').trim();
-  if (!value) return false;
-  const session = currentSession();
-  if (!session) return false;
-  if (session.nodeRole === 'manager') session.agentId = MANAGER_AGENT_ID;
-  dom.input.value = value;
-  await sendMessage();
-  return true;
-};
-
 async function sendViewerPrompt(prompt, sessionId = '') {
   let session = currentSession();
   if (sessionId && session?.id !== sessionId) {
@@ -5291,7 +5313,6 @@ function renderComposerContext() {
   if (!dom.composerContext) return;
   renderComposerEffort();
   renderAgentPicker();
-  renderModelPicker();
   const session = currentSession();
   if (!session) {
     dom.composerContext.replaceChildren();
@@ -5410,327 +5431,10 @@ function closeAgentMenu() {
   dom.agentPicker?.classList.remove('open');
 }
 
-function closeModelMenu() {
-  dom.modelMenu?.classList.add('hidden');
-  dom.modelPickerButton?.setAttribute('aria-expanded', 'false');
-}
-
-const GATEWAY_TASK_LABELS = {
-  chat: '对话',
-  manager: '项目经理',
-  lead: '架构师',
-  research: '信息收集',
-  programmer: '程序员',
-  tester: '测试员',
-  writer: '文档',
-  reviewer: '审查',
-};
-
-const TASK_BY_AGENT = {
-  manager: 'manager',
-  'sub-lead': 'lead',
-  lead: 'lead',
-  'sub-research': 'research',
-  research: 'research',
-  'sub-programmer': 'programmer',
-  programmer: 'programmer',
-  code: 'programmer',
-  implement: 'programmer',
-  general: 'programmer',
-  'sub-tester': 'tester',
-  tester: 'tester',
-  test: 'tester',
-  'sub-writer': 'writer',
-  writer: 'writer',
-  docs: 'writer',
-  'sub-reviewer': 'reviewer',
-  reviewer: 'reviewer',
-  review: 'reviewer',
-};
-
-function sessionTask(session) {
-  return TASK_BY_AGENT[session?.agentId] || 'chat';
-}
-
-function exposedModelForSession(session = currentSession()) {
-  const models = Array.isArray(state.models) ? state.models : [];
-  if (models.length === 0) return null;
-  const chosen = session
-    ? state.settings.sessionModels?.[session.id]
-    : null;
-  if (chosen?.id) {
-    const match = models.find((model) => model.id === chosen.id);
-    if (match) return match;
-  }
-  const routedId = state.gatewayRoutes[sessionTask(session)];
-  const routed = routedId
-    ? models.find((model) => model.id === routedId)
-    : null;
-  if (routed) return routed;
-  const fallback = state.gatewayDefaultModel
-    ? models.find((model) => model.id === state.gatewayDefaultModel)
-    : null;
-  return fallback || models[0];
-}
-
-function renderModelPicker() {
-  if (!dom.modelPickerValue || !dom.modelMenu) return;
-  const models = Array.isArray(state.models) ? state.models : [];
-  const session = currentSession();
-  const current = exposedModelForSession(session);
-  if (!session || models.length === 0) {
-    dom.modelPickerValue.textContent = '默认';
-    dom.modelMenu.replaceChildren();
-    const empty = el('div', 'model-menu-empty', '还没有配置模型');
-    dom.modelMenu.append(empty);
-    dom.modelPickerButton?.setAttribute('aria-expanded', 'false');
-    return;
-  }
-  dom.modelPickerValue.textContent = current?.label || current?.id || '默认';
-  dom.modelMenu.replaceChildren();
-  models.forEach((model, index) => {
-    const item = el('button', 'model-menu-item');
-    item.type = 'button';
-    item.dataset.modelId = model.id;
-    item.setAttribute('role', 'option');
-    if (model.id === current?.id) {
-      item.classList.add('selected');
-      item.setAttribute('aria-selected', 'true');
-    }
-    if (index === state.modelMenuIndex) item.classList.add('active');
-    item.append(el('span', 'model-menu-item-label', model.label || model.id));
-    if (model.description) item.title = model.description;
-    const check = el('span', 'model-menu-check');
-    check.setAttribute('aria-hidden', 'true');
-    check.textContent = model.id === current?.id ? '✓' : '';
-    item.append(check);
-    item.addEventListener('click', () => {
-      state.settings.sessionModels = {
-        ...(state.settings.sessionModels || {}),
-        [session.id]: {
-          id: model.id,
-          label: model.label || model.id,
-          provider: model.provider || '',
-        },
-      };
-      state.modelMenuIndex = index;
-      saveSettingsSoon();
-      closeModelMenu();
-      renderModelPicker();
-    });
-    dom.modelMenu.append(item);
-  });
-}
-
-function applyLlmConfig(data) {
-  state.llmConfigFile = String(data?.configFile || '');
-  state.models = Array.isArray(data?.models) ? data.models : [];
-  state.gatewayRoutes =
-    data?.routes && typeof data.routes === 'object' ? data.routes : {};
-  state.gatewayDefaultModel = String(data?.defaultModel || '');
-  state.gatewayTasks = Array.isArray(data?.tasks) ? data.tasks : [];
-  state.gatewayDraft = {
-    models: state.models.map((model) => ({ ...model })),
-    routes: { ...state.gatewayRoutes },
-    defaultModel: state.gatewayDefaultModel,
-  };
-  const exposedIds = new Set(state.models.map((model) => model.id));
-  let pruned = false;
-  for (const [sessionId, chosen] of Object.entries(
-    state.settings.sessionModels || {}
-  )) {
-    if (!chosen?.id || exposedIds.has(chosen.id)) continue;
-    delete state.settings.sessionModels[sessionId];
-    pruned = true;
-  }
-  if (pruned) saveSettingsSoon();
-  const current = exposedModelForSession();
-  const index = state.models.findIndex((model) => model.id === current?.id);
-  state.modelMenuIndex = index >= 0 ? index : 0;
-  renderModelPicker();
-  renderGatewaySettings();
-}
-
-async function loadLlmConfig() {
-  try {
-    applyLlmConfig(await api.loadLlmConfig());
-  } catch {
-    state.llmConfigFile = '';
-    state.models = [];
-    state.gatewayRoutes = {};
-    state.gatewayDefaultModel = '';
-    state.gatewayTasks = [];
-    state.gatewayDraft = null;
-    state.modelMenuIndex = 0;
-    renderModelPicker();
-    renderGatewaySettings();
-  }
-}
-
-function renderGatewaySettings() {
-  if (!dom.gatewayRoutes || !dom.gatewayModelList) return;
-  const draft = state.gatewayDraft;
-  const models = Array.isArray(draft?.models) ? draft.models : [];
-  const tasks =
-    Array.isArray(state.gatewayTasks) && state.gatewayTasks.length > 0
-      ? state.gatewayTasks
-      : Object.keys(GATEWAY_TASK_LABELS);
-  if (dom.gatewayState) {
-    dom.gatewayState.textContent = draft
-      ? `${models.length} 个模型`
-      : '未配置';
-  }
-  if (dom.llmConfigFile) {
-    dom.llmConfigFile.textContent = state.llmConfigFile
-      ? `配置文件：${state.llmConfigFile}`
-      : '';
-  }
-  dom.gatewayRoutes.replaceChildren();
-  if (!draft) {
-    dom.gatewayRoutes.append(
-      el('div', 'model-menu-empty', '无法读取模型配置')
-    );
-  } else if (models.length === 0) {
-    dom.gatewayRoutes.append(
-      el('div', 'model-menu-empty', '还没有暴露模型，添加一个即可')
-    );
-  } else {
-    for (const task of tasks) {
-      const row = el('div', 'gateway-route-row');
-      row.append(
-        el('span', 'gateway-route-label', GATEWAY_TASK_LABELS[task] || task)
-      );
-      const select = el('select', 'text-input gateway-route-select');
-      select.dataset.task = task;
-      const inherit = el('option', '', '跟随默认');
-      inherit.value = '';
-      select.append(inherit);
-      for (const model of models) {
-        const option = el('option', '', model.label || model.id);
-        option.value = model.id;
-        select.append(option);
-      }
-      select.value = draft.routes[task] || '';
-      select.addEventListener('change', () => {
-        if (select.value) draft.routes[task] = select.value;
-        else delete draft.routes[task];
-      });
-      row.append(select);
-      dom.gatewayRoutes.append(row);
-    }
-  }
-
-  dom.gatewayModelList.replaceChildren();
-  if (dom.gatewayModelCount) {
-    dom.gatewayModelCount.textContent = draft ? `${models.length}` : '';
-  }
-  for (const model of models) {
-    const row = el('div', 'gateway-model-row');
-    const copy = el('div', 'gateway-model-copy');
-    copy.append(el('span', 'gateway-model-name', model.label || model.id));
-    copy.append(
-      el('span', 'gateway-model-id', `${model.provider}/${model.model}`)
-    );
-    row.append(copy);
-    const remove = el('button', 'gateway-model-remove', '×');
-    remove.type = 'button';
-    remove.title = '移除模型';
-    remove.addEventListener('click', () => {
-      draft.models = draft.models.filter((item) => item.id !== model.id);
-      if (draft.defaultModel === model.id) {
-        draft.defaultModel = draft.models[0]?.id || '';
-      }
-      for (const [task, modelId] of Object.entries(draft.routes)) {
-        if (modelId === model.id) delete draft.routes[task];
-      }
-      renderGatewaySettings();
-    });
-    row.append(remove);
-    dom.gatewayModelList.append(row);
-  }
-  if (dom.gatewaySave) {
-    dom.gatewaySave.disabled = !draft || state.gatewaySaving;
-  }
-}
-
-function addGatewayModel() {
-  const draft = state.gatewayDraft;
-  if (!draft || !dom.gatewayModelLabel) return;
-  const label = dom.gatewayModelLabel.value.trim();
-  const provider = dom.gatewayModelProvider.value.trim();
-  const model = dom.gatewayModelId.value.trim();
-  if (!label || !provider || !model) {
-    if (dom.gatewaySaveState) {
-      dom.gatewaySaveState.textContent = '需要显示名、provider 和模型 ID';
-    }
-    return;
-  }
-  const id = `${provider}/${model}`;
-  const existing = draft.models.find((item) => item.id === id);
-  if (existing) {
-    existing.label = label;
-    existing.provider = provider;
-    existing.model = model;
-  } else {
-    draft.models.push({
-      id,
-      label,
-      description: '',
-      provider,
-      model,
-      tasks: [],
-    });
-  }
-  if (!draft.defaultModel) draft.defaultModel = id;
-  dom.gatewayModelLabel.value = '';
-  dom.gatewayModelProvider.value = '';
-  dom.gatewayModelId.value = '';
-  if (dom.gatewaySaveState) dom.gatewaySaveState.textContent = '';
-  renderGatewaySettings();
-}
-
-async function saveGatewayConfig() {
-  if (state.gatewaySaving || !state.gatewayDraft) return;
-  const draft = state.gatewayDraft;
-  state.gatewaySaving = true;
-  if (dom.gatewaySaveState) dom.gatewaySaveState.textContent = '保存中…';
-  renderGatewaySettings();
-  try {
-    const data = await api.saveLlmConfig({
-      models: draft.models,
-      routes: draft.routes,
-      defaultModel: draft.defaultModel,
-    });
-    applyLlmConfig(data);
-    if (dom.gatewaySaveState) dom.gatewaySaveState.textContent = '已保存';
-  } catch (error) {
-    if (dom.gatewaySaveState) {
-      dom.gatewaySaveState.textContent = `保存失败: ${error.message}`;
-    }
-  } finally {
-    state.gatewaySaving = false;
-    renderGatewaySettings();
-  }
-}
-
-function toggleModelMenu() {
-  if (!dom.modelMenu || !dom.modelPickerButton) return;
-  if (!dom.modelMenu.classList.contains('hidden')) {
-    closeModelMenu();
-    return;
-  }
-  if (state.models.length === 0) void loadLlmConfig();
-  renderModelPicker();
-  closeAgentMenu();
-  dom.modelMenu.classList.remove('hidden');
-  dom.modelPickerButton.setAttribute('aria-expanded', 'true');
-}
-
 function openAgentMenu() {
   if (!dom.agentMenu || !dom.agentPickerButton) return;
   const session = currentSession();
   if (!session || agentLocked(session)) return;
-  closeModelMenu();
   if (state.agentMenuOpen) {
     closeAgentMenu();
     return;
@@ -7202,15 +6906,21 @@ function processNextQueuedPrompt(session) {
 
 async function refreshChats(preferredSessionId = null) {
   try {
-    const chats = await api.loadChats();
     const previousId = currentSession()?.id;
     const currentId = preferredSessionId || previousId;
+    const chats = await api.loadChats(
+      state.homeWindow
+        ? { summary: true }
+        : currentId
+          ? { focus: currentId }
+          : { summary: true }
+    );
     state.projects = chats.projects || [];
     state.sessions = chats.sessions || [];
     state.seq = chats.seq;
     state.chatsLoaded = true;
-    state.chatsFullyLoaded = true;
-    state.focusedSessionId = null;
+    state.chatsFullyLoaded = chats.focusApplied !== true;
+    state.focusedSessionId = chats.focusApplied ? currentId : null;
     const index = currentId
       ? state.sessions.findIndex((session) => session.id === currentId)
       : -1;
@@ -7319,16 +7029,19 @@ function finishStream() {
 function openRawRequest(body, label) {
   dom.rawMeta.textContent = label || '';
   dom.rawBody.replaceChildren();
-  if (body && typeof body === 'object') {
-    dom.rawBody.append(jsonView(body));
+  const render = (value) => {
+    dom.rawBody.replaceChildren();
+    if (value && typeof value === 'object') {
+      dom.rawBody.append(jsonView(value));
+    } else {
+      dom.rawBody.append(el('div', 'raw-empty', '没有原始请求'));
+    }
+  };
+  if (body && typeof body.then === 'function') {
+    dom.rawBody.append(el('div', 'raw-empty', '正在加载原始请求…'));
+    body.then(render).catch(() => render(null));
   } else {
-    dom.rawBody.append(
-      el(
-        'div',
-        'raw-empty',
-        '没有原始请求'
-      )
-    );
+    render(body);
   }
   closeComposer();
   dom.rawOverlay.classList.remove('hidden');
@@ -7368,9 +7081,7 @@ async function loadPairing() {
 function openSettings() {
   closeComposer();
   applySettings();
-  renderGatewaySettings();
   dom.settingsOverlay.classList.remove('hidden');
-  void loadLlmConfig();
   void loadPairing();
 }
 
@@ -9260,33 +8971,6 @@ function bindEvents() {
     if (state.agentMenuOpen) closeAgentMenu();
     else openAgentMenu();
   });
-  dom.modelPickerButton?.addEventListener('click', (event) => {
-    event.stopPropagation();
-    toggleModelMenu();
-  });
-  dom.modelMenu?.addEventListener('click', (event) => {
-    if (
-      event.target instanceof Element &&
-      event.target.closest('.model-menu-item')
-    ) {
-      closeModelMenu();
-    }
-  });
-  document.addEventListener(
-    'mousedown',
-    (event) => {
-      if (!dom.modelMenu || dom.modelMenu.classList.contains('hidden')) return;
-      if (
-        event.target instanceof Element &&
-        event.target.closest('#model-picker')
-      ) {
-        return;
-      }
-      closeModelMenu();
-    },
-    true
-  );
-  window.addEventListener('resize', closeModelMenu);
   const agentPickerKeydown = (event) => {
     if (event.isComposing) return;
     if (agentLocked(currentSession())) return;
@@ -9387,23 +9071,11 @@ function bindEvents() {
     saveSettingsSoon();
   });
 
-  dom.gatewayModelAdd?.addEventListener('click', addGatewayModel);
-  dom.gatewaySave?.addEventListener('click', () => {
-    void saveGatewayConfig();
-  });
-  dom.gatewayModelId?.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter') {
-      event.preventDefault();
-      addGatewayModel();
-    }
-  });
-
   $('reset-settings').addEventListener('click', () => {
     state.settings = {
       apiKey: '',
       hasApiKey: false,
       reasoningEffort: currentEffort(),
-      sessionModels: {},
     };
     applySettings();
     api
@@ -9879,19 +9551,12 @@ function bindEvents() {
       return;
     }
 
-    let textNode = card.querySelector('.card-text');
-    if (!textNode) {
-      textNode = el('div', 'card-text');
-      const body = card.querySelector('.card-body-inner');
-      if (body) body.append(textNode);
-    }
-    renderTextContent(textNode, last.text);
-    textNode.classList.remove('card-waiting');
-    api.updateContent({ key, text: last.text });
-    card.classList.add('streaming');
-    updateCardClip(card);
-    stickStreamingText(card);
-    syncLiveReplyViewer(msg, messageIndex);
+    scheduleStreamDelta({
+      msg,
+      messageIndex,
+      key,
+      text: last.text,
+    });
 
     const stick = state.followBottom;
     state.forceScroll = false;
@@ -9931,6 +9596,12 @@ function bindEvents() {
     state.streamMessage.usage = usage;
     const session = currentSession();
     if (!session || !session.msgs.includes(state.streamMessage)) return;
+    const card = cardByKey(lastCardKey(session));
+    const usageNode = card?.querySelector('.card-usage');
+    if (usageNode) {
+      usageNode.textContent = usageText(usage);
+      return;
+    }
     state.openCardKey = autoCardKey();
     renderMessages();
   });
@@ -10155,6 +9826,32 @@ function bindEvents() {
   });
 }
 
+let canvasRuntimePromise = null;
+
+function ensureCanvasRuntime() {
+  if (typeof window.refreshCanvas === 'function') {
+    return Promise.resolve();
+  }
+  if (canvasRuntimePromise) return canvasRuntimePromise;
+  canvasRuntimePromise = new Promise((resolve, reject) => {
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = '/canvas.css';
+    const script = document.createElement('script');
+    script.src = '/canvas-ui.js';
+    script.async = true;
+    script.addEventListener('load', () => resolve(), { once: true });
+    script.addEventListener(
+      'error',
+      () => reject(new Error('canvas runtime failed to load')),
+      { once: true }
+    );
+    document.head.append(link);
+    document.body.append(script);
+  });
+  return canvasRuntimePromise;
+}
+
 async function boot() {
   const params = new URLSearchParams(location.search);
   const panelKind = String(params.get('panel') || '').trim();
@@ -10165,12 +9862,31 @@ async function boot() {
       ? String(params.get('sessionId') || '').trim()
       : '';
   const standalone = Boolean(systemNodeId);
+  const homeWindow =
+    api.isElectron &&
+    !chatSessionId &&
+    !systemNodeId &&
+    !panelKind &&
+    !archiveSessionId;
+  const needsCanvas =
+    homeWindow || params.get('canvas') === '1' || Boolean(systemNodeId);
+  const canvasReady = needsCanvas
+    ? ensureCanvasRuntime().catch((error) => {
+        console.error('load canvas runtime failed', error);
+      })
+    : Promise.resolve();
   try {
     const [settings, chats] = await Promise.all([
       api.loadSettings(),
       standalone
         ? Promise.resolve(null)
-        : api.loadChats(chatSessionId ? { focus: chatSessionId } : {}),
+        : api.loadChats(
+            chatSessionId
+              ? { focus: chatSessionId }
+              : homeWindow
+                ? { summary: true }
+                : {}
+          ),
     ]);
     state.settings = settings;
     if (chats) {
@@ -10223,17 +9939,17 @@ async function boot() {
     );
     if (index >= 0) state.current = index;
     setupChatWindow();
-  } else if (api.isElectron && !systemNodeId) {
+  } else if (homeWindow) {
     state.homeWindow = true;
     document.body.classList.add('home-window');
   }
   if (state.chatWindow) applyFoldState(currentSession());
 
+  if (needsCanvas) await canvasReady;
   bindEvents();
   connectBackgroundEvents();
   applySettings();
-  void loadLlmConfig();
-  if (!systemNodeId) await loadAgents();
+  if (!systemNodeId) void loadAgents();
   if (systemNodeId) {
     state.systemNodeWindow = true;
     document.body.classList.add('system-node-window');

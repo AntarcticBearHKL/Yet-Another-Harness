@@ -236,11 +236,3 @@ llm-gateway/
   src/server.js               HTTP server
   src/client.js               YAH client helper
 ```
-
-## Refresh the provider catalog
-
-The catalog is generated from models.dev. Refresh it when OpenChamber/OpenCode adds or renames a provider:
-
-```bash
-node llm-gateway/scripts/refresh-providers.js
-```

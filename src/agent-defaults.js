@@ -8,21 +8,6 @@ const LEAD_ENGINEER_AGENT_NAME = '架构师';
 const MANAGER_AGENT_ID = 'manager';
 const MANAGER_AGENT_NAME = '项目经理';
 
-const ROLE_WORKER_AGENT_MAP = {
-  research: 'sub-research',
-  programmer: 'sub-programmer',
-  code: 'sub-programmer',
-  implement: 'sub-programmer',
-  general: 'sub-programmer',
-  tester: 'sub-tester',
-  test: 'sub-tester',
-  writer: 'sub-writer',
-  docs: 'sub-writer',
-  reviewer: 'sub-reviewer',
-  review: 'sub-reviewer',
-  lead: 'sub-lead',
-};
-
 const AGENT_TASK_MAP = {
   [MANAGER_AGENT_ID]: 'manager',
   [LEAD_ENGINEER_AGENT_ID]: 'lead',
@@ -319,10 +304,8 @@ module.exports = {
   DEFAULT_AGENT_ID,
   DEFAULT_AGENT_NAME,
   LEAD_ENGINEER_AGENT_ID,
-  LEAD_ENGINEER_AGENT_NAME,
   MANAGER_AGENT_ID,
   MANAGER_AGENT_NAME,
-  ROLE_WORKER_AGENT_MAP,
   taskForAgent,
   ROLE_SUBAGENTS,
   MANAGER_AGENT,

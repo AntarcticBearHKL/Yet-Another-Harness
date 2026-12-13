@@ -295,21 +295,6 @@ function renderProgress(bar, value, label) {
   if (label) label.textContent = `${percent}%`;
 }
 
-function openSessionWindow(sessionId) {
-  const id = String(sessionId || '').trim();
-  if (!id) return;
-  if (api?.openChatWindow) {
-    Promise.resolve(api.openChatWindow(id)).catch((error) =>
-      console.error('open chat window failed', error)
-    );
-    return;
-  }
-  window.open(
-    `/?chat=1&sessionId=${encodeURIComponent(id)}`,
-    '_blank'
-  );
-}
-
 function openTicketWindow(id) {
   if (!id) return;
   try {
@@ -551,16 +536,27 @@ function reportCard(report, options = {}) {
     el('span', 'ticket-report-time', dateText(report.at))
   );
   card.append(foot);
-  card.addEventListener('click', () => {
+  card.addEventListener('click', async () => {
     markReportRead(report, read);
     if (!window.YahMarkdown?.openReport) return;
+    let detail = report;
+    if (report.id) {
+      try {
+        const data = await requestJson(
+          `/api/reports/${encodeURIComponent(report.id)}`
+        );
+        if (data?.report) detail = data.report;
+      } catch (error) {
+        console.error('load report detail failed', error);
+      }
+    }
     window.YahMarkdown.openReport(
       {
-        ...report,
-        excerpt,
-        ticketKey: options.ticket?.key || report.ticketKey || '',
-        ticketTitle: options.ticket?.title || report.ticketTitle || '',
-        ticketStatus: options.ticket?.status || report.ticketStatus || '',
+        ...detail,
+        excerpt: detail.excerpt || excerpt,
+        ticketKey: options.ticket?.key || detail.ticketKey || '',
+        ticketTitle: options.ticket?.title || detail.ticketTitle || '',
+        ticketStatus: options.ticket?.status || detail.ticketStatus || '',
       },
       { ticket: options.ticket || null }
     );
@@ -1213,7 +1209,7 @@ async function loadTicket() {
   if (!pageActive || document.hidden) return;
   try {
     const data = await requestJson(
-      `/api/tickets/detail/${encodeURIComponent(ticketId)}`
+      `/api/tickets/detail/${encodeURIComponent(ticketId)}?summary=1`
     );
     const ticket = data?.ticket;
     if (!ticket) throw new Error('ticket not found');

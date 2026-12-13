@@ -81,36 +81,6 @@ function normalizeServer(raw, options = {}) {
   };
 }
 
-function looksLikeServer(value) {
-  return Boolean(
-    value &&
-      typeof value === 'object' &&
-      !Array.isArray(value) &&
-      (value.command || value.url || value.serverUrl || value.type || value.transport)
-  );
-}
-
-function deriveName(raw) {
-  const explicit = String(raw.name || raw.title || '').trim();
-  if (explicit) return explicit;
-  const command = raw.command;
-  if (Array.isArray(command) && command.length) {
-    return path.basename(String(command[0])) || 'mcp-server';
-  }
-  if (typeof command === 'string' && command.trim()) {
-    return path.basename(command.trim()) || 'mcp-server';
-  }
-  const url = String(raw.url || raw.serverUrl || '').trim();
-  if (url) {
-    try {
-      return new URL(url).hostname || 'mcp-server';
-    } catch {
-      /* ignore */
-    }
-  }
-  return 'mcp-server';
-}
-
 function uniqueName(name, used) {
   const base = String(name || 'mcp-server').trim() || 'mcp-server';
   if (!used.has(base)) {
@@ -122,70 +92,6 @@ function uniqueName(name, used) {
   const next = `${base} ${index}`;
   used.add(next);
   return next;
-}
-
-function parseConfigText(text) {
-  let data;
-  try {
-    data = JSON.parse(String(text || ''));
-  } catch (error) {
-    throw new Error(`JSON 解析失败：${error.message}`);
-  }
-
-  const entries = [];
-  const push = (name, raw) => {
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return;
-    entries.push({ name: String(name || deriveName(raw)), raw });
-  };
-
-  if (Array.isArray(data)) {
-    for (const item of data) {
-      if (item && typeof item === 'object') push(deriveName(item), item);
-    }
-  } else if (data && typeof data === 'object') {
-    if (data.mcpServers && typeof data.mcpServers === 'object') {
-      for (const [name, raw] of Object.entries(data.mcpServers)) push(name, raw);
-    } else if (
-      data.mcp &&
-      typeof data.mcp === 'object' &&
-      data.mcp.servers &&
-      typeof data.mcp.servers === 'object'
-    ) {
-      for (const [name, raw] of Object.entries(data.mcp.servers)) push(name, raw);
-    } else if (data.mcp && typeof data.mcp === 'object') {
-      for (const [name, raw] of Object.entries(data.mcp)) {
-        if (name === 'servers') continue;
-        if (looksLikeServer(raw)) push(name, raw);
-      }
-    } else if (data.servers) {
-      if (Array.isArray(data.servers)) {
-        for (const item of data.servers) {
-          if (item && typeof item === 'object') push(deriveName(item), item);
-        }
-      } else if (typeof data.servers === 'object') {
-        for (const [name, raw] of Object.entries(data.servers)) push(name, raw);
-      }
-    } else if (looksLikeServer(data)) {
-      push(deriveName(data), data);
-    }
-  }
-
-  if (entries.length === 0) {
-    throw new Error('没有找到 MCP 服务器配置');
-  }
-
-  const used = new Set();
-  const servers = [];
-  for (const entry of entries) {
-    const server = normalizeServer({ ...entry.raw, name: entry.name });
-    if (!server) continue;
-    server.name = uniqueName(server.name, used);
-    servers.push(server);
-  }
-  if (servers.length === 0) {
-    throw new Error('配置里的服务器缺少 command 或 url');
-  }
-  return servers;
 }
 
 class McpConfigStore {
@@ -239,17 +145,6 @@ class McpConfigStore {
     return this.data.servers.find((server) => server.id === id) || null;
   }
 
-  add(raw) {
-    const server = normalizeServer(raw);
-    if (!server) throw new Error('服务器配置不完整，需要 command 或 url');
-    if (this.data.servers.some((item) => item.name === server.name)) {
-      throw new Error(`已经存在同名服务器：${server.name}`);
-    }
-    this.data.servers.push(server);
-    this.save();
-    return server;
-  }
-
   update(id, raw) {
     const index = this.data.servers.findIndex((server) => server.id === id);
     if (index < 0) throw new Error('服务器不存在');
@@ -274,24 +169,9 @@ class McpConfigStore {
     this.save();
     return true;
   }
-
-  addMany(rawServers) {
-    const used = new Set(this.data.servers.map((server) => server.name));
-    const added = [];
-    for (const raw of rawServers) {
-      const server = normalizeServer(raw);
-      if (!server) continue;
-      server.name = uniqueName(server.name, used);
-      this.data.servers.push(server);
-      added.push(server);
-    }
-    if (added.length) this.save();
-    return added;
-  }
 }
 
 module.exports = {
   McpConfigStore,
   normalizeServer,
-  parseConfigText,
 };

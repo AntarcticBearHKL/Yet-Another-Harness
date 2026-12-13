@@ -145,8 +145,6 @@ function toDataUrl(image) {
 }
 
 module.exports = {
-  MAX_IMAGES,
-  MAX_BYTES,
   init,
   normalizeImages,
   saveDataUrl,

@@ -118,14 +118,6 @@ function actorFor(session) {
   };
 }
 
-function roleName(role) {
-  if (role === 'manager') return '项目经理';
-  if (role === 'architect') return '架构师';
-  if (role === 'task') return '任务 Agent';
-  if (role === 'worker') return '执行 Agent';
-  return '系统';
-}
-
 function createTicketService({
   store: sessionStore = store,
   runner,
@@ -140,13 +132,21 @@ function createTicketService({
   const watchers = new Map();
   const titleJobs = new Map();
   let timer = null;
+  let cachedState = null;
+  let cachedMtime = 0;
 
   function readState() {
     try {
+      const stat = fs.statSync(file);
+      if (cachedState && stat.mtimeMs === cachedMtime) {
+        return cachedState;
+      }
       const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
-      return {
+      cachedState = {
         tickets: Array.isArray(parsed?.tickets) ? parsed.tickets : [],
       };
+      cachedMtime = stat.mtimeMs;
+      return cachedState;
     } catch {
       return { tickets: [] };
     }
@@ -155,12 +155,18 @@ function createTicketService({
   function writeState(state) {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     const temp = `${file}.${process.pid}.tmp`;
-    fs.writeFileSync(temp, `${JSON.stringify(state, null, 2)}\n`, 'utf8');
+    fs.writeFileSync(temp, `${JSON.stringify(state)}\n`, 'utf8');
     try {
       fs.renameSync(temp, file);
     } catch {
       fs.copyFileSync(temp, file);
       fs.unlinkSync(temp);
+    }
+    cachedState = state;
+    try {
+      cachedMtime = fs.statSync(file).mtimeMs;
+    } catch {
+      cachedMtime = 0;
     }
   }
 
@@ -1102,6 +1108,7 @@ function createTicketService({
         status: 'running',
         result: '',
       });
+      target.runs = target.runs.slice(-30);
       pushTaskStep(entry, target, '开始对话', {
         actor: actorFor(activeSession),
         note: `Agent：${agent.name}`,
@@ -1912,7 +1919,6 @@ function createTicketService({
 
 module.exports = {
   createTicketService,
-  roleName,
   reportExcerpt,
   TASK_AGENT_IDS,
 };

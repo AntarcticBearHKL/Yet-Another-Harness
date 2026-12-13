@@ -1,9 +1,6 @@
 'use strict';
 
 const crypto = require('node:crypto');
-const {
-  LEAD_ENGINEER_AGENT_ID,
-} = require('../src/agent-defaults');
 const backgroundTools = require('../src/tools/process');
 
 function systemNodeId() {
@@ -14,10 +11,6 @@ function createSystemNodeService({
   store,
   runner,
   canvasStore,
-  createEngineer,
-  closeEngineer,
-  ensureWorktree,
-  getAgent,
   ticketForSession,
   notify,
 } = {}) {
@@ -90,133 +83,6 @@ function createSystemNodeService({
   function managerSession(managerId) {
     const session = store.getSession(managerId);
     return session && session.nodeRole === 'manager' ? session : null;
-  }
-
-  function managerEngineerCount(manager) {
-    return Math.max(
-      3,
-      Math.min(12, Math.round(Number(manager?.nodeConfig?.engineerCount) || 3))
-    );
-  }
-
-  function leadAgent() {
-    return getAgent?.(LEAD_ENGINEER_AGENT_ID) || null;
-  }
-
-  async function ensureManagerEngineers(manager) {
-    const count = managerEngineerCount(manager);
-    let engineers = store
-      .listWorkNodesMeta(manager.id)
-      .filter(
-        (session) =>
-          session.nodeConfig?.engineer === true && !session.archivedAt
-      )
-      .sort(
-        (left, right) =>
-          (Number(left.nodeConfig?.engineerIndex) || 0) -
-          (Number(right.nodeConfig?.engineerIndex) || 0)
-      );
-    for (let index = 1; index <= count; index += 1) {
-      if (
-        engineers.some(
-          (session) => Number(session.nodeConfig?.engineerIndex) === index
-        )
-      ) {
-        continue;
-      }
-      if (typeof createEngineer !== 'function') break;
-      try {
-        const created = await createEngineer(manager, index);
-        if (created?.workNode) engineers.push(created.workNode);
-      } catch (engineerError) {
-        throw new Error(`create engineer failed: ${engineerError.message}`);
-      }
-    }
-    engineers = engineers
-      .filter(
-        (session) => Number(session.nodeConfig?.engineerIndex) <= count
-      )
-      .sort(
-        (left, right) =>
-          (Number(left.nodeConfig?.engineerIndex) || 0) -
-          (Number(right.nodeConfig?.engineerIndex) || 0)
-      );
-    const leadAgentConfig = leadAgent();
-    for (const engineer of engineers) {
-      const index = Number(engineer.nodeConfig?.engineerIndex) || 0;
-      if (index === 1 && leadAgentConfig) {
-        const needsUpdate =
-          engineer.title !== '架构师' ||
-          engineer.agentId !== leadAgentConfig.id ||
-          engineer.nodeConfig?.lead !== true;
-        if (needsUpdate) {
-          const updated = store.updateSessionNode(engineer.id, {
-            title: '架构师',
-            agentId: leadAgentConfig.id,
-            nodeConfig: {
-              ...(engineer.nodeConfig || {}),
-              lead: true,
-              tools: [...(leadAgentConfig.tools || [])],
-            },
-          });
-          if (updated) Object.assign(engineer, updated);
-          publish(manager.id, engineer.id);
-        }
-        continue;
-      }
-      if (index >= 2) {
-        const workerNumber = Math.max(1, index - 1);
-        const workerTitle = `工程师 ${workerNumber}`;
-        const currentTitle = String(engineer.title || '').trim();
-        const separator = currentTitle.indexOf(' · ');
-        const baseTitle =
-          separator >= 0 ? currentTitle.slice(0, separator) : currentTitle;
-        if (!baseTitle || /^工程师\s*\d+$/.test(baseTitle)) {
-          const suffix =
-            separator >= 0 ? currentTitle.slice(separator) : '';
-          const nextTitle = `${workerTitle}${suffix}`.slice(0, 120);
-          if (nextTitle !== currentTitle) {
-            const updated = store.updateSessionNode(engineer.id, {
-              title: nextTitle,
-            });
-            if (updated) Object.assign(engineer, updated);
-            publish(manager.id, engineer.id);
-          }
-        }
-      }
-      if (
-        index >= 2 &&
-        typeof ensureWorktree === 'function' &&
-        !(Array.isArray(engineer.nodeConfig?.branches) &&
-          engineer.nodeConfig.branches.length > 0) &&
-        !runner.activeRunForSession?.(engineer.id)
-      ) {
-        try {
-          const updated = ensureWorktree(manager, engineer);
-          if (updated) Object.assign(engineer, updated);
-        } catch (worktreeError) {
-          console.error('ensure engineer worktree failed', worktreeError);
-        }
-      }
-    }
-    const extras = store
-      .listWorkNodesMeta(manager.id)
-      .filter(
-        (session) =>
-          session.nodeConfig?.engineer === true &&
-          !session.archivedAt &&
-          Number(session.nodeConfig?.engineerIndex) > count &&
-          !runner.activeRunForSession?.(session.id)
-      );
-    for (const extra of extras) {
-      if (typeof closeEngineer !== 'function') break;
-      try {
-        await closeEngineer(manager, extra.id);
-      } catch (closeError) {
-        console.error('retire engineer failed', closeError);
-      }
-    }
-    return engineers;
   }
 
   function ensureBackgroundNode(manager) {
@@ -413,14 +279,23 @@ function createSystemNodeService({
     if (!session?.id || watched.has(session.id)) return;
     const unsubscribe = runner.subscribe(session.id, (event) => {
       if (!event) return;
-      const current = store.getSession(session.id) || session;
-      if (event.type === 'tool.approval') {
+      const type = event.type;
+      if (
+        type !== 'tool.approval' &&
+        type !== 'tool.approval.resolved' &&
+        type !== 'tool.question' &&
+        type !== 'tool.question.resolved'
+      ) {
+        return;
+      }
+      const current = store.getSessionMeta(session.id) || session;
+      if (type === 'tool.approval') {
         createApprovalNode(current, event.payload);
-      } else if (event.type === 'tool.approval.resolved') {
+      } else if (type === 'tool.approval.resolved') {
         updateApprovalNode(event.payload);
-      } else if (event.type === 'tool.question') {
+      } else if (type === 'tool.question') {
         createQuestionNode(current, event.payload);
-      } else if (event.type === 'tool.question.resolved') {
+      } else if (type === 'tool.question.resolved') {
         updateQuestionNode(event.payload);
       }
     });
@@ -585,8 +460,8 @@ function createSystemNodeService({
   return {
     createNode,
     updateNode,
+    get: (id) => store.getSystemNode(id),
     list,
-    ensureManagerEngineers,
     ensureBackgroundNode,
     refreshBackgroundNode,
     watchWorkNode,

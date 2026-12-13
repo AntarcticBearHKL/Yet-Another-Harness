@@ -1,7 +1,7 @@
 'use strict';
 
 const { EventEmitter } = require('node:events');
-const { McpConfigStore, parseConfigText } = require('./config');
+const { McpConfigStore } = require('./config');
 const { collectOpenCodeServers } = require('./opencode');
 const { McpClient } = require('./client');
 const {
@@ -269,23 +269,6 @@ class McpManager extends EventEmitter {
     return out;
   }
 
-  resourceList() {
-    const out = [];
-    for (const server of this.allServers()) {
-      if (server.enabled === false) continue;
-      const client = this.clients.get(server.id);
-      if (!client || client.status !== 'connected') continue;
-      for (const resource of client.resources) {
-        out.push({
-          serverId: server.id,
-          serverName: server.name,
-          resource,
-        });
-      }
-    }
-    return out;
-  }
-
   catalogEntries() {
     return this.allServers().map((server) => {
       const summary = this.summary(server);
@@ -477,14 +460,6 @@ class McpManager extends EventEmitter {
     return { ...payload, server: this.summary(this.findServer(id)) };
   }
 
-  async reload() {
-    this.store.load();
-    this.refreshOpenCode();
-    this.emitState();
-    await this.connectAll();
-    return this.getState();
-  }
-
   async callTool(id, name, args) {
     const client = await this.requireClient(id);
     const response = await client.callTool(name, args);
@@ -522,42 +497,6 @@ class McpManager extends EventEmitter {
       throw new Error('MCP 服务器未连接');
     }
     return client;
-  }
-
-  addServer(input) {
-    const name = String(input?.name || '').trim();
-    if (name && this.allServers().some((server) => server.name === name)) {
-      throw new Error(`已经存在同名服务器：${name}`);
-    }
-    const server = this.store.add(input);
-    this.emitState();
-    this.connect(server.id).catch(() => undefined);
-    return { server: this.summary(this.findServer(server.id)), state: this.getState() };
-  }
-
-  importServers(text) {
-    const servers = parseConfigText(text);
-    const used = new Set(this.allServers().map((server) => server.name));
-    const allowed = [];
-    for (const server of servers) {
-      let name = server.name;
-      let index = 2;
-      while (used.has(name)) {
-        name = `${server.name} ${index}`;
-        index += 1;
-      }
-      used.add(name);
-      allowed.push({ ...server, name });
-    }
-    const added = this.store.addMany(allowed);
-    this.emitState();
-    for (const server of added) {
-      this.connect(server.id).catch(() => undefined);
-    }
-    return {
-      added: added.map((server) => this.summary(this.findServer(server.id))),
-      state: this.getState(),
-    };
   }
 
   updateServer(id, input) {

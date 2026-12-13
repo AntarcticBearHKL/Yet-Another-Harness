@@ -142,6 +142,75 @@ function languageFor(filePath) {
   return LANG_BY_EXT[ext] || '';
 }
 
+const PRISM_FILE_BY_LANGUAGE = {
+  typescript: 'typescript',
+  jsx: 'jsx',
+  tsx: 'tsx',
+  python: 'python',
+  bash: 'bash',
+  shell: 'bash',
+  sh: 'bash',
+  zsh: 'bash',
+  json: 'json',
+  yaml: 'yaml',
+  yml: 'yaml',
+  markdown: 'markdown',
+  md: 'markdown',
+  powershell: 'powershell',
+  ps1: 'powershell',
+  csharp: 'csharp',
+  cs: 'csharp',
+  c: 'c',
+  cpp: 'cpp',
+  java: 'java',
+  go: 'go',
+  rust: 'rust',
+  sql: 'sql',
+};
+const PRISM_DEPENDENCIES = {
+  jsx: ['markup', 'javascript'],
+  tsx: ['jsx', 'typescript'],
+};
+let prismPromise = null;
+const prismFiles = new Map();
+
+function loadScript(src) {
+  return new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = src;
+    script.addEventListener('load', () => resolve(), { once: true });
+    script.addEventListener(
+      'error',
+      () => reject(new Error(`failed to load ${src}`)),
+      { once: true }
+    );
+    document.head.append(script);
+  });
+}
+
+function ensurePrism(language = '') {
+  if (!prismPromise) {
+    prismPromise = loadScript('/vendor/prism/prism.js');
+  }
+  return prismPromise.then(async () => {
+    const key = PRISM_FILE_BY_LANGUAGE[String(language || '')];
+    if (!key) return;
+    const queue = [...(PRISM_DEPENDENCIES[key] || []), key];
+    for (const name of queue) {
+      if (name === 'markup' || name === 'javascript') continue;
+      if (!prismFiles.has(name)) {
+        prismFiles.set(
+          name,
+          loadScript(`/vendor/prism/prism-${name}.js`).catch(
+            () => null
+          )
+        );
+      }
+      await prismFiles.get(name);
+    }
+  });
+}
+
 function highlightCode(text, language) {
   if (
     window.Prism &&
@@ -1664,7 +1733,17 @@ function updateText(text) {
 
 /* --------------------------------- events --------------------------------- */
 
-api.onContentInit((payload) => {
+api.onContentInit(async (payload) => {
+  if (payload?.kind === 'code') {
+    const file = String(payload?.path || '');
+    const language =
+      languageFor(file) ||
+      window.YAHCodeParse?.detectLanguage(file, payload?.text) ||
+      '';
+    await ensurePrism(language).catch((error) => {
+      console.error('load code highlighter failed', error);
+    });
+  }
   render(payload);
 });
 

@@ -127,11 +127,6 @@ function startJob(command, options = {}) {
   return job;
 }
 
-function tail(text, limit = 2000) {
-  const value = String(text || '');
-  return value.length > limit ? value.slice(-limit) : value;
-}
-
 function jobSummary(job) {
   if (!job) return null;
   return {
@@ -360,5 +355,4 @@ module.exports = {
   cancelJob,
   forgetJobsForProject,
   jobSummary,
-  tail,
 };

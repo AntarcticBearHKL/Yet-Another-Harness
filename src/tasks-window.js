@@ -12,14 +12,12 @@ window.addEventListener('message', (event) => {
   if (active === pageActive) return;
   pageActive = active;
   if (!active) return;
-  if (selectedTaskId) {
-    void loadTasks();
-    if (activeTaskTab === 'conversation') {
-      const task = tasks.find((item) => item.id === selectedTaskId);
-      const convo = document.getElementById('task-convo');
-      if (task?.sessionId && convo) {
-        void mountConversation(convo, task.sessionId);
-      }
+  void loadTasks();
+  if (selectedTaskId && activeTaskTab === 'conversation') {
+    const task = tasks.find((item) => item.id === selectedTaskId);
+    const convo = document.getElementById('task-convo');
+    if (task?.sessionId && convo) {
+      void mountConversation(convo, task.sessionId);
     }
   }
 });
@@ -361,6 +359,9 @@ async function renderSystemPrompt(host, sessionId) {
 
 let tasks = [];
 let selectedTaskId = initialTaskId;
+let selectedTaskDetail = null;
+let taskDetailRequest = 0;
+let taskDetailLoadingFor = '';
 let taskQuery = '';
 let listSignature = '';
 let viewSignature = '';
@@ -410,6 +411,9 @@ function openTaskDetail(taskId) {
   const task = tasks.find((item) => item.id === id);
   if (!task) return;
   selectedTaskId = id;
+  selectedTaskDetail = null;
+  taskDetailRequest += 1;
+  taskDetailLoadingFor = '';
   viewSignature = '';
   updateTaskUrl(id);
   showDetailView();
@@ -432,6 +436,9 @@ function leaveTaskDetail() {
     /* ignore cross-window access */
   }
   selectedTaskId = '';
+  selectedTaskDetail = null;
+  taskDetailRequest += 1;
+  taskDetailLoadingFor = '';
   viewSignature = '';
   updateTaskUrl('');
   showListView();
@@ -711,35 +718,7 @@ function renderTaskConversation(task) {
   }
 }
 
-function renderSelectedTask() {
-  const task = tasks.find((item) => item.id === selectedTaskId) || null;
-  if (!task) {
-    selectedTaskId = '';
-    viewSignature = '';
-    updateTaskUrl('');
-    showListView();
-    renderTaskList();
-    return;
-  }
-  showDetailView();
-  const signature = JSON.stringify([
-    task.id,
-    task.sessionId,
-    task.status,
-    task.updatedAt,
-    task.prompt,
-    task.acceptance,
-    task.result,
-    task.runs,
-    task.agentId,
-    task.agentName,
-    task.branches,
-    task.directories,
-    Array.isArray(task.reports) ? task.reports.length : 0,
-  ]);
-  if (signature === viewSignature) return;
-  viewSignature = signature;
-
+function renderTaskHeader(task) {
   document.title = `YAH - ${task.title}`;
   const ticket = document.getElementById('task-ticket');
   if (ticket) {
@@ -754,38 +733,101 @@ function renderSelectedTask() {
     status.textContent = statusLabel(task.status);
     status.className = `ticket-status tone-${statusTone(task.status)}`;
   }
-
   const meta = document.getElementById('task-meta');
-  if (meta) {
-    clear(meta);
-    const entries = [
-      ['Agent', task.agentName || task.agentId || '—'],
-      ['轮次', String(Number(task.runs) || 0)],
-      ['创建', dateText(task.createdAt)],
-      ['更新', dateText(task.updatedAt)],
-    ];
-    if (Array.isArray(task.branches) && task.branches.length > 0) {
-      const branches = task.branches
-        .map((branch) => branch?.branch || '')
-        .filter(Boolean)
-        .join(' · ');
-      if (branches) entries.push(['分支', branches]);
-    }
-    for (const [label, value] of entries) {
-      const chip = el('span', 'ticket-chip');
-      chip.append(el('span', 'ticket-chip-label', label));
-      chip.append(el('span', 'ticket-chip-value', value));
-      meta.append(chip);
-    }
+  if (!meta) return;
+  clear(meta);
+  const entries = [
+    ['Agent', task.agentName || task.agentId || '—'],
+    ['轮次', String(Number(task.runs) || 0)],
+    ['创建', dateText(task.createdAt)],
+    ['更新', dateText(task.updatedAt)],
+  ];
+  if (Array.isArray(task.branches) && task.branches.length > 0) {
+    const branches = task.branches
+      .map((branch) => branch?.branch || '')
+      .filter(Boolean)
+      .join(' · ');
+    if (branches) entries.push(['分支', branches]);
   }
+  for (const [label, value] of entries) {
+    const chip = el('span', 'ticket-chip');
+    chip.append(el('span', 'ticket-chip-label', label));
+    chip.append(el('span', 'ticket-chip-value', value));
+    meta.append(chip);
+  }
+}
 
+async function loadTaskDetail(taskId) {
+  const id = String(taskId || '').trim();
+  if (!id || taskDetailLoadingFor === id) return;
+  taskDetailLoadingFor = id;
+  const token = ++taskDetailRequest;
+  try {
+    const data = await requestJson(
+      `/api/tasks/${encodeURIComponent(id)}`
+    );
+    if (token !== taskDetailRequest || selectedTaskId !== id) return;
+    if (data?.task) {
+      selectedTaskDetail = data.task;
+      renderSelectedTask();
+    }
+  } catch (error) {
+    console.error('load task detail failed', error);
+  } finally {
+    if (taskDetailLoadingFor === id) taskDetailLoadingFor = '';
+  }
+}
+
+function renderSelectedTask() {
+  const summary = tasks.find((item) => item.id === selectedTaskId) || null;
+  if (!summary) {
+    selectedTaskId = '';
+    selectedTaskDetail = null;
+    viewSignature = '';
+    updateTaskUrl('');
+    showListView();
+    renderTaskList();
+    return;
+  }
+  showDetailView();
+  renderTaskHeader(summary);
+  const detail =
+    selectedTaskDetail?.id === summary.id ? selectedTaskDetail : null;
+  if (!detail) {
+    if (activeTaskTab === 'conversation') {
+      renderTaskConversation(summary);
+    } else {
+      const prompt = document.getElementById('task-prompt');
+      if (prompt) prompt.textContent = '正在加载任务详情…';
+    }
+    void loadTaskDetail(summary.id);
+    return;
+  }
+  const signature = JSON.stringify([
+    detail.id,
+    detail.sessionId,
+    detail.status,
+    detail.updatedAt,
+    detail.prompt,
+    detail.acceptance,
+    detail.result,
+    detail.runs,
+    detail.agentId,
+    detail.agentName,
+    detail.branches,
+    detail.directories,
+    Array.isArray(detail.reports) ? detail.reports.length : 0,
+  ]);
+  if (signature === viewSignature) return;
+  viewSignature = signature;
+  renderTaskHeader(detail);
   overviewDirty = true;
   conversationDirty = true;
   if (activeTaskTab === 'overview') {
-    renderTaskOverviewPanel(task);
+    renderTaskOverviewPanel(detail);
     overviewDirty = false;
   } else if (activeTaskTab === 'conversation') {
-    renderTaskConversation(task);
+    renderTaskConversation(detail);
   }
 }
 
@@ -807,13 +849,19 @@ function setTaskTab(tab) {
     }
   }
   const task = tasks.find((item) => item.id === selectedTaskId) || null;
+  const detail =
+    selectedTaskDetail?.id === selectedTaskId ? selectedTaskDetail : null;
   if (next === 'overview') {
-    if (task && overviewDirty) {
-      renderTaskOverviewPanel(task);
+    if (detail && overviewDirty) {
+      renderTaskOverviewPanel(detail);
       overviewDirty = false;
+    } else if (!detail && task) {
+      const prompt = document.getElementById('task-prompt');
+      if (prompt) prompt.textContent = '正在加载任务详情…';
+      void loadTaskDetail(task.id);
     }
   } else if (task) {
-    renderTaskConversation(task);
+    renderTaskConversation(detail || task);
   }
   window.YahMountainNav?.refresh?.();
 }
@@ -858,13 +906,24 @@ async function loadTasks() {
       renderTaskList();
     }
     if (selectedTaskId) {
-      if (!tasks.some((task) => task.id === selectedTaskId)) {
+      const summary = tasks.find((task) => task.id === selectedTaskId);
+      if (!summary) {
         selectedTaskId = '';
+        selectedTaskDetail = null;
+        taskDetailRequest += 1;
+        taskDetailLoadingFor = '';
         viewSignature = '';
         updateTaskUrl('');
         showListView();
         renderTaskList();
         return;
+      }
+      if (
+        !selectedTaskDetail ||
+        selectedTaskDetail.id !== summary.id ||
+        selectedTaskDetail.updatedAt !== summary.updatedAt
+      ) {
+        void loadTaskDetail(summary.id);
       }
       renderSelectedTask();
     } else {

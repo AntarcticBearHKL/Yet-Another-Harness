@@ -28,7 +28,6 @@ const backgroundSubscribers = new Set();
 const pendingApprovals = new Map();
 const pendingQuestions = new Map();
 const sessionAgentConfigs = new Map();
-let questionnaireHandler = null;
 
 function gatewayFor(settings, agentConfig, sessionId, task = '') {
   let config;
@@ -92,8 +91,26 @@ function publishGlobal(event) {
   publishBackground(event);
 }
 
+const EPHEMERAL_EVENTS = new Set([
+  'assistant.delta',
+  'assistant.timing',
+  'request.body',
+  'usage',
+]);
+
 function emit(sessionId, runId, type, payload = {}) {
   try {
+    if (EPHEMERAL_EVENTS.has(type)) {
+      const event = {
+        sessionId,
+        runId,
+        type,
+        payload,
+        live: true,
+      };
+      publish(event);
+      return event;
+    }
     const event = store.appendEvent(sessionId, runId, type, payload);
     publish(event);
     return event;
@@ -266,10 +283,6 @@ function resolveQuestions(questionId, body) {
   return true;
 }
 
-function setQuestionnaireHandler(handler) {
-  questionnaireHandler = typeof handler === 'function' ? handler : null;
-}
-
 function denyRunQuestions(runId) {
   for (const [questionId, entry] of pendingQuestions) {
     if (entry.runId !== runId) continue;
@@ -309,10 +322,30 @@ function schedulePersist(state) {
   }, 250);
 }
 
+function scheduleTextPersist(state) {
+  if (state.textPersistTimer) return;
+  state.textPersistTimer = setTimeout(() => {
+    state.textPersistTimer = null;
+    try {
+      store.updateMessageText(
+        state.sessionId,
+        state.agentSeq,
+        state.agent.text || ''
+      );
+    } catch (error) {
+      console.error('persist agent text failed', error);
+    }
+  }, 500);
+}
+
 function flushPersist(state) {
   if (state.persistTimer) {
     clearTimeout(state.persistTimer);
     state.persistTimer = null;
+  }
+  if (state.textPersistTimer) {
+    clearTimeout(state.textPersistTimer);
+    state.textPersistTimer = null;
   }
   persist(state);
 }
@@ -764,6 +797,7 @@ function startRun({
   if (!session) {
     throw Object.assign(new Error('session not found'), { code: 'not_found' });
   }
+  store.hydrateLatestRequests(session);
 
   const settings = store.loadSettings();
   const apiKey = String(
@@ -955,7 +989,7 @@ function startRun({
           round,
           reasoning: Boolean(reasoning),
         });
-        schedulePersist(state);
+        scheduleTextPersist(state);
       },
       onRequest: (body, round) => {
         const stored = sanitizeStoredRequest(body);
@@ -1122,7 +1156,6 @@ module.exports = {
   isApprovalPending,
   resolveApproval,
   resolveQuestions,
-  setQuestionnaireHandler,
   heartbeatQuestion,
   isQuestionPending,
   describeSession,

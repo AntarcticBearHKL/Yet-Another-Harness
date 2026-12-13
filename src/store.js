@@ -51,8 +51,6 @@ function defaultSettings() {
   return {
     apiKey: '',
     reasoningEffort: DEFAULT_REASONING_EFFORT,
-    sessionModels: {},
-    window: null,
   };
 }
 
@@ -66,44 +64,12 @@ function defaultChats() {
   };
 }
 
-function normalizeSessionModels(raw) {
-  if (!raw || typeof raw !== 'object') return {};
-  const out = {};
-  for (const [sessionId, value] of Object.entries(raw).slice(0, 1000)) {
-    const id = String(sessionId || '').trim();
-    if (!id || !value || typeof value !== 'object') continue;
-    const modelId = String(value.id || value.modelId || '').trim();
-    if (!modelId) continue;
-    out[id] = {
-      id: modelId,
-      label: String(value.label || modelId).trim() || modelId,
-      provider: String(value.provider || '').trim(),
-    };
-  }
-  return out;
-}
-
 function normalizeSettings(raw) {
   const base = defaultSettings();
   if (!raw || typeof raw !== 'object') return base;
-
-  const legacyWindow = raw.window;
-  let window = null;
-  if (legacyWindow && typeof legacyWindow === 'object') {
-    const width = Number(legacyWindow.width ?? legacyWindow.w);
-    const height = Number(legacyWindow.height ?? legacyWindow.h);
-    const x = Number(legacyWindow.x);
-    const y = Number(legacyWindow.y);
-    if ([width, height, x, y].every(Number.isFinite)) {
-      window = { x, y, width, height };
-    }
-  }
-
   return {
     apiKey: String(raw.apiKey ?? raw.api_key ?? ''),
     reasoningEffort: normalizeReasoningEffort(raw.reasoningEffort),
-    sessionModels: normalizeSessionModels(raw.sessionModels),
-    window,
   };
 }
 
@@ -628,22 +594,6 @@ CREATE TABLE IF NOT EXISTS events (
   PRIMARY KEY (session_id, seq)
 );
 
-CREATE TABLE IF NOT EXISTS archive_jobs (
-  id TEXT PRIMARY KEY,
-  session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
-  note TEXT,
-  command TEXT,
-  cwd TEXT,
-  status TEXT,
-  exit_code INTEGER,
-  started_at INTEGER,
-  ended_at INTEGER,
-  output TEXT,
-  stderr TEXT,
-  truncated INTEGER NOT NULL DEFAULT 0,
-  created_at INTEGER NOT NULL
-);
-
 CREATE TABLE IF NOT EXISTS system_nodes (
   id TEXT PRIMARY KEY,
   manager_id TEXT NOT NULL,
@@ -674,7 +624,6 @@ CREATE INDEX IF NOT EXISTS idx_steps_message ON steps(session_id, message_seq, s
 CREATE INDEX IF NOT EXISTS idx_requests_message ON requests(session_id, message_seq, round);
 CREATE INDEX IF NOT EXISTS idx_runs_session ON runs(session_id, started_at);
 CREATE INDEX IF NOT EXISTS idx_events_session ON events(session_id, seq);
-CREATE INDEX IF NOT EXISTS idx_archive_jobs_session ON archive_jobs(session_id, ended_at);
 CREATE INDEX IF NOT EXISTS idx_system_nodes_manager ON system_nodes(manager_id, type, created_at);
 `;
 
@@ -946,6 +895,10 @@ function projectRecordFromRow(row) {
 
 function readChats(options = {}) {
   const sessionId = String(options.sessionId || '').trim();
+  const messageSessionId = String(
+    options.messageSessionId || sessionId || ''
+  ).trim();
+  const summary = options.summary === true;
   const database = openDb();
   const projectRows = database
     .prepare('SELECT id, name, directories FROM projects ORDER BY sort_order ASC')
@@ -975,43 +928,35 @@ function readChats(options = {}) {
     };
   }
 
-  const messageRows = sessionId
-    ? database
-        .prepare(
-          'SELECT session_id, seq, role, text, request, usage, images FROM messages WHERE session_id = ? ORDER BY seq'
-        )
-        .all(sessionId)
-    : database
-        .prepare(
-          'SELECT session_id, seq, role, text, request, usage, images FROM messages ORDER BY session_id, seq'
-        )
-        .all();
-  const stepRows = sessionId
-    ? database
-        .prepare(
-          `SELECT session_id, message_seq, seq, kind, round, text, name, arguments, output, ok, label, metrics
-           FROM steps WHERE session_id = ? ORDER BY message_seq, seq`
-        )
-        .all(sessionId)
-    : database
-        .prepare(
-          `SELECT session_id, message_seq, seq, kind, round, text, name, arguments, output, ok, label, metrics
-           FROM steps ORDER BY session_id, message_seq, seq`
-        )
-        .all();
-  const requestRows = sessionId
-    ? database
-        .prepare(
-          `SELECT session_id, message_seq, round, body
-           FROM requests WHERE session_id = ? ORDER BY message_seq, round`
-        )
-        .all(sessionId)
-    : database
-        .prepare(
-          `SELECT session_id, message_seq, round, body
-           FROM requests ORDER BY session_id, message_seq, round`
-        )
-        .all();
+  const messageRows = summary
+    ? []
+    : messageSessionId
+      ? database
+          .prepare(
+            'SELECT session_id, seq, role, text, request, usage, images FROM messages WHERE session_id = ? ORDER BY seq'
+          )
+          .all(messageSessionId)
+      : database
+          .prepare(
+            'SELECT session_id, seq, role, text, request, usage, images FROM messages ORDER BY session_id, seq'
+          )
+          .all();
+  const stepRows = summary
+    ? []
+    : messageSessionId
+      ? database
+          .prepare(
+            `SELECT session_id, message_seq, seq, kind, round, text, name, arguments, output, ok, label, metrics
+             FROM steps WHERE session_id = ? ORDER BY message_seq, seq`
+          )
+          .all(messageSessionId)
+      : database
+          .prepare(
+            `SELECT session_id, message_seq, seq, kind, round, text, name, arguments, output, ok, label, metrics
+             FROM steps ORDER BY session_id, message_seq, seq`
+          )
+          .all();
+
 
   const bySession = new Map(
     sessionRows.map((row) => {
@@ -1108,11 +1053,11 @@ function readChats(options = {}) {
     const session = bySession.get(row.session_id);
     if (!session) continue;
     const msg = {
+      seq: Number(row.seq) || 0,
       role: normalizeRole(row.role),
       text: String(row.text ?? ''),
       request: row.request === null ? null : String(row.request),
       steps: [],
-      requests: [],
     };
     if (row.usage) {
       try {
@@ -1208,20 +1153,6 @@ function readChats(options = {}) {
     }
   }
 
-  for (const row of requestRows) {
-    const msg = messageByKey.get(
-      `${row.session_id}\u0000${row.message_seq}`
-    );
-    if (!msg) continue;
-    try {
-      msg.requests[Number(row.round) || 0] = JSON.parse(
-        zlib.gunzipSync(row.body).toString('utf8')
-      );
-    } catch {
-      /* skip unreadable raw request */
-    }
-  }
-
   const state =
     database
       .prepare('SELECT current_session_id, title_seq FROM app_state WHERE id = 1')
@@ -1241,6 +1172,59 @@ function readChats(options = {}) {
     current,
     seq: Math.max(sessionRows.length, Number(state.title_seq) || 0),
   };
+}
+
+function hydrateLatestRequests(session) {
+  if (!session?.id || !Array.isArray(session.msgs)) return session;
+  for (let index = session.msgs.length - 1; index >= 0; index -= 1) {
+    const msg = session.msgs[index];
+    if (msg?.role !== 'Agent' || !Number.isInteger(msg.seq)) continue;
+    if (Array.isArray(msg.requests) && msg.requests.length > 0) {
+      return session;
+    }
+    const rows = openDb()
+      .prepare(
+        `SELECT round, body FROM requests
+         WHERE session_id = ? AND message_seq = ?
+         ORDER BY round`
+      )
+      .all(session.id, msg.seq);
+    if (rows.length === 0) continue;
+    msg.requests = [];
+    for (const row of rows) {
+      try {
+        msg.requests[Number(row.round) || 0] = JSON.parse(
+          zlib.gunzipSync(row.body).toString('utf8')
+        );
+      } catch {
+        /* skip unreadable raw request */
+      }
+    }
+    return session;
+  }
+  return session;
+}
+
+function getChatRequest(sessionId, messageSeq, round = 0) {
+  const session = String(sessionId || '').trim();
+  if (!session) return null;
+  const row = openDb()
+    .prepare(
+      `SELECT body FROM requests
+       WHERE session_id = ? AND message_seq = ? AND round = ?
+       LIMIT 1`
+    )
+    .get(
+      session,
+      Number(messageSeq) || 0,
+      Number(round) || 0
+    );
+  if (!row?.body) return null;
+  try {
+    return JSON.parse(zlib.gunzipSync(row.body).toString('utf8'));
+  } catch {
+    return null;
+  }
 }
 
 function writeChats(chats) {
@@ -1478,14 +1462,10 @@ function ensureLegacyChats() {
   if (sessionCount() === 0) importLegacyChats();
 }
 
-function loadChats() {
+function loadChats(options = {}) {
   openDb();
   ensureLegacyChats();
-  return readChats();
-}
-
-function saveChats(chats) {
-  return writeChats(chats);
+  return readChats(options);
 }
 
 function metadataHash(session) {
@@ -1725,7 +1705,6 @@ function resetManagerGroup(managerId) {
         'messages',
         'runs',
         'events',
-        'archive_jobs',
       ]) {
         database
           .prepare(`DELETE FROM ${table} WHERE session_id IN (${placeholders})`)
@@ -1742,7 +1721,6 @@ function resetManagerGroup(managerId) {
       'messages',
       'runs',
       'events',
-      'archive_jobs',
     ]) {
       database.prepare(`DELETE FROM ${table} WHERE session_id = ?`).run(id);
     }
@@ -1806,7 +1784,6 @@ function cleanupOrphans() {
         'messages',
         'runs',
         'events',
-        'archive_jobs',
       ]) {
         database
           .prepare(`DELETE FROM ${table} WHERE session_id IN (${placeholders})`)
@@ -1847,7 +1824,6 @@ function clearSession(sessionId) {
   database.prepare('DELETE FROM messages WHERE session_id = ?').run(id);
   database.prepare('DELETE FROM runs WHERE session_id = ?').run(id);
   database.prepare('DELETE FROM events WHERE session_id = ?').run(id);
-  database.prepare('DELETE FROM archive_jobs WHERE session_id = ?').run(id);
   database
     .prepare(
       `UPDATE sessions
@@ -1858,10 +1834,6 @@ function clearSession(sessionId) {
     )
     .run(Date.now(), id);
   return true;
-}
-
-function deleteSession(sessionId) {
-  openDb().prepare('DELETE FROM sessions WHERE id = ?').run(sessionId);
 }
 
 function sessionSubtreeIds(sessionId) {
@@ -1920,70 +1892,11 @@ function archiveUnfinishedSubagents() {
   return Number(result.changes) || 0;
 }
 
-function listArchivedJobs(sessionIds) {
-  const ids = [...new Set((sessionIds || []).map(String).filter(Boolean))];
-  if (ids.length === 0) return [];
-  const placeholders = ids.map(() => '?').join(',');
-  return openDb()
-    .prepare(
-      `SELECT id, session_id, note, command, cwd, status, exit_code, started_at, ended_at, truncated,
-              substr(output, -600) AS output_preview,
-              substr(stderr, -300) AS stderr_preview
-       FROM archive_jobs
-       WHERE session_id IN (${placeholders})
-       ORDER BY ended_at DESC`
-    )
-    .all(...ids)
-    .map((row) => ({
-      id: String(row.id),
-      sessionId: String(row.session_id),
-      note: row.note ? String(row.note) : '',
-      command: row.command ? String(row.command) : '',
-      cwd: row.cwd ? String(row.cwd) : '',
-      status: row.status ? String(row.status) : 'done',
-      exitCode: row.exit_code === null ? null : Number(row.exit_code),
-      startedAt: row.started_at === null ? null : Number(row.started_at),
-      endedAt: row.ended_at === null ? null : Number(row.ended_at),
-      truncated: Boolean(row.truncated),
-      outputPreview: row.output_preview ? String(row.output_preview) : '',
-      stderrPreview: row.stderr_preview ? String(row.stderr_preview) : '',
-    }));
-}
-
-function getArchivedJob(jobId) {
-  const id = String(jobId || '');
-  if (!id) return null;
-  const row = openDb()
-    .prepare(
-      `SELECT id, session_id, note, command, cwd, status, exit_code, started_at, ended_at, output, stderr, truncated
-       FROM archive_jobs WHERE id = ?`
-    )
-    .get(id);
-  if (!row) return null;
-  return {
-    id: String(row.id),
-    sessionId: String(row.session_id),
-    note: row.note ? String(row.note) : '',
-    command: row.command ? String(row.command) : '',
-    cwd: row.cwd ? String(row.cwd) : '',
-    status: row.status ? String(row.status) : 'done',
-    exitCode: row.exit_code === null ? null : Number(row.exit_code),
-    startedAt: row.started_at === null ? null : Number(row.started_at),
-    endedAt: row.ended_at === null ? null : Number(row.ended_at),
-    output: row.output ? String(row.output) : '',
-    stderr: row.stderr ? String(row.stderr) : '',
-    truncated: Boolean(row.truncated),
-  };
-}
-
 function deleteSessionsTree(sessionId) {
   const ids = sessionSubtreeIds(sessionId);
   if (ids.length === 0) return [];
   const database = openDb();
   const placeholders = ids.map(() => '?').join(',');
-  database
-    .prepare(`DELETE FROM archive_jobs WHERE session_id IN (${placeholders})`)
-    .run(...ids);
   database
     .prepare(`DELETE FROM runs WHERE session_id IN (${placeholders})`)
     .run(...ids);
@@ -2019,9 +1932,6 @@ function deleteManagerGroup(managerId) {
   const placeholders = group.sessionIds.map(() => '?').join(',');
   database.exec('BEGIN IMMEDIATE');
   try {
-    database
-      .prepare(`DELETE FROM archive_jobs WHERE session_id IN (${placeholders})`)
-      .run(...group.sessionIds);
     database
       .prepare(`DELETE FROM runs WHERE session_id IN (${placeholders})`)
       .run(...group.sessionIds);
@@ -2124,46 +2034,6 @@ function truncateSessionMessages(sessionId, fromSeq) {
     const result = database
       .prepare('DELETE FROM messages WHERE session_id = ? AND seq >= ?')
       .run(id, seq);
-    database
-      .prepare(
-        'UPDATE sessions SET compaction = NULL, updated_at = ? WHERE id = ?'
-      )
-      .run(Date.now(), id);
-    database.exec('COMMIT');
-    return Number(result.changes) || 0;
-  } catch (error) {
-    try {
-      database.exec('ROLLBACK');
-    } catch {
-      /* ignore */
-    }
-    throw error;
-  }
-}
-
-function deleteSessionMessagePrefix(sessionId, count) {
-  const id = String(sessionId || '').trim();
-  const wanted = Math.max(0, Math.round(Number(count) || 0));
-  if (!id || wanted <= 0) return 0;
-  const database = openDb();
-  const rows = database
-    .prepare(
-      'SELECT seq FROM messages WHERE session_id = ? ORDER BY seq LIMIT ?'
-    )
-    .all(id, wanted);
-  if (rows.length === 0) return 0;
-  const beforeSeq = Number(rows[rows.length - 1].seq) + 1;
-  database.exec('BEGIN IMMEDIATE');
-  try {
-    database
-      .prepare('DELETE FROM steps WHERE session_id = ? AND message_seq < ?')
-      .run(id, beforeSeq);
-    database
-      .prepare('DELETE FROM requests WHERE session_id = ? AND message_seq < ?')
-      .run(id, beforeSeq);
-    const result = database
-      .prepare('DELETE FROM messages WHERE session_id = ? AND seq < ?')
-      .run(id, beforeSeq);
     database
       .prepare(
         'UPDATE sessions SET compaction = NULL, updated_at = ? WHERE id = ?'
@@ -2609,6 +2479,18 @@ function updateMessage(sessionId, seq, msg) {
   }
 }
 
+function updateMessageText(sessionId, seq, textValue) {
+  const database = openDb();
+  database
+    .prepare(
+      'UPDATE messages SET text = ? WHERE session_id = ? AND seq = ?'
+    )
+    .run(String(textValue ?? ''), sessionId, seq);
+  database
+    .prepare('UPDATE sessions SET updated_at = ? WHERE id = ?')
+    .run(Date.now(), sessionId);
+}
+
 function appendEvent(sessionId, runId, type, payload) {
   const database = openDb();
   const row = database
@@ -2631,6 +2513,11 @@ function appendEvent(sessionId, runId, type, payload) {
       JSON.stringify(payload ?? {}),
       createdAt
     );
+  if (seq > 3000) {
+    database
+      .prepare('DELETE FROM events WHERE session_id = ? AND seq <= ?')
+      .run(sessionId, seq - 3000);
+  }
   return {
     sessionId,
     seq,
@@ -2667,15 +2554,6 @@ function listEvents(sessionId, afterSeq = 0) {
       createdAt: Number(row.created_at),
     };
   });
-}
-
-function lastEventSeq(sessionId) {
-  const row = openDb()
-    .prepare(
-      'SELECT COALESCE(MAX(seq), 0) AS seq FROM events WHERE session_id = ?'
-    )
-    .get(sessionId);
-  return Number(row?.seq) || 0;
 }
 
 function createRun(runId, sessionId, status = 'running') {
@@ -2888,24 +2766,22 @@ module.exports = {
   loadSettings,
   saveSettings,
   loadChats,
-  saveChats,
+  getChatRequest,
+  hydrateLatestRequests,
   saveStructure,
   clearSession,
-  deleteSession,
   sessionSubtreeIds,
   archiveSession,
   archiveUnfinishedSubagents,
-  listArchivedJobs,
-  getArchivedJob,
   deleteSessionsTree,
   managerGroupIds,
   deleteManagerGroup,
   resetManagerGroup,
   cleanupOrphans,
   appendMessage,
+  updateMessageText,
   replaceSessionMessages,
   truncateSessionMessages,
-  deleteSessionMessagePrefix,
   createSession,
   getSession,
   getProject,
@@ -2922,7 +2798,6 @@ module.exports = {
   updateSessionAgentsMd,
   appendEvent,
   listEvents,
-  lastEventSeq,
   createRun,
   updateRun,
   activeRunForSession,

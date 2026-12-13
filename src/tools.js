@@ -12,7 +12,6 @@ const systemTools = require('./tools/system-info');
 const mouseTools = require('./tools/mouse');
 const chromeTools = require('./tools/chrome');
 const viewerTools = require('./tools/viewer');
-const worknodeTools = require('./tools/worknode');
 const ticketTools = require('./tools/tickets');
 const knowledgeTools = require('./tools/knowledge');
 const gitTools = require('./tools/git');
@@ -85,7 +84,6 @@ const TOOL_HANDLERS = {
 };
 
 function configure(next = {}) {
-  worknodeTools.configure(next);
   ticketTools.configure(next);
   knowledgeTools.configure(next);
 }

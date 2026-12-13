@@ -107,10 +107,12 @@ YAH 是 `D:\Dev\Harness\yah` 里的 Electron 聊天 harness，保留原来 minih
 - Ctrl + 双击任意对话卡片可以查看该轮实际发给模型的原始请求 body，完整 JSON 树可逐层折叠
 - 所有区域隐藏滚动条，滚轮/触控板仍然可以滚动
 - 后端服务用 SQLite（`node:sqlite`，WAL）管理会话；设置和 API key 存 `settings.json`，窗口位置存 `window.json`
-- MCP 服务器分两类：OpenCode 配置里的服务器自动继承（只读），以及 YAH 自己的 `%APPDATA%\yah\mcp.json` 自定义服务器；支持 STDIO、Streamable HTTP、legacy SSE，支持表单添加和粘贴 `mcpServers` / `mcp.servers` JSON
+- MCP 服务器分两类：OpenCode 配置里的服务器自动继承（只读），以及 YAH 自己的 `%APPDATA%\yah\mcp.json` 自定义服务器；支持 STDIO、Streamable HTTP、legacy SSE。MCP 工作区可以查看、编辑、删除、重连已有服务器，新增服务器直接编辑 `mcp.json`
 - OpenCode 中启用的 MCP 启动时自动连接，默认对所有对话开放；每个对话顶部的 MCP 摘要按钮可以单独开关服务器，关闭后请求里不再带该服务器的工具；OpenCode 中禁用的服务器会显示但不会连接；工具名统一为 `mcp__<server>__<tool>`
-- MCP 工作区左侧是服务器列表（顶部没有标题和数字，「添加服务器」是列表最后一项，带 `+` 的虚线行，随列表一起滚动），右侧可以查看概览 / 工具 / 资源 / 提示词 / 日志，手动调用工具、读取资源、获取提示词；工具详情不再显示「插入到对话」和「复制调用名」，结果卡片仍可插入输入框；概览是默认打开的第一个 tab；没有服务器时空状态在整个内容区上下居中
+- MCP 工作区左侧是服务器列表（顶部没有标题和数字），右侧可以查看概览 / 工具 / 资源 / 提示词 / 日志，手动调用工具、读取资源、获取提示词；工具详情不再显示「插入到对话」和「复制调用名」，结果卡片仍可插入输入框；概览是默认打开的第一个 tab；没有服务器时空状态在整个内容区上下居中
 - 全局禁用鼠标框选和原生右键菜单；只有输入框保留文本选择
+
+- 性能：`/api/chats` 默认只返回会话摘要（约 11 KB），打开具体对话时才加载该会话消息；原始请求 body 和报告正文改为点击时按需读取。流式 token 在前端按动画帧合并渲染，服务端每 500 ms 只写入文本、轮次边界再写完整步骤；高频事件不再写入事件表。静态资源带 ETag / 304，Canvas、Prism 和 Mermaid 按需加载，隐藏的工单 / 任务页签暂停轮询
 
 旧的 Rust/Slint 版已经删除；新开发都在 `D:\Dev\Harness\yah`。
 
@@ -161,7 +163,7 @@ server/agents.js   Agent 配置：固定内置角色列表，只读，不接受�
 src/agent-defaults.js 内置项目经理 / Agent / Subagent 角色的 id、名称、提示词和工具权限
 server/context.js  项目 AGENTS.md / agent.md 读取与一次性快照
 skills/            内置 Skill Markdown（当前为空，系统 Skill 由 server/skills.js 提供）
-server/mcp/config.js   MCP 自定义配置存储、JSON 配置解析
+server/mcp/config.js   MCP 自定义配置存储（mcp.json）
 server/mcp/opencode.js OpenCode 配置发现与 MCP 服务器继承
 server/mcp/transport.js STDIO / Streamable HTTP / legacy SSE 传输
 server/mcp/client.js   MCP JSON-RPC 客户端、握手、能力缓存
@@ -210,7 +212,7 @@ agent 循环、工具、SQLite、API key 都在本地后端。`contextIsolation:
 - 默认直连端点：`https://opencode.ai/inference/go/openai/v1/chat/completions`
 - 默认模型：`deepseek-v4.1-flash`
 - 鉴权：OpenCode Go 的 API key（Bearer）
-- 整个软件固定使用 DeepSeek V4.1 Flash（provider `opencode-go`，model `deepseek-v4.1-flash`）；`chat` / `manager` / `lead` / `research` / `programmer` / `tester` / `writer` / `reviewer` 全部路由到这一个模型。服务端会把模型配置强制重写为这一项，并忽略会话级模型覆盖；输入框只显示固定模型标签，设置页的模型选择和路由编辑已隐藏
+- 整个软件固定使用 DeepSeek V4.1 Flash（provider `opencode-go`，model `deepseek-v4.1-flash`）；`chat` / `manager` / `lead` / `research` / `programmer` / `tester` / `writer` / `reviewer` 全部路由到这一个模型。服务端会把模型配置强制重写为这一项，并忽略会话级模型覆盖；输入框只显示固定模型标签，设置页不再提供模型路由编辑
 - 请求带 `User-Agent: yah/0.3.0`，并为每个会话带稳定的
   `x-opencode-session`，方便网关路由和 prompt cache
 
@@ -306,7 +308,7 @@ OpenCode 里的服务器是只读继承：YAH 里会显示「OpenCode」来源�
 OpenCode 配置后重新打开 MCP 页面（或调用 `/api/mcp/state`）就会同步。OpenCode 中
 `enabled: false` / `disabled: true` 的服务器会显示为「已禁用」，但不会自动连接。
 
-YAH 自己添加的服务器保存在 `%APPDATA%\yah\mcp.json`，也可以直接粘贴 OpenCode / Claude
+YAH 自己添加的服务器保存在 `%APPDATA%\yah\mcp.json`，可以直接编辑该文件并写入 OpenCode / Claude
 风格的 JSON：
 
 ```json

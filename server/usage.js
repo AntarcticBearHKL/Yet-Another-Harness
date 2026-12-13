@@ -70,4 +70,4 @@ async function getUsage(apiKey) {
   }
 }
 
-module.exports = { USAGE_URL, getUsage, normalizeMeter, clampPercent };
+module.exports = { getUsage };

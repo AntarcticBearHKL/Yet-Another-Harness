@@ -6,14 +6,7 @@
     page: $('archive-page'),
     nodeTitle: $('archive-node-title'),
     subagents: $('archive-subagents'),
-    jobs: $('archive-jobs'),
     subagentCount: $('archive-subagent-count'),
-    jobCount: $('archive-job-count'),
-    detail: $('archive-detail'),
-    detailTitle: $('archive-detail-title'),
-    detailMeta: $('archive-detail-meta'),
-    detailOutput: $('archive-detail-output'),
-    detailClose: $('archive-detail-close'),
   };
   if (!dom.page) return;
 
@@ -30,18 +23,6 @@
       hour: '2-digit',
       minute: '2-digit',
     });
-  }
-
-  function archiveDuration(start, end) {
-    const from = Number(start);
-    const to = Number(end);
-    if (!from || !to || to < from) return '';
-    const seconds = Math.max(0, Math.round((to - from) / 1000));
-    if (seconds < 60) return `${seconds}s`;
-    const minutes = Math.floor(seconds / 60);
-    const rest = seconds % 60;
-    if (minutes < 60) return `${minutes}m ${rest}s`;
-    return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
   }
 
   function archiveStatusLabel(status) {
@@ -99,34 +80,6 @@
     }
   }
 
-  function renderJobs(items) {
-    dom.jobs.replaceChildren();
-    dom.jobCount.textContent = String(items.length);
-    if (items.length === 0) {
-      dom.jobs.append(archiveEmpty('还没有归档的后台任务'));
-      return;
-    }
-    for (const item of items) {
-      const exit =
-        item.exitCode === null || item.exitCode === undefined
-          ? ''
-          : `exit ${item.exitCode}`;
-      dom.jobs.append(
-        archiveRow({
-          title: item.note || item.command || item.id,
-          meta: [
-            archiveStatusLabel(item.status),
-            archiveDuration(item.startedAt, item.endedAt),
-            exit,
-            archiveTime(item.endedAt),
-          ],
-          preview: String(item.outputPreview || item.stderrPreview || '').trim(),
-          onOpen: () => void openJobDetail(item.id),
-        })
-      );
-    }
-  }
-
   function renderArchive(data) {
     const session = data?.session || null;
     dom.nodeTitle.textContent =
@@ -134,7 +87,6 @@
       state.sessions.find((item) => item.id === sessionId)?.title ||
       'Conversation';
     renderSubagents(Array.isArray(data?.subagents) ? data.subagents : []);
-    renderJobs(Array.isArray(data?.jobs) ? data.jobs : []);
   }
 
   async function loadArchive() {
@@ -146,59 +98,9 @@
     } catch (error) {
       console.error('load archive failed', error);
       dom.subagents.replaceChildren(archiveEmpty('归档加载失败'));
-      dom.jobs.replaceChildren(archiveEmpty('归档加载失败'));
       dom.subagentCount.textContent = '0';
-      dom.jobCount.textContent = '0';
     } finally {
       loading = false;
-    }
-  }
-
-  function closeDetail() {
-    dom.detail.classList.add('hidden');
-    dom.detail.setAttribute('aria-hidden', 'true');
-  }
-
-  function appendDetailRow(label, value) {
-    if (!value) return;
-    const row = el('div', 'archive-detail-meta-row');
-    row.append(el('span', 'archive-detail-meta-label', label));
-    row.append(el('span', 'archive-detail-meta-value', value));
-    dom.detailMeta.append(row);
-  }
-
-  async function openJobDetail(jobId) {
-    if (!jobId) return;
-    try {
-      const data = await api.loadArchiveJob(sessionId, jobId);
-      const job = data?.job;
-      if (!job) return;
-      dom.detailTitle.textContent = job.note || job.command || job.id;
-      dom.detailMeta.replaceChildren();
-      appendDetailRow('状态', archiveStatusLabel(job.status));
-      appendDetailRow('命令', job.command);
-      appendDetailRow('目录', job.cwd);
-      appendDetailRow(
-        '退出码',
-        job.exitCode === null || job.exitCode === undefined
-          ? ''
-          : String(job.exitCode)
-      );
-      appendDetailRow(
-        '耗时',
-        archiveDuration(job.startedAt, job.endedAt)
-      );
-      appendDetailRow('开始', archiveTime(job.startedAt));
-      appendDetailRow('结束', archiveTime(job.endedAt));
-      if (job.truncated) appendDetailRow('输出', '已截断');
-      const parts = [];
-      if (job.output) parts.push(`--- stdout ---\n${job.output}`);
-      if (job.stderr) parts.push(`--- stderr ---\n${job.stderr}`);
-      dom.detailOutput.textContent = parts.join('\n\n') || '(无输出)';
-      dom.detail.classList.remove('hidden');
-      dom.detail.setAttribute('aria-hidden', 'false');
-    } catch (error) {
-      console.error('load archived task failed', error);
     }
   }
 
@@ -217,11 +119,6 @@
     void loadArchive();
   }
 
-  dom.detailClose?.addEventListener('click', closeDetail);
-  dom.detail?.addEventListener('click', (event) => {
-    if (event.target === dom.detail) closeDetail();
-  });
-
   document.addEventListener(
     'keydown',
     (event) => {
@@ -238,10 +135,6 @@
       if (event.key !== 'Escape') return;
       event.preventDefault();
       event.stopPropagation();
-      if (!dom.detail.classList.contains('hidden')) {
-        closeDetail();
-        return;
-      }
       api.close();
     },
     true
