@@ -2576,6 +2576,7 @@ function workspaceReportExcerpt(report) {
 }
 
 function workspaceReportCard(report, options = {}) {
+  const item = el('div', 'workspace-report-item');
   const card = el(
     'button',
     `workspace-report-card${options.compact ? ' is-task-report' : ''}`
@@ -2615,35 +2616,68 @@ function workspaceReportCard(report, options = {}) {
   foot.append(footLeft, el('span', 'workspace-report-time', workspaceReportTime(report.at)));
   card.append(foot);
 
-  card.addEventListener('click', async () => {
+  card.addEventListener('click', () => {
     workspaceMarkReportRead(report, read);
-    if (!window.YahMarkdown?.openReport) {
-      console.error('Markdown report viewer is not available');
+    if (card.classList.contains('is-open')) {
+      card.classList.remove('is-open');
+      card.setAttribute('aria-expanded', 'false');
+      inline.classList.add('hidden');
       return;
     }
-    let detail = report;
-    if (report.id) {
-      try {
+    card.classList.add('is-open');
+    card.setAttribute('aria-expanded', 'true');
+    inline.classList.remove('hidden');
+    void loadInline();
+  });
+  card.setAttribute('aria-expanded', 'false');
+  const inline = el('div', 'workspace-report-inline hidden');
+  let inlineLoaded = false;
+  let inlineLoading = false;
+  const loadInline = async () => {
+    if (inlineLoaded || inlineLoading) return;
+    inlineLoading = true;
+    inline.replaceChildren(
+      el('div', 'workspace-report-loading', '正在加载报告…')
+    );
+    try {
+      let detail = report;
+      if (report.id) {
         const data = await requestJson(
           `/api/reports/${encodeURIComponent(report.id)}`
         );
         if (data?.report) detail = data.report;
-      } catch (error) {
-        console.error('load report detail failed', error);
       }
+      const source = [
+        String(detail.summary || detail.content || ''),
+        detail.note ? `\n\n---\n\n${String(detail.note)}` : '',
+      ]
+        .join('')
+        .trim();
+      const body = el('div', 'workspace-report-inline-body md-body');
+      if (typeof window.YahMarkdown?.render === 'function') {
+        window.YahMarkdown.render(
+          body,
+          source || excerpt || '没有报告内容'
+        );
+      } else {
+        body.textContent = source || excerpt || '没有报告内容';
+      }
+      inline.replaceChildren(body);
+      inlineLoaded = true;
+    } catch (error) {
+      inline.replaceChildren(
+        el(
+          'div',
+          'workspace-report-inline-error',
+          `报告加载失败：${error.message}`
+        )
+      );
+    } finally {
+      inlineLoading = false;
     }
-    window.YahMarkdown.openReport(
-      { ...detail, excerpt: detail.excerpt || excerpt || '' },
-      {
-        ticket: {
-          key: detail.ticketKey || report.ticketKey,
-          title: detail.ticketTitle || report.ticketTitle,
-          status: detail.ticketStatus || report.ticketStatus,
-        },
-      }
-    );
-  });
-  return card;
+  };
+  item.append(card, inline);
+  return item;
 }
 
 function workspaceHomeFoldedGroup(label, items, openIds, extraClass = '') {
@@ -6413,29 +6447,27 @@ function jumpToTicket(ticket) {
   }, 120);
 }
 
+function revealReportCard(reportId, attempt = 0) {
+  const card = [...document.querySelectorAll('.workspace-report-card')].find(
+    (node) => node.dataset.reportId === reportId
+  );
+  if (card) {
+    card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (!card.classList.contains('is-open')) card.click();
+    return;
+  }
+  if (attempt >= 20) return;
+  setTimeout(() => revealReportCard(reportId, attempt + 1), 100);
+}
+
 function openReportNotification(report) {
   if (!report?.id) return;
-  requestJson(`/api/reports/${encodeURIComponent(report.id)}`)
-    .then((data) => {
-      const detail = data?.report;
-      if (!detail || !window.YahMarkdown?.openReport) {
-        jumpToTicket({ id: report.ticketId, key: report.ticketKey });
-        return;
-      }
-      window.YahMarkdown.openReport(
-        { ...detail, ticketKey: report.ticketKey, ticketTitle: report.ticketTitle },
-        {
-          ticket: {
-            key: report.ticketKey || '',
-            title: report.ticketTitle || '',
-            status: '',
-          },
-        }
-      );
-    })
-    .catch(() => {
-      jumpToTicket({ id: report.ticketId, key: report.ticketKey });
-    });
+  const manager = currentNotificationManager();
+  if (!manager) return;
+  if (report.ticketId) canvasState.homeTicketId = report.ticketId;
+  workspaceSetTab('interactions', manager);
+  refreshWorkspaceHomeFeed();
+  revealReportCard(report.id);
 }
 
 function handleTicketNotification(event) {

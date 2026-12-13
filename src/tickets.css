@@ -1648,3 +1648,38 @@ summary.convo-tool-head::-webkit-details-marker {
     overflow-x: auto;
   }
 }
+
+.ticket-report-item {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ticket-report.is-open .ticket-report-title {
+  color: var(--accent-deep);
+}
+
+.ticket-report-inline {
+  margin: 0 0 10px 14px;
+  padding: 2px 0 4px 14px;
+  border-left: 2px solid rgba(185, 111, 61, 0.28);
+  color: var(--text-soft);
+  font-size: 12px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.ticket-report-inline-body {
+  min-width: 0;
+}
+
+.ticket-report-loading,
+.ticket-report-inline-error {
+  padding: 6px 0;
+  color: var(--faint);
+  font-size: 10.5px;
+}
+
+.ticket-report-inline-error {
+  color: #963f33;
+}

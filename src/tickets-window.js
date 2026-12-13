@@ -455,6 +455,7 @@ function renderFlow(ticket) {
 function reportCard(report, options = {}) {
   const scope = reportScope(report);
   const category = reportCategory(report);
+  const item = el('div', 'ticket-report-item');
   const card = el(
     'button',
     `ticket-report${scope === 'task' ? ' task-report' : ''}`
@@ -485,32 +486,65 @@ function reportCard(report, options = {}) {
     el('span', 'ticket-report-time', dateText(report.at))
   );
   card.append(foot);
-  card.addEventListener('click', async () => {
+  card.addEventListener('click', () => {
     markReportRead(report, read);
-    if (!window.YahMarkdown?.openReport) return;
-    let detail = report;
-    if (report.id) {
-      try {
+    if (card.classList.contains('is-open')) {
+      card.classList.remove('is-open');
+      card.setAttribute('aria-expanded', 'false');
+      inline.classList.add('hidden');
+      return;
+    }
+    card.classList.add('is-open');
+    card.setAttribute('aria-expanded', 'true');
+    inline.classList.remove('hidden');
+    void loadInline();
+  });
+  card.setAttribute('aria-expanded', 'false');
+  const inline = el('div', 'ticket-report-inline hidden');
+  let inlineLoaded = false;
+  let inlineLoading = false;
+  const loadInline = async () => {
+    if (inlineLoaded || inlineLoading) return;
+    inlineLoading = true;
+    inline.replaceChildren(
+      el('div', 'ticket-report-loading', '正在加载报告…')
+    );
+    try {
+      let detail = report;
+      if (report.id) {
         const data = await requestJson(
           `/api/reports/${encodeURIComponent(report.id)}`
         );
         if (data?.report) detail = data.report;
-      } catch (error) {
-        console.error('load report detail failed', error);
       }
+      const source = [
+        String(detail.summary || detail.content || ''),
+        detail.note ? `\n\n---\n\n${String(detail.note)}` : '',
+      ]
+        .join('')
+        .trim();
+      const body = el('div', 'ticket-report-inline-body md-body');
+      if (typeof window.YahMarkdown?.render === 'function') {
+        window.YahMarkdown.render(body, source || excerpt || '没有报告内容');
+      } else {
+        body.textContent = source || excerpt || '没有报告内容';
+      }
+      inline.replaceChildren(body);
+      inlineLoaded = true;
+    } catch (error) {
+      inline.replaceChildren(
+        el(
+          'div',
+          'ticket-report-inline-error',
+          `报告加载失败：${error.message}`
+        )
+      );
+    } finally {
+      inlineLoading = false;
     }
-    window.YahMarkdown.openReport(
-      {
-        ...detail,
-        excerpt: detail.excerpt || excerpt,
-        ticketKey: options.ticket?.key || detail.ticketKey || '',
-        ticketTitle: options.ticket?.title || detail.ticketTitle || '',
-        ticketStatus: options.ticket?.status || detail.ticketStatus || '',
-      },
-      { ticket: options.ticket || null }
-    );
-  });
-  return card;
+  };
+  item.append(card, inline);
+  return item;
 }
 
 function reportGroupCaption(title, count) {

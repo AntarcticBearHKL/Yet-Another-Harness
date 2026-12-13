@@ -602,6 +602,7 @@ function renderTaskReports(task) {
   details.append(summary);
   const list = el('div', 'task-report-fold-list');
   for (const report of reports) {
+    const item = el('div', 'ticket-report-item');
     const card = el('button', 'ticket-report task-report');
     card.type = 'button';
     const excerpt = taskReportExcerpt(report);
@@ -632,27 +633,61 @@ function renderTaskReports(task) {
       el('span', 'ticket-report-time', dateText(report.at))
     );
     card.append(foot);
+    const inline = el('div', 'ticket-report-inline hidden');
+    let inlineLoaded = false;
+    const loadInline = async () => {
+      if (inlineLoaded) return;
+      inline.replaceChildren(
+        el('div', 'ticket-report-loading', '正在加载报告…')
+      );
+      try {
+        let detail = report;
+        if (!String(detail.summary || '').trim() && report.id) {
+          const data = await requestJson(
+            `/api/reports/${encodeURIComponent(report.id)}`
+          );
+          if (data?.report) detail = data.report;
+        }
+        const body = el('div', 'ticket-report-inline-body md-body');
+        const source = [
+          String(detail.summary || detail.content || ''),
+          detail.note ? `\n\n---\n\n${String(detail.note)}` : '',
+        ]
+          .join('')
+          .trim();
+        if (typeof window.YahMarkdown?.render === 'function') {
+          window.YahMarkdown.render(body, source || excerpt || '没有报告内容');
+        } else {
+          body.textContent = source || excerpt || '没有报告内容';
+        }
+        inline.replaceChildren(body);
+        inlineLoaded = true;
+      } catch (error) {
+        inline.replaceChildren(
+          el(
+            'div',
+            'ticket-report-inline-error',
+            `报告加载失败：${error.message}`
+          )
+        );
+      }
+    };
     card.addEventListener('click', () => {
       markTaskReportRead(report, read);
-      if (!window.YahMarkdown?.openReport) return;
-      window.YahMarkdown.openReport(
-        {
-          ...report,
-          excerpt,
-          ticketKey: task.ticketKey || '',
-          ticketTitle: task.ticketTitle || '',
-          ticketStatus: task.ticketStatus || '',
-        },
-        {
-          ticket: {
-            key: task.ticketKey || '',
-            title: task.ticketTitle || '',
-            status: task.ticketStatus || '',
-          },
-        }
-      );
+      if (card.classList.contains('is-open')) {
+        card.classList.remove('is-open');
+        card.setAttribute('aria-expanded', 'false');
+        inline.classList.add('hidden');
+        return;
+      }
+      card.classList.add('is-open');
+      card.setAttribute('aria-expanded', 'true');
+      inline.classList.remove('hidden');
+      void loadInline();
     });
-    list.append(card);
+    card.setAttribute('aria-expanded', 'false');
+    item.append(card, inline);
+    list.append(item);
   }
   details.append(list);
   details.addEventListener('toggle', () => {
