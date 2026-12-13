@@ -209,65 +209,95 @@ function foldedTextBlock(label, body, className, bodyClass, entry = null) {
   return details;
 }
 
+function foldRow({
+  className = '',
+  label,
+  name = '',
+  meta = '',
+  preview = '',
+  body = '',
+  bodyClass = 'convo-fold-body',
+  bodyTag = 'div',
+  stats = null,
+}) {
+  const details = document.createElement('details');
+  details.className = `convo-row convo-fold${className ? ` ${className}` : ''}`;
+  const summary = document.createElement('summary');
+  summary.className = 'convo-row-head';
+  summary.append(el('span', 'convo-step-label', label));
+  if (name) summary.append(el('span', 'convo-tool-name', name));
+  if (meta) summary.append(el('span', 'convo-step-meta', meta));
+  if (preview) summary.append(el('span', 'convo-fold-preview', preview));
+  const toggle = el('span', 'convo-fold-toggle', '展开');
+  summary.append(toggle);
+  if (stats) summary.append(stats);
+  const bodyNode =
+    bodyTag === 'pre'
+      ? el('pre', bodyClass, body)
+      : el('div', bodyClass, body);
+  details.append(summary, bodyNode);
+  details.addEventListener('toggle', () => {
+    toggle.textContent = details.open ? '收起' : '展开';
+  });
+  return details;
+}
+
 function stepBlock(step, msg) {
   if (!step || step.placeholder === true) return null;
   if (step.kind === 'thinking') {
     const body = String(step.text || '').trim();
     if (!body) return null;
-    const details = document.createElement('details');
-    details.className = 'convo-thinking';
-    const summary = document.createElement('summary');
-    summary.append(
-      el('span', 'convo-step-label', '思考'),
-      el('span', 'convo-step-meta', `${body.length} 字`)
-    );
-    const stats = stepUsage(msg, step);
-    if (stats) summary.append(stats);
-    details.append(summary, el('pre', 'convo-pre', body));
-    return details;
+    return foldRow({
+      className: 'convo-thinking',
+      label: '思考',
+      meta: `${body.length} 字`,
+      preview: foldPreview(body),
+      body,
+      bodyClass: 'convo-pre convo-fold-body',
+      bodyTag: 'pre',
+      stats: stepUsage(msg, step),
+    });
   }
   if (step.kind === 'text') {
     const body = String(step.text || '').trim();
     if (!body) return null;
-    const wrap = el('div', 'convo-text-block');
-    wrap.append(el('div', 'convo-text', body));
-    const stats = stepUsage(msg, step);
-    if (stats) wrap.append(stats);
-    return wrap;
+    return foldRow({
+      label: '过程',
+      meta: `${body.length} 字`,
+      preview: foldPreview(body),
+      body,
+      bodyClass: 'convo-text convo-fold-body',
+      stats: stepUsage(msg, step),
+    });
   }
   if (step.kind === 'call') {
-    const details = document.createElement('details');
-    details.className = 'convo-tool';
-    const summary = document.createElement('summary');
-    summary.className = 'convo-tool-head';
-    summary.append(
-      el('span', 'convo-step-label', '工具调用'),
-      el('span', 'convo-tool-name', step.name || ''),
-      el('span', 'convo-step-meta', '参数')
-    );
-    const stats = stepUsage(msg, step, { tool: true });
-    if (stats) summary.append(stats);
-    details.append(summary);
     const args = prettyArgs(step.arguments);
-    if (args) details.append(el('pre', 'convo-pre convo-args', args));
-    return details;
+    return foldRow({
+      className: 'convo-tool',
+      label: '工具调用',
+      name: step.name || '',
+      meta: '参数',
+      body: args,
+      bodyClass: 'convo-pre convo-args convo-fold-body',
+      bodyTag: 'pre',
+      stats: stepUsage(msg, step, { tool: true }),
+    });
   }
   if (step.kind === 'result') {
-    const details = document.createElement('details');
-    details.className = step.ok === false ? 'convo-result error' : 'convo-result';
-    const summary = document.createElement('summary');
-    summary.append(
-      el('span', 'convo-step-label', '工具结果'),
-      el('span', 'convo-tool-name', step.name || ''),
-      el('span', 'convo-step-meta', step.ok === false ? '失败' : '完成')
-    );
-    const stats = stepUsage(msg, step, {
-      tool: true,
-      durationMs: step.metrics?.durationMs,
+    const output = String(step.output || '');
+    return foldRow({
+      className: step.ok === false ? 'convo-result error' : 'convo-result',
+      label: '工具结果',
+      name: step.name || '',
+      meta: step.ok === false ? '失败' : '完成',
+      body: output,
+      bodyClass: 'convo-pre convo-fold-body',
+      bodyTag: 'pre',
+      stats: stepUsage(msg, step, {
+        tool: true,
+        durationMs: step.metrics?.durationMs,
+      }),
     });
-    if (stats) summary.append(stats);
-    details.append(summary, el('pre', 'convo-pre', String(step.output || '')));
-    return details;
   }
   if (step.kind === 'status') {
     return el(
@@ -277,13 +307,13 @@ function stepBlock(step, msg) {
     );
   }
   if (step.kind === 'goal' || step.kind === 'compact') {
-    return el(
-      'div',
-      'convo-status',
-      `${step.kind === 'goal' ? '目标' : '上下文压缩'}：${String(
-        step.text || ''
-      ).slice(0, 4000)}`
-    );
+    const body = String(step.text || '').slice(0, 4000);
+    return foldRow({
+      label: step.kind === 'goal' ? '目标检查' : '上下文压缩',
+      preview: foldPreview(body),
+      body,
+      bodyClass: 'convo-text convo-fold-body',
+    });
   }
   return null;
 }
@@ -303,7 +333,12 @@ function appendTranscriptMessage(host, msg, index) {
   }
   if (role === 'Compact') {
     host.append(
-      el('article', 'convo-msg system', `上下文压缩：${msg.text || ''}`)
+      foldedTextBlock(
+        '上下文压缩',
+        msg.text || '',
+        'convo-msg system convo-fold',
+        'convo-text convo-fold-body'
+      )
     );
     return;
   }
@@ -329,7 +364,7 @@ function appendTranscriptMessage(host, msg, index) {
       foldedTextBlock(
         '最终输出',
         finalText,
-        'convo-output convo-fold',
+        'convo-row convo-output convo-fold',
         'convo-text convo-fold-body',
         bestUsageMetrics(msg.usage)
       )

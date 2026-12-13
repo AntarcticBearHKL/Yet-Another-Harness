@@ -1740,3 +1740,173 @@ summary.convo-tool-head::-webkit-details-marker {
 .ticket-report-inline-error {
   color: #963f33;
 }
+
+/* --------------------- ticket overview markdown -------------------- */
+
+.ticket-copy-md {
+  white-space: normal;
+}
+
+.ticket-copy-md .md-body {
+  max-width: none;
+  margin: 0;
+  color: var(--text);
+  font-size: 12.5px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.ticket-copy-md .md-body p,
+.ticket-copy-md .md-body li {
+  overflow-wrap: anywhere;
+}
+
+.ticket-copy-md .md-p {
+  margin-bottom: 0.55em;
+}
+
+.ticket-copy-md .md-heading {
+  margin: 0.9em 0 0.35em;
+}
+
+.ticket-copy-md .md-h1 {
+  font-size: 18px;
+}
+
+.ticket-copy-md .md-h2 {
+  font-size: 16px;
+}
+
+.ticket-copy-md .md-h3 {
+  font-size: 14px;
+}
+
+.ticket-copy-md .md-h4,
+.ticket-copy-md .md-h5,
+.ticket-copy-md .md-h6 {
+  font-size: 13px;
+}
+
+.ticket-copy-md .md-list,
+.ticket-copy-md .md-blockquote,
+.ticket-copy-md .md-table-wrap,
+.ticket-copy-md .md-code-block {
+  margin-bottom: 0.55em;
+}
+
+/* --------------------- flat thinking transcript -------------------- */
+
+.ticket-thinking {
+  gap: 0;
+}
+
+.convo-msg {
+  gap: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.convo-msg.user,
+.convo-msg.system {
+  border-color: transparent;
+  background: transparent;
+}
+
+.convo-msg.convo-fold {
+  gap: 0;
+}
+
+.convo-head {
+  padding: 8px 0 4px;
+}
+
+.convo-row,
+.convo-output,
+.convo-thinking,
+.convo-result,
+.convo-tool {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.convo-thinking,
+.convo-result,
+.convo-result.error {
+  border-left: 0;
+}
+
+.convo-fold > summary,
+.convo-row > summary,
+.convo-thinking > summary,
+.convo-result > summary,
+.convo-tool-head,
+.convo-output > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 7px;
+  padding: 7px 0;
+  border-top: 1px solid var(--line);
+  cursor: pointer;
+  list-style: none;
+}
+
+.convo-output > .convo-fold-body {
+  margin: 0;
+  padding-bottom: 9px;
+}
+
+.convo-fold-body {
+  padding: 2px 0 9px;
+  border-top: 0;
+}
+
+.convo-pre {
+  padding: 2px 0 9px;
+  border-top: 0;
+}
+
+.convo-args {
+  border-top: 0;
+}
+
+.convo-status {
+  padding: 4px 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+}
+
+.convo-status.error {
+  background: transparent;
+}
+
+.ticket-convo {
+  gap: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.convo-system {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.convo-system > summary {
+  padding: 7px 0;
+  border-top: 1px solid var(--line);
+}
+
+.convo-tool-chip {
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--faint);
+}
