@@ -4581,6 +4581,43 @@ body.workspace-home .canvas-empty:hover {
   background: rgba(185, 111, 61, 0.06);
 }
 
+.workspace-git-branch.is-linked {
+  cursor: pointer;
+}
+
+.workspace-git-branch.is-linked:hover {
+  background: rgba(185, 111, 61, 0.09);
+}
+
+.workspace-git-branch-link {
+  flex: none;
+  color: var(--accent-deep);
+  font-size: 8.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.workspace-git-commit-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 3px;
+}
+
+.workspace-git-link {
+  color: var(--accent-deep);
+  font-size: 9.5px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.workspace-git-link:hover {
+  color: var(--accent);
+}
+
 .workspace-git-branch-name,
 .workspace-git-tag-name {
   flex: 1;

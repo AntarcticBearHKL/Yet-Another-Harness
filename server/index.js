@@ -197,6 +197,73 @@ function cachedReadGitGraph(directories, force = false) {
   return data;
 }
 
+function gitGraphWithLinks(managerId, graph) {
+  let tickets = [];
+  try {
+    tickets = ticketService.list(managerId);
+  } catch {
+    tickets = [];
+  }
+  const taskBranches = new Map();
+  const ticketByKey = new Map();
+  for (const ticket of tickets) {
+    const base = {
+      ticketId: ticket.id,
+      ticketKey: ticket.key,
+      ticketTitle: ticket.title,
+      ticketStatus: ticket.status,
+    };
+    ticketByKey.set(String(ticket.key || '').toLowerCase(), base);
+    for (const task of ticket.tasks || []) {
+      const link = {
+        ...base,
+        taskId: task.id,
+        taskTitle: task.title,
+        taskStatus: task.status,
+        agentName: task.agentName || task.agentId || '',
+      };
+      for (const branch of task.branches || []) {
+        const name = String(branch?.branch || '').trim();
+        if (name) taskBranches.set(name, link);
+      }
+    }
+  }
+  const linksForCommit = (commit) => {
+    const taskLinks = [];
+    const seen = new Set();
+    const add = (link) => {
+      if (!link) return;
+      const key = `${link.ticketId}:${link.taskId || ''}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      taskLinks.push(link);
+    };
+    for (const ref of commit.refs || []) {
+      add(taskBranches.get(String(ref || '').trim()));
+    }
+    const subject = String(commit.subject || '');
+    for (const [branch, link] of taskBranches) {
+      if (branch && subject.includes(branch)) add(link);
+    }
+    if (taskLinks.length === 0) {
+      const match = subject.match(/\b(T-\d{3,5})\b/i);
+      if (match) add(ticketByKey.get(match[1].toLowerCase()));
+    }
+    return taskLinks.slice(0, 2);
+  };
+  return {
+    ...graph,
+    branches: (graph.branches || []).map((branch) => ({
+      ...branch,
+      link: taskBranches.get(String(branch.name || '').trim()) || null,
+    })),
+    commits: (graph.commits || []).map((commit) => ({
+      ...commit,
+      links: linksForCommit(commit),
+    })),
+  };
+}
+
 function systemNodeSummary(node) {
   const payload = node?.payload || {};
   return {
@@ -1342,7 +1409,14 @@ function handleApi(req, res, url) {
         ? project.directories
         : [];
       const force = url.searchParams.get('force') === '1';
-      sendJson(res, 200, cachedReadGitGraph(directories, force));
+      sendJson(
+        res,
+        200,
+        gitGraphWithLinks(
+          managerId,
+          cachedReadGitGraph(directories, force)
+        )
+      );
     } catch (error) {
       sendJson(res, 500, { error: error.message });
     }

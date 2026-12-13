@@ -4139,6 +4139,27 @@ function gitGraphDate(timestamp) {
   });
 }
 
+function gitTaskShortId(taskId) {
+  return String(taskId || '').replace(/^task-/, '').slice(0, 8);
+}
+
+function gitLinkLabel(link) {
+  if (!link) return '';
+  const task = gitTaskShortId(link.taskId);
+  return task ? `${link.ticketKey || '工单'} · ${task}` : link.ticketKey || '工单';
+}
+
+function openGitLink(link) {
+  if (!link) return;
+  if (link.taskId && typeof window.yahOpenTask === 'function') {
+    window.yahOpenTask(link.taskId);
+    return;
+  }
+  if (link.ticketId && typeof window.yahOpenTicket === 'function') {
+    window.yahOpenTicket(link.ticketId);
+  }
+}
+
 function workspaceGitPage(manager) {
   const page = el('div', 'workspace-git-page');
   const head = el('header', 'workspace-git-head');
@@ -4204,6 +4225,25 @@ function workspaceGitPage(manager) {
   let renderToken = 0;
   let loading = false;
   let loadedAt = 0;
+  let graphZoom = 1;
+
+  const applyGraphZoom = () => {
+    graphHost.style.zoom = String(graphZoom);
+  };
+  graphHost.title = '滚轮缩放';
+  graphHost.addEventListener(
+    'wheel',
+    (event) => {
+      if (!graphHost.querySelector('svg')) return;
+      event.preventDefault();
+      graphZoom = Math.min(
+        2.2,
+        Math.max(0.5, graphZoom + (event.deltaY < 0 ? 0.1 : -0.1))
+      );
+      applyGraphZoom();
+    },
+    { passive: false }
+  );
 
   const setStatus = (value) => {
     subtitle.textContent = value || '';
@@ -4234,6 +4274,7 @@ function workspaceGitPage(manager) {
       if (token !== renderToken) return;
       graphHost.innerHTML = result.svg;
       graphHost.classList.add('ready');
+      applyGraphZoom();
     } catch (error) {
       if (token !== renderToken) return;
       graphHost.replaceChildren(
@@ -4260,11 +4301,31 @@ function workspaceGitPage(manager) {
     for (const branch of branches) {
       const row = el(
         'div',
-        `workspace-git-branch${branch.current ? ' current' : ''}`
+        `workspace-git-branch${branch.current ? ' current' : ''}${
+          branch.link ? ' is-linked' : ''
+        }`
       );
-      row.title = branch.name;
+      row.title = branch.link
+        ? `${branch.name} · ${branch.link.ticketKey || ''} ${
+            branch.link.taskTitle || ''
+          }`
+        : branch.name;
       row.append(
-        el('span', 'workspace-git-branch-name', branch.name),
+        el('span', 'workspace-git-branch-name', branch.name)
+      );
+      if (branch.link) {
+        const link = el(
+          'span',
+          'workspace-git-branch-link',
+          gitLinkLabel(branch.link)
+        );
+        link.title = `${branch.link.ticketKey || '工单'} · ${
+          branch.link.taskTitle || ''
+        }`;
+        row.append(link);
+        row.addEventListener('click', () => openGitLink(branch.link));
+      }
+      row.append(
         el(
           'span',
           'workspace-git-branch-hash',
@@ -4342,6 +4403,26 @@ function workspaceGitPage(manager) {
       messageCell.append(
         el('span', 'workspace-git-subject', commit.subject || '（无提交说明）')
       );
+      const links = Array.isArray(commit.links) ? commit.links : [];
+      if (links.length > 0) {
+        const linkHost = el('span', 'workspace-git-commit-links');
+        for (const link of links) {
+          const item = el(
+            'span',
+            'workspace-git-link',
+            gitLinkLabel(link)
+          );
+          item.title = `${link.ticketKey || '工单'} · ${
+            link.taskTitle || link.ticketTitle || ''
+          }`;
+          item.addEventListener('click', (event) => {
+            event.stopPropagation();
+            openGitLink(link);
+          });
+          linkHost.append(item);
+        }
+        messageCell.append(linkHost);
+      }
       const authorCell = el('td', 'workspace-git-author', commit.author || '');
       const timeCell = el(
         'td',
@@ -4352,6 +4433,17 @@ function workspaceGitPage(manager) {
       refsCell.append(commitRefs(commit));
       row.append(hashCell, messageCell, authorCell, timeCell, refsCell);
       row.addEventListener('click', () => {
+        if (links.length > 0) {
+          openGitLink(links[0]);
+          return;
+        }
+        navigator.clipboard?.writeText(commit.hash).then(
+          () => setStatus(`已复制 ${commit.short}`),
+          () => setStatus('复制失败')
+        );
+      });
+      hashCell.addEventListener('click', (event) => {
+        event.stopPropagation();
         navigator.clipboard?.writeText(commit.hash).then(
           () => setStatus(`已复制 ${commit.short}`),
           () => setStatus('复制失败')
@@ -4381,9 +4473,10 @@ function workspaceGitPage(manager) {
     }
     const note = graphHead.querySelector('.workspace-git-panel-note');
     if (note) {
-      note.textContent = data.mainlineSize
+      const mainline = data.mainlineSize
         ? `当前分支主线 ${data.mainlineSize} 个提交`
         : '';
+      note.textContent = `${mainline}${mainline ? ' · ' : ''}滚轮缩放`;
     }
     renderBranches(data);
     renderTags(data);
@@ -4410,6 +4503,8 @@ function workspaceGitPage(manager) {
           branch.name,
           branch.hash,
           branch.current,
+          branch.link?.ticketId || '',
+          branch.link?.taskId || '',
         ]),
         tags: data.tags || [],
         commits: (data.commits || []).map((commit) => [
@@ -4419,6 +4514,10 @@ function workspaceGitPage(manager) {
           commit.author,
           commit.timestamp,
           commit.refs,
+          (commit.links || []).map((link) => [
+            link.ticketId,
+            link.taskId || '',
+          ]),
         ]),
         mermaid: data.mermaid || '',
       });
