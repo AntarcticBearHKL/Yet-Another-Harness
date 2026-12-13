@@ -68,7 +68,7 @@ YAH 是 `D:\Dev\Harness\yah` 里的 Electron 聊天 harness，保留原来 minih
 - 删除项目会一次性删除项目本身以及里面的所有对话记录；删除最后一个项目后保持无项目状态，不会自动创建默认项目，需要重新点 `+` 新建；删除对话、排队消息、MCP 服务器也都遵循同样的两步确认
 - 对话面板里按 Space 总是打开输入框（焦点在按钮 / 消息块上时也一样，不会触发折叠或按钮点击）；输入框为空或只有空格、且没有挂 Skill 时，再按 Space 关闭输入框；有文字或已挂 Skill 时 Space 才作为空格
 - 所有带确认按钮的弹窗按 Space 等于点击确认按钮：删除确认的 `Delete`、重命名的 `Save`、项目的 `Create / Save`、Goal 的 `Start Goal`、Skill 参数的 `Attach`、工具授权的 `允许一次`、设置的 `Done`、MCP 服务器表单的 `Save`；焦点在输入框 / 文本域 / 下拉框里时 Space 仍然是空格，项目目录拖放区这类自己处理 Space 的控件保持原行为
-- 后台服务：LLM 用 `background_start` 在项目里启动持续运行的服务（dev server、watcher、`npm run dev` 等），每次必须附 `note` 简洁说明用途；工具只返回 id、备注和运行状态，不返回输出或执行结果，服务结束时也不会把任何内容送回对话。服务按项目保存，不属于某个对话；顶部「后台任务」tab 显示统一的后台管理页，列出每个服务的备注、创建者、命令和运行状态，创建者或管理员（项目经理 / 人）可以停止对应服务；`background_list` / `background_stop` 用于列出和停止，旧的 `background_output` / `background_cancel` / `monitor_output` 已删除。工具面板里是「后台」分类
+- 后台服务：LLM 用 `background_start` 在项目里启动持续运行的服务（dev server、watcher、`npm run dev` 等），每次必须附 `note` 简洁说明用途；命令必须保持在前台运行，已经存在的进程用 `background_adopt` 接管。服务注册表保存在 `%APPDATA%\yah\backgrounds.json`，YAH 重启后仍会恢复可见；顶部「后台任务」tab 显示统一的后台管理页，列出每个服务的备注、创建者、PID、端口、命令和运行状态，创建者或管理员（项目经理 / 人）可以停止对应服务；`background_list` / `background_stop` 用于列出和停止。`shell` 只能执行有限命令，命令结束后用 Windows Job Object / 进程组清理所有后代进程，不能用来偷偷启动长期服务；旧的 `background_output` / `background_cancel` / `monitor_*` / shell 的 background 参数已删除。工具面板里是「后台」分类
 - 角色：Subagent 分组包含架构师、信息收集、程序员、测试员、文档写作、代码审查；没有调度器，也没有知识管理 Agent。项目经理负责前台对话和提交工单；每张工单有自己的架构师会话；架构师把工单拆成任务，每个任务是一个独立对话并可以选择不同 Agent；项目知识由架构师和相关任务 Agent 通过 knowledge 工具维护
 - `/fork` 系统 Skill：在当前工作目录把当前对话分叉成新的可编辑对话，命名 `#n-对话名`，原对话保持不变；在输入框输入 `/fork [名字]` 或从斜杠列表选择
 - 工单系统：项目经理的对话绑定一张临时工单（状态「未开始」）。临时工单标题先是灰色的「未命名」；用户发来第一条需求后，系统单独发起一次 LLM 调用生成正式标题，标题变成正常颜色。需求确定后，项目经理调用 `ticket_submit`；这一段对话被固定成正式工单，并生成只在上下文中的专属架构师会话。架构师可以直接创建一个任务完成全部工作，也可以拆成多个任务；每个任务有自己的对话、Agent、工具集、worktree 和分支。任务结束后架构师检查输出，可以修改下一次的 prompt / Agent 并继续同一个任务，验收后合并分支并 `ticket_complete`。工单数据存在 `%APPDATA%\yah\tickets.json`
@@ -267,12 +267,12 @@ YAH 的本地工具注册表合并了 OpenCode 内置工具和 oh-my-opencode（
 - OpenCode：`read`、`write`、`shell`、`webfetch`、`websearch`、`patch`、`question`、`systeminfo`
 - Git（结构化、无 shell，统一放在工具的 Git 菜单）：`git_status`、`git_diff`、`git_log`、`git_show`、`git_blame`、`git_branch`、`git_checkout`、`git_add`、`git_commit`、`git_stash`、`git_fetch`、`git_pull`、`git_push`、`git_merge`、`git_remote`、`git_tag`、`git_restore`、`git_reset`、`git_revert`、`git_cherry_pick`、`worktree_*`
 - OMO 优先：`glob`、`grep`、`edit`（LINE#ID hashline）
-- OMO 常驻 / 条件工具：`background_start/list/stop`、`monitor_start/stop/list`
+- OMO 常驻 / 条件工具：`background_start/list/stop/adopt`
 - 工单闭环：`ticket_submit`（项目经理把当前对话的临时工单转正）、`ticket_task_create`（架构师创建任务对话）、`ticket_task_update`（修改任务下一次的 prompt / Agent / 验收标准）、`ticket_task_run`（继续同一个任务对话）、`ticket_task_complete`（架构师验收任务）、`ticket_progress`（阶段性成果写进展报告并更新状态）、`ticket_question`（提问并记录问题 / 回答报告；blocking 永久等待，timed 按无操作时间超时后继续）、`ticket_complete`（检查并完成工单，生成完成报告）、`ticket_report`（写入进展报告）、`ticket_comment`（记录阻塞、决策和说明）、`ticket_list` / `ticket_get`（读取工单）
 - 项目知识：`knowledge_get`（读全部或单个 key）、`knowledge_update`（按 key 新建或修改一条知识，写一句话简介、完整内容、分类、标签和格式）、`knowledge_delete`（按 key 删除）；架构师和相关任务 Agent 可以读取、更新这些内容，项目知识页只用于搜索、查看、编辑和删除已有条目，不提供手工新建入口
 - 兼容别名：`hashline_edit`；`read_file`、`web_search`、`interactive_bash`、`SystemInfo`、`system_info` 只保留为旧调用的隐藏执行别名，不再作为工具暴露
 - `read` 输出 `LINE#ID|content`；`edit` 用 LINE#ID 锚点批量修改，也支持 `path` + `oldString` + `newString`
-- `background_*`、`monitor_*` 是按项目绑定的常驻服务管理：必须填写备注，只暴露运行 / 停止状态，不提供输出，也不会把完成结果送回对话；创建者或项目经理可以停止。每张工单只有一个专属架构师，架构师负责任务拆分、prompt / Agent 选择、检查、重试、合并和收尾；每个任务是一个独立对话，`interactive_bash` 已合并为 `shell` 的隐藏别名
+- `background_*` 是按项目绑定的常驻服务管理：必须填写备注，只暴露运行 / 停止状态；`background_adopt` 可接管已经在运行的进程。`shell` 只执行有限命令，命令结束会清理所有后代进程；长期服务必须走 `background_start`。创建者或项目经理可以停止。每张工单只有一个专属架构师，架构师负责任务拆分、prompt / Agent 选择、检查、重试、合并和收尾；每个任务是一个独立对话，`interactive_bash` 已合并为 `shell` 的隐藏别名
 - 模型适配库与可选 HTTP 服务：`llm-gateway/` 导入 OpenChamber/OpenCode 使用的 models.dev 全量 provider 目录（326 个平台），用 OpenAI Chat、OpenAI Responses、Anthropic Messages、Gemini、Cohere、Azure OpenAI、Bedrock Converse 等适配器把各平台流式格式统一成 YAH canonical 事件（`start` / `text.delta` / `reasoning.delta` / `tool_call.*` / `usage` / `done`）。YAH 默认在进程内直接使用这个库读取模型配置并调用 provider，不需要单独启动服务；HTTP 服务仅用于外部客户端或手动调试，详见 `llm-gateway/README.md`
 
 ## Tool calling
