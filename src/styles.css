@@ -265,11 +265,25 @@ body.panel-window #canvas {
   display: none !important;
 }
 
+body.panel-window {
+  --panel-top-inset: 0px;
+}
+
 body.panel-window #app {
+  top: var(--panel-top-inset);
+  border-top-left-radius: 12px;
+  border-top-right-radius: 12px;
   box-shadow:
     0 16px 36px rgba(60, 40, 25, 0.2),
     0 4px 10px rgba(74, 54, 40, 0.1),
     inset 0 0 0 1px rgba(255, 255, 255, 0.28);
+}
+
+body.panel-window .catalog,
+body.panel-window .overlay,
+body.panel-window .mcp,
+body.panel-window .web-content {
+  top: calc(var(--panel-top-inset) + var(--titlebar-height));
 }
 
 body.panel-window .catalog-close,
@@ -281,6 +295,8 @@ body.panel-window[data-panel='settings'] #settings-overlay:not(.hidden) {
   display: block;
   padding: 24px 32px 48px;
   background: var(--solid);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 body.panel-window[data-panel='settings'] #settings-overlay .settings-panel {
@@ -293,6 +309,8 @@ body.panel-window[data-panel='settings'] #settings-overlay .settings-panel {
   border-radius: 0;
   background: transparent;
   box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
   overflow: visible;
 }
 
