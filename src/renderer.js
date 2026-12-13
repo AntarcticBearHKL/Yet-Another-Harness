@@ -1097,19 +1097,19 @@ function cardByKey(key) {
   return null;
 }
 
-let streamDeltaFrame = 0;
+let streamDeltaTimer = 0;
 let streamDeltaPending = null;
 
 function cancelStreamDelta() {
-  if (streamDeltaFrame) {
-    cancelAnimationFrame(streamDeltaFrame);
-    streamDeltaFrame = 0;
+  if (streamDeltaTimer) {
+    clearTimeout(streamDeltaTimer);
+    streamDeltaTimer = 0;
   }
   streamDeltaPending = null;
 }
 
 function flushStreamDelta() {
-  streamDeltaFrame = 0;
+  streamDeltaTimer = 0;
   const pending = streamDeltaPending;
   streamDeltaPending = null;
   if (!pending) return;
@@ -1135,8 +1135,8 @@ function flushStreamDelta() {
 
 function scheduleStreamDelta(pending) {
   streamDeltaPending = pending;
-  if (streamDeltaFrame) return;
-  streamDeltaFrame = requestAnimationFrame(flushStreamDelta);
+  if (streamDeltaTimer) return;
+  streamDeltaTimer = setTimeout(flushStreamDelta, 50);
 }
 
 function setCardExpanded(card, expanded) {
