@@ -71,6 +71,8 @@ const canvasState = {
   homeTicketId: null,
   workspacePage: 'interactions',
   workspaceContext: null,
+  workspacePages: new Map(),
+  workspaceComposers: new Map(),
   inlineChatSessionId: null,
   inlineDetailOpen: false,
   inlineHost: null,
@@ -2248,6 +2250,59 @@ const WORKSPACE_TABS = [
   { id: 'knowledge', label: '项目知识', divider: true },
 ];
 
+function workspacePageKey(manager, tab) {
+  return `${manager?.id || ''}:${tab}`;
+}
+
+function workspaceTabPage(manager, tab, systemNodes) {
+  const key = workspacePageKey(manager, tab);
+  let page = canvasState.workspacePages.get(key);
+  if (page) {
+    page.__activate?.();
+    return page;
+  }
+  if (tab === 'interactions') page = workspaceHomePage(manager);
+  else if (tab === 'knowledge') page = workspaceKnowledgePage(manager);
+  else if (tab === 'git') page = workspaceGitPage(manager);
+  else return null;
+  page.dataset.workspaceTab = tab;
+  canvasState.workspacePages.set(key, page);
+  page.__activate?.();
+  return page;
+}
+
+function showWorkspaceListPage(list, manager, tab, systemNodes) {
+  const page = workspaceTabPage(manager, tab, systemNodes);
+  if (!page) return null;
+  for (const child of [...list.children]) {
+    if (child.dataset.workspaceTab) {
+      child.style.display = 'none';
+    } else if (!child.classList.contains('workspace-home-composer')) {
+      child.remove();
+    }
+  }
+  if (page.parentElement !== list) list.append(page);
+  page.style.display = '';
+  page.__activate?.();
+  return page;
+}
+
+function workspaceComposerFor(manager) {
+  const key = String(manager?.id || '');
+  let composer = canvasState.workspaceComposers.get(key);
+  if (!composer) {
+    composer = workspaceHomeComposer(manager);
+    canvasState.workspaceComposers.set(key, composer);
+  }
+  return composer;
+}
+
+function setWorkspaceComposerVisible(column, manager, visible) {
+  const composer = workspaceComposerFor(manager);
+  if (composer.parentElement !== column) column.append(composer);
+  composer.style.display = visible ? '' : 'none';
+}
+
 function workspaceRenderMain() {
   const context = canvasState.workspaceContext;
   if (!context?.manager) {
@@ -2286,33 +2341,31 @@ function workspaceSetTab(tab, manager) {
   ) || []) {
     button.classList.toggle('active', button.dataset.tab === next);
   }
-  if (next === 'tickets' || next === 'tasks') {
-    const list = canvasDom.nodes?.querySelector('.workspace-main-list');
-    if (!list) {
-      workspaceRenderMain();
-      return;
-    }
-    list.parentElement
-      ?.querySelectorAll('.workspace-home-composer')
-      .forEach((node) => node.remove());
-    list.replaceChildren();
+  const list = canvasDom.nodes?.querySelector('.workspace-main-list');
+  if (!list) {
+    workspaceRenderMain();
+    return;
+  }
+  const systemNodes = canvasState.workspaceContext?.systemNodes || [];
+  if (next === 'tickets' || next === 'tasks' || next === 'background') {
+    setWorkspaceComposerVisible(list.parentElement, manager, false);
     list.classList.remove('has-inline');
     canvasState.inlineDetailOpen = false;
-    canvasState.inlineHost?.classList.add('hidden');
-    void ensureWorkspaceTabContent(
-      manager,
-      canvasState.workspaceContext?.systemNodes || []
-    );
+    void ensureWorkspaceTabContent(manager, systemNodes);
     requestAnimationFrame(placeInlineChatHost);
     return;
   }
   canvasState.inlineDetailOpen = false;
   suspendInlineFrames();
   canvasState.inlineHost?.classList.add('hidden');
-  canvasDom.nodes
-    ?.querySelector('.workspace-main-list')
-    ?.classList.remove('has-inline');
-  workspaceRenderMain();
+  list.classList.remove('has-inline');
+  setWorkspaceComposerVisible(
+    list.parentElement,
+    manager,
+    next === 'interactions'
+  );
+  showWorkspaceListPage(list, manager, next, systemNodes);
+  requestAnimationFrame(placeInlineChatHost);
 }
 
 function workspaceProjectTabs(manager, systemNodes) {
@@ -2927,6 +2980,7 @@ function workspaceHomePage(manager) {
   let pendingSignature = '';
   let lastSelection = null;
   let loading = false;
+  let gitWarmed = false;
   const openQuestionIds = new Set();
   const categories = ['progress', 'report', 'question', 'process'];
   const reportNav = window.YahMountainNav?.attach({
@@ -3482,15 +3536,29 @@ function workspaceHomePage(manager) {
     }
   };
 
-  canvasState.homeFeedRefresh = () => {
-    if (page.isConnected) void load();
-  };
-  void load();
-  const timer = setInterval(() => {
-    if (!page.isConnected) {
-      clearInterval(timer);
-      return;
+  const activate = () => {
+    canvasState.homeFeedRefresh = () => {
+      if (page.isConnected) void load();
+    };
+    if (!gitWarmed) {
+      gitWarmed = true;
+      setTimeout(() => {
+        if (!canvasOverlayOpen()) {
+          gitWarmed = false;
+          return;
+        }
+        void requestJson(
+          `/api/git/graph?managerId=${encodeURIComponent(manager.id)}`
+        ).catch(() => {
+          gitWarmed = false;
+        });
+      }, 4000);
     }
+    void load();
+  };
+  page.__activate = activate;
+  setInterval(() => {
+    if (!page.isConnected || page.style.display === 'none') return;
     void load();
   }, 2500);
   return page;
@@ -3958,7 +4026,7 @@ function workspaceKnowledgePage(manager) {
     }, 120);
   });
 
-  void load();
+  page.__activate = () => void load();
   return page;
 }
 
@@ -4076,6 +4144,7 @@ function workspaceGitPage(manager) {
   let signature = '';
   let renderToken = 0;
   let loading = false;
+  let loadedAt = 0;
 
   const setStatus = (value) => {
     subtitle.textContent = value || '';
@@ -4270,7 +4339,9 @@ function workspaceGitPage(manager) {
     refresh.disabled = true;
     try {
       const data = await requestJson(
-        `/api/git/graph?managerId=${encodeURIComponent(manager.id)}`
+        `/api/git/graph?managerId=${encodeURIComponent(manager.id)}${
+          force ? '&force=1' : ''
+        }`
       );
       const next = JSON.stringify({
         repository: data.repository,
@@ -4292,10 +4363,15 @@ function workspaceGitPage(manager) {
         ]),
         mermaid: data.mermaid || '',
       });
-      if (!force && next === signature) return;
+      if (!force && next === signature) {
+        loadedAt = Date.now();
+        return;
+      }
       signature = next;
+      loadedAt = Date.now();
       render(data);
     } catch (error) {
+      loadedAt = Date.now();
       setStatus(`Git 读取失败：${error.message}`);
       graphHost.replaceChildren(
         el('div', 'workspace-git-empty error', error.message)
@@ -4307,12 +4383,11 @@ function workspaceGitPage(manager) {
   };
 
   refresh.addEventListener('click', () => void load(true));
-  void load();
-  const timer = setInterval(() => {
-    if (!page.isConnected) {
-      clearInterval(timer);
-      return;
-    }
+  page.__activate = () => {
+    if (!loadedAt || Date.now() - loadedAt > 15000) void load();
+  };
+  setInterval(() => {
+    if (!page.isConnected || page.style.display === 'none') return;
     void load();
   }, 15000);
   return page;
@@ -4456,17 +4531,18 @@ function workspaceMain(manager, project, systemNodes) {
   );
   column.append(workspaceProjectTabs(manager, systemNodes));
   if (canvasState.workspacePage === 'interactions') {
-    list.append(workspaceHomePage(manager));
-    column.append(list, workspaceHomeComposer(manager));
+    list.append(workspaceTabPage(manager, 'interactions', systemNodes));
+    column.append(list);
+    setWorkspaceComposerVisible(column, manager, true);
     return column;
   }
   if (canvasState.workspacePage === 'knowledge') {
-    list.append(workspaceKnowledgePage(manager));
+    list.append(workspaceTabPage(manager, 'knowledge', systemNodes));
     column.append(list);
     return column;
   }
   if (canvasState.workspacePage === 'git') {
-    list.append(workspaceGitPage(manager));
+    list.append(workspaceTabPage(manager, 'git', systemNodes));
     column.append(list);
     return column;
   }
@@ -4488,8 +4564,9 @@ function workspaceMain(manager, project, systemNodes) {
     column.append(list);
     return column;
   }
-  list.append(workspaceHomePage(manager));
-  column.append(list, workspaceHomeComposer(manager));
+  list.append(workspaceTabPage(manager, 'interactions', systemNodes));
+  column.append(list);
+  setWorkspaceComposerVisible(column, manager, true);
   return column;
 }
 

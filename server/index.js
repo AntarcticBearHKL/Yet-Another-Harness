@@ -182,6 +182,21 @@ const MIME = {
   '.woff2': 'font/woff2',
 };
 
+const gitGraphCache = new Map();
+const GIT_GRAPH_TTL = 60000;
+
+function cachedReadGitGraph(directories, force = false) {
+  const key = (Array.isArray(directories) ? directories : []).join('\n');
+  const now = Date.now();
+  const entry = gitGraphCache.get(key);
+  if (!force && entry && now - entry.at < GIT_GRAPH_TTL) {
+    return entry.data;
+  }
+  const data = readGitGraph(directories);
+  gitGraphCache.set(key, { at: now, data });
+  return data;
+}
+
 function systemNodeSummary(node) {
   const payload = node?.payload || {};
   return {
@@ -1326,7 +1341,8 @@ function handleApi(req, res, url) {
       const directories = Array.isArray(project?.directories)
         ? project.directories
         : [];
-      sendJson(res, 200, readGitGraph(directories));
+      const force = url.searchParams.get('force') === '1';
+      sendJson(res, 200, cachedReadGitGraph(directories, force));
     } catch (error) {
       sendJson(res, 500, { error: error.message });
     }

@@ -154,6 +154,19 @@ function createTicketService({
 
   function writeState(state) {
     fs.mkdirSync(path.dirname(file), { recursive: true });
+    try {
+      const raw = fs.readFileSync(file, 'utf8');
+      const previous = JSON.parse(raw);
+      const before = Array.isArray(previous?.tickets)
+        ? previous.tickets.length
+        : 0;
+      const after = Array.isArray(state?.tickets) ? state.tickets.length : 0;
+      if (before > 0 && after < before) {
+        fs.writeFileSync(`${file}.bak`, raw, 'utf8');
+      }
+    } catch {
+      /* first write or unreadable previous state */
+    }
     const temp = `${file}.${process.pid}.tmp`;
     fs.writeFileSync(temp, `${JSON.stringify(state)}\n`, 'utf8');
     try {
