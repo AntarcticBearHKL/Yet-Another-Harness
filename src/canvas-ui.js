@@ -1493,6 +1493,7 @@ async function openSystemNodePage(nodeId) {
   if (node.type === 'report') pageClass.push('report-page');
   if (node.type === 'orchestrator') pageClass.push('orchestrator-log-page');
   if (node.type === 'questionnaire') pageClass.push('questionnaire-page');
+  if (node.type === 'background') pageClass.push('background-page');
   const page = el('div', pageClass.join(' '));
   page.dataset.nodeId = node.id;
   page.append(
@@ -2349,6 +2350,9 @@ function workspaceSetTab(tab, manager) {
   if (!WORKSPACE_TABS.some((item) => item.id === next)) return;
   if (canvasState.workspacePage === next) return;
   canvasState.workspacePage = next;
+  canvasState.workspaceTicketId = null;
+  canvasState.workspaceTaskId = null;
+  canvasState.workspaceDetailTab = 'overview';
   for (const button of canvasDom.nodes?.querySelectorAll(
     '.workspace-project-tool[data-tab]'
   ) || []) {

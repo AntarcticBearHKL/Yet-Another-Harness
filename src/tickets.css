@@ -40,7 +40,7 @@ body.embed-ticket-window .ticket-tabs {
 .ticket-shell {
   flex: 1;
   min-height: 0;
-  padding: 20px 26px 36px;
+  padding: 12px 26px 36px;
 }
 
 .tickets-shell {
@@ -1562,7 +1562,7 @@ summary.convo-tool-head::-webkit-details-marker {
   flex: 1;
   flex-direction: column;
   min-height: 0;
-  padding: 20px 26px 36px;
+  padding: 12px 26px 36px;
   overflow: hidden;
 }
 
@@ -1631,7 +1631,7 @@ summary.convo-tool-head::-webkit-details-marker {
 
 @media (max-width: 860px) {
   .tasks-shell {
-    padding: 14px;
+    padding: 12px;
   }
 }
 
