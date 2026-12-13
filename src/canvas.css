@@ -2941,11 +2941,11 @@ body.workspace-home .workspace-main {
   display: inline-flex;
   flex: none;
   align-items: center;
-  height: 26px;
-  padding: 0 10px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: rgba(255, 252, 247, 0.45);
+  height: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   color: var(--dim);
   font: inherit;
   font-size: 10.5px;
@@ -2955,9 +2955,8 @@ body.workspace-home .workspace-main {
 
 .workspace-home-ticketbar-back:hover,
 .workspace-home-ticketbar-open:hover {
-  border-color: rgba(185, 111, 61, 0.28);
-  background: rgba(185, 111, 61, 0.055);
-  color: var(--text);
+  background: transparent;
+  color: var(--accent-deep);
 }
 
 .workspace-home-ticketbar-key {
@@ -2971,9 +2970,9 @@ body.workspace-home .workspace-main {
 .workspace-home-ticketbar-status,
 .workspace-home-ticket-status {
   flex: none;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: rgba(74, 54, 40, 0.06);
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
   color: var(--dim);
   font-size: 9.5px;
   font-weight: 600;
@@ -2982,25 +2981,25 @@ body.workspace-home .workspace-main {
 
 .workspace-home-ticketbar-status.tone-active,
 .workspace-home-ticket-status.tone-active {
-  background: rgba(185, 111, 61, 0.12);
+  background: transparent;
   color: var(--accent-deep);
 }
 
 .workspace-home-ticketbar-status.tone-review,
 .workspace-home-ticket-status.tone-review {
-  background: rgba(160, 122, 44, 0.14);
+  background: transparent;
   color: #7d5d22;
 }
 
 .workspace-home-ticketbar-status.tone-done,
 .workspace-home-ticket-status.tone-done {
-  background: rgba(63, 115, 88, 0.13);
+  background: transparent;
   color: #33644a;
 }
 
 .workspace-home-ticketbar-status.tone-error,
 .workspace-home-ticket-status.tone-error {
-  background: rgba(164, 75, 62, 0.13);
+  background: transparent;
   color: #963f33;
 }
 
@@ -3058,24 +3057,21 @@ body.workspace-home .workspace-main {
   width: 100%;
   min-width: 0;
   box-sizing: border-box;
-  padding: 12px 15px 11px;
-  border: 1px solid rgba(74, 54, 40, 0.12);
-  border-radius: 11px;
-  background: rgba(255, 252, 247, 0.42);
+  padding: 12px 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
   color: var(--text);
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition:
-    border-color 140ms ease,
-    background 140ms ease,
-    box-shadow 140ms ease;
+  transition: color 140ms ease;
 }
 
 .workspace-home-ticket-card:hover {
-  border-color: rgba(185, 111, 61, 0.32);
-  background: rgba(255, 252, 247, 0.82);
-  box-shadow: 0 4px 14px rgba(74, 54, 40, 0.05);
+  background: transparent;
+  color: var(--accent-deep);
 }
 
 .workspace-home-ticket-top {
@@ -3147,10 +3143,12 @@ body.workspace-home .workspace-main {
   flex-direction: column;
   gap: 5px;
   margin: 2px 0 12px;
-  padding: 12px 14px;
-  border: 1px solid rgba(185, 111, 61, 0.22);
-  border-radius: 10px;
-  background: rgba(255, 250, 243, 0.7);
+  padding: 10px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
 }
 
 .workspace-home-status-head {
@@ -3294,7 +3292,7 @@ body.workspace-home .workspace-main {
 }
 
 .workspace-home-feed .workspace-report-card:hover {
-  background: rgba(185, 111, 61, 0.035);
+  background: transparent;
 }
 
 .workspace-report-foot {
@@ -3390,11 +3388,12 @@ body.workspace-home .workspace-main {
   display: flex;
   flex-direction: column;
   gap: 7px;
-  margin: 0 4px 10px;
-  padding: 9px 10px;
-  border: 1px solid rgba(74, 54, 40, 0.1);
-  border-radius: 8px;
-  background: rgba(74, 54, 40, 0.025);
+  margin: 0 0 10px;
+  padding: 9px 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
 }
 
 .workspace-task-reports {
@@ -3405,7 +3404,7 @@ body.workspace-home .workspace-main {
   display: flex;
   align-items: baseline;
   gap: 8px;
-  padding: 9px 4px 6px;
+  padding: 9px 0 6px;
   list-style: none;
   cursor: pointer;
 }
@@ -3461,10 +3460,11 @@ body.workspace-home .workspace-main {
   display: flex;
   align-items: flex-end;
   gap: 8px;
-  padding: 8px 9px 8px 12px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--surface-card);
+  padding: 8px 2px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
 }
 
 .workspace-home-composer-input {
@@ -3495,14 +3495,15 @@ body.workspace-home .workspace-main {
   width: 34px;
   height: 34px;
   border: 0;
-  border-radius: 50%;
-  background: var(--accent);
-  color: #fff;
+  border-radius: 0;
+  background: transparent;
+  color: var(--accent-deep);
   cursor: pointer;
 }
 
 .workspace-home-composer-send:hover {
-  background: var(--accent-deep);
+  background: transparent;
+  color: var(--accent);
 }
 
 .workspace-home-composer-send:disabled {
@@ -3556,10 +3557,11 @@ body.workspace-home .workspace-main {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: 11px;
-  background: var(--surface-card);
+  padding: 12px 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
 }
 
 .workspace-question-head {
@@ -3622,10 +3624,11 @@ body.workspace-home .workspace-main {
   grid-template-columns: auto minmax(0, 1fr);
   align-items: start;
   gap: 2px 6px;
-  padding: 6px 9px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--card);
+  padding: 5px 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
   color: var(--dim);
   font-size: 11px;
   cursor: pointer;
@@ -3633,7 +3636,7 @@ body.workspace-home .workspace-main {
 
 .workspace-question-option:has(input:checked) {
   border-color: rgba(185, 111, 61, 0.45);
-  background: rgba(185, 111, 61, 0.09);
+  background: transparent;
   color: var(--accent-deep);
 }
 
@@ -3653,10 +3656,11 @@ body.workspace-home .workspace-main {
   width: 100%;
   height: 30px;
   box-sizing: border-box;
-  padding: 0 9px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--card);
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
   color: var(--text);
   font: inherit;
   font-size: 11.5px;
@@ -3700,7 +3704,7 @@ body.workspace-home .workspace-main {
   align-items: baseline;
   justify-content: space-between;
   gap: 10px;
-  padding: 2px 10px 4px;
+  padding: 2px 0 4px;
   color: var(--faint);
   font-size: 9.5px;
   font-weight: 700;
@@ -3715,7 +3719,7 @@ body.workspace-home .workspace-main {
   display: flex;
   flex-direction: column;
   gap: 5px;
-  padding: 10px 10px;
+  padding: 10px 0;
   cursor: pointer;
   list-style: none;
 }
@@ -3725,7 +3729,7 @@ body.workspace-home .workspace-main {
 }
 
 .workspace-question-record[open] > summary {
-  background: rgba(185, 111, 61, 0.045);
+  background: transparent;
 }
 
 .workspace-question-record-title {
@@ -4928,14 +4932,4 @@ body.workspace-home .canvas-empty:hover {
 
 .workspace-report-inline-error {
   color: #963f33;
-}
-
-body.workspace-home .canvas-manager-column-list > .workspace-row {
-  min-height: 36px;
-  border-radius: 0;
-  background: transparent;
-}
-
-body.workspace-home .canvas-manager-column-list > .workspace-row.selected {
-  background: transparent;
 }
