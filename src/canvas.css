@@ -3131,11 +3131,6 @@ body.workspace-home .workspace-main {
   font-size: 9.5px;
 }
 
-.workspace-home-ticket-progress {
-  color: var(--accent-deep);
-  font-weight: 700;
-}
-
 .workspace-home-ticket-time {
   margin-left: auto;
   color: var(--faint);

@@ -3057,7 +3057,7 @@ function workspaceHomePage(manager) {
     label: '报告',
   });
 
-  const renderHomeContext = (selectedTicket) => {
+  const renderHomeContext = (selectedTicket, tickets, statsByTicket) => {
     contextHost.replaceChildren();
     if (!selectedTicket) return;
 
@@ -3089,17 +3089,6 @@ function workspaceHomePage(manager) {
     );
     title.title = selectedTicket.title || '';
     bar.append(back, key, status, title);
-
-    const progress = Number(selectedTicket.progress);
-    if (Number.isFinite(progress) && progress > 0 && progress < 100) {
-      bar.append(
-        el(
-          'span',
-          'workspace-home-ticketbar-progress',
-          `${Math.round(progress)}%`
-        )
-      );
-    }
 
     if (tickets.length > 1) {
       const switcher = document.createElement('select');
@@ -3185,12 +3174,6 @@ function workspaceHomePage(manager) {
       );
 
       const foot = el('span', 'workspace-home-ticket-foot');
-      const progress = Number(ticket.progress);
-      if (Number.isFinite(progress) && progress > 0) {
-        foot.append(
-          el('span', 'workspace-home-ticket-progress', `${Math.round(progress)}%`)
-        );
-      }
       if (row.unread > 0) {
         foot.append(
           el('span', 'workspace-home-ticket-unread', `未读 ${row.unread}`)

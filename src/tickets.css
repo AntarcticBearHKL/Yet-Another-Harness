@@ -57,10 +57,11 @@ body.embed-ticket-window .app-titlebar {
   width: 100%;
   height: 38px;
   box-sizing: border-box;
-  padding: 0 13px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--card);
+  padding: 0 2px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
   color: var(--text);
   font: inherit;
   font-size: 12.5px;
@@ -250,10 +251,11 @@ body.embed-ticket-window .app-titlebar {
   align-items: center;
   gap: 16px;
   width: 100%;
-  padding: 13px 15px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--card);
+  padding: 12px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
   color: var(--text);
   font: inherit;
   text-align: left;
@@ -261,8 +263,8 @@ body.embed-ticket-window .app-titlebar {
 }
 
 .ticket-row:hover {
-  border-color: rgba(185, 111, 61, 0.32);
-  background: rgba(185, 111, 61, 0.04);
+  background: transparent;
+  color: var(--accent-deep);
 }
 
 .ticket-row-main {
@@ -326,9 +328,9 @@ body.embed-ticket-window .app-titlebar {
 
 .ticket-status {
   flex: none;
-  padding: 3px 9px;
-  border-radius: 999px;
-  background: rgba(74, 54, 40, 0.06);
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
   color: var(--dim);
   font-size: 10px;
   font-weight: 600;
@@ -336,22 +338,22 @@ body.embed-ticket-window .app-titlebar {
 }
 
 .ticket-status.tone-active {
-  background: rgba(185, 111, 61, 0.12);
+  background: transparent;
   color: var(--accent-deep);
 }
 
 .ticket-status.tone-review {
-  background: rgba(160, 122, 44, 0.14);
+  background: transparent;
   color: #7d5d22;
 }
 
 .ticket-status.tone-done {
-  background: rgba(63, 115, 88, 0.13);
+  background: transparent;
   color: #33644a;
 }
 
 .ticket-status.tone-error {
-  background: rgba(164, 75, 62, 0.13);
+  background: transparent;
   color: #963f33;
 }
 
@@ -390,10 +392,11 @@ body.embed-ticket-window .app-titlebar {
   align-items: flex-start;
   justify-content: space-between;
   gap: 20px;
-  padding: 16px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--card);
+  padding: 2px 0 8px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
 }
 
 .ticket-overview-main {
@@ -411,36 +414,6 @@ body.embed-ticket-window .app-titlebar {
   min-width: 0;
 }
 
-.ticket-back {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  margin-top: 3px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface-card);
-  color: var(--dim);
-  cursor: pointer;
-}
-
-.ticket-back:hover {
-  border-color: rgba(185, 111, 61, 0.4);
-  color: var(--accent-deep);
-}
-
-.ticket-back svg {
-  width: 15px;
-  height: 15px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
 .ticket-title-block {
   display: flex;
   flex-direction: column;
@@ -449,11 +422,25 @@ body.embed-ticket-window .app-titlebar {
 }
 
 #ticket-title {
-  margin: 2px 0 0;
+  margin: 0;
   color: var(--text);
-  font-size: 24px;
+  font-size: 26px;
   font-weight: 700;
-  line-height: 1.25;
+  line-height: 1.2;
+}
+
+.ticket-subtitle {
+  margin-top: 5px;
+  color: var(--faint);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.ticket-progress-line {
+  color: var(--text-soft);
+  font-size: 12px;
+  line-height: 1.55;
 }
 
 .ticket-overview-head .ticket-meta {
@@ -506,10 +493,10 @@ body.embed-ticket-window .app-titlebar {
   display: inline-flex;
   align-items: baseline;
   gap: 5px;
-  padding: 3px 8px;
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  background: var(--card);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   color: var(--dim);
   font-size: 10px;
 }
@@ -528,10 +515,11 @@ body.embed-ticket-window .app-titlebar {
 }
 
 .ticket-tab {
-  height: 34px;
-  padding: 0 12px;
+  height: 32px;
+  padding: 0 10px;
   border: 0;
   border-bottom: 2px solid transparent;
+  border-radius: 0;
   background: transparent;
   color: var(--dim);
   font: inherit;
@@ -589,10 +577,12 @@ body.embed-ticket-window .app-titlebar {
 }
 
 .ticket-back-tab {
-  align-self: center;
-  width: 26px;
-  height: 26px;
-  margin: 0 4px 0 0;
+  padding-left: 0;
+  color: var(--faint);
+}
+
+.ticket-back-tab:hover {
+  color: var(--text);
 }
 
 .ticket-overview-grid {
@@ -606,10 +596,11 @@ body.embed-ticket-window .app-titlebar {
 }
 
 .ticket-panel {
-  padding: 14px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--card);
+  padding: 14px 0 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
 }
 
 .ticket-panel h2,
@@ -684,10 +675,11 @@ body.embed-ticket-window .app-titlebar {
   display: flex;
   flex-direction: column;
   gap: 5px;
-  padding: 10px;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: var(--surface-card);
+  padding: 10px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
   color: var(--text);
   font: inherit;
   text-align: left;
@@ -695,7 +687,7 @@ body.embed-ticket-window .app-titlebar {
 }
 
 .ticket-task-overview-card:hover {
-  border-color: rgba(185, 111, 61, 0.32);
+  color: var(--accent-deep);
 }
 
 .ticket-task-overview-head {
@@ -1286,10 +1278,11 @@ summary.convo-tool-head::-webkit-details-marker {
   gap: 5px;
   width: 100%;
   box-sizing: border-box;
-  padding: 11px 13px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--surface-card);
+  padding: 10px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
   color: var(--text);
   font: inherit;
   text-align: left;
@@ -1297,8 +1290,8 @@ summary.convo-tool-head::-webkit-details-marker {
 }
 
 .ticket-report:hover {
-  border-color: rgba(185, 111, 61, 0.22);
-  background: rgba(185, 111, 61, 0.045);
+  background: transparent;
+  color: var(--accent-deep);
 }
 
 .ticket-report-title {

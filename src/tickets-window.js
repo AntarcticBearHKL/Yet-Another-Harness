@@ -201,10 +201,6 @@ function actorText(actor) {
   return title.includes(role) ? title : `${title} · ${role}`;
 }
 
-function progressValue(value) {
-  return Math.max(0, Math.min(100, Math.round(Number(value) || 0)));
-}
-
 function bindTitlebar() {
   const titlebar = document.getElementById('app-titlebar');
   document
@@ -279,22 +275,6 @@ async function requestJson(path, options = {}) {
   return data;
 }
 
-function renderMeta(node, items) {
-  clear(node);
-  for (const item of items) {
-    const chip = el('span', 'ticket-chip');
-    chip.append(el('span', 'ticket-chip-label', item.label));
-    chip.append(el('span', 'ticket-chip-value', item.value));
-    node.append(chip);
-  }
-}
-
-function renderProgress(bar, value, label) {
-  const percent = progressValue(value);
-  if (bar) bar.style.width = `${percent}%`;
-  if (label) label.textContent = `${percent}%`;
-}
-
 function openTicketWindow(id) {
   if (!id) return;
   try {
@@ -347,42 +327,18 @@ function renderTicketRow(ticket) {
   main.append(head);
 
   const meta = el('div', 'ticket-row-meta');
-  meta.append(
-    el(
-      'span',
-      'ticket-row-sub',
-      ticket.architect?.title
-        ? `会话：${ticket.architect.title}`
-        : ticket.status === 'draft'
-          ? '未开始 · 打开工单查看思考'
-          : '尚未创建架构师'
-    )
-  );
-  meta.append(
-    el(
-      'span',
-      'ticket-row-sub',
-      ticket.taskCount
-        ? `任务 ${ticket.doneTasks}/${ticket.taskCount}`
-        : '无任务'
-    )
-  );
-  if (ticket.pendingReview) {
-    meta.append(el('span', 'ticket-row-sub ticket-row-alert', '等待架构师检查'));
+  const headline =
+    String(ticket.statusHeadline || '').trim() ||
+    (ticket.status === 'draft' ? '等待提交需求' : '');
+  if (headline) {
+    meta.append(
+      el('span', 'ticket-row-sub ticket-row-progress-text', headline)
+    );
   }
   meta.append(el('span', 'ticket-row-sub', dateText(ticket.updatedAt)));
   main.append(meta);
 
-  const bar = el('div', 'ticket-progress ticket-progress-small');
-  const fill = el('span');
-  fill.style.width = `${progressValue(ticket.progress)}%`;
-  bar.append(fill);
-  main.append(bar);
-
   row.append(main);
-  row.append(
-    el('span', 'ticket-row-progress', `${progressValue(ticket.progress)}%`)
-  );
   return row;
 }
 
@@ -718,56 +674,14 @@ function renderTicket(ticket) {
     title.textContent = ticket.title;
     title.classList.toggle('untitled', ticket.titlePending === true);
   }
-  const status = document.getElementById('ticket-status');
-  if (status) {
-    status.textContent = statusLabel(ticket.status);
-    status.className = `ticket-status tone-${statusTone(ticket.status)}`;
-  }
-  const meta = document.getElementById('ticket-meta');
-  if (meta) {
-    renderMeta(meta, [
-      { label: '优先级', value: String(ticket.priority || 'normal') },
-      {
-        label: '架构师',
-        value: ticket.architect?.title || (ticket.status === 'draft' ? '待提交' : '未创建'),
-      },
-      {
-        label: '任务',
-        value: `${(ticket.tasks || []).filter((task) => task.status === 'done').length}/${
-          (ticket.tasks || []).length
-        }`,
-      },
-      { label: '创建', value: dateText(ticket.createdAt) },
-      { label: '更新', value: dateText(ticket.updatedAt) },
-    ]);
-  }
-  renderProgress(
-    document.getElementById('ticket-progress-bar'),
-    ticket.progress,
-    document.getElementById('ticket-progress-value')
-  );
-  const statusPanel = document.getElementById('ticket-status-panel');
-  if (statusPanel) {
+  const progressLine = document.getElementById('ticket-progress-line');
+  if (progressLine) {
     const headline = String(ticket.statusHeadline || '').trim();
-    const detail = String(ticket.statusDetail || '').trim();
-    const next = String(ticket.statusNext || '').trim();
-    const needs = String(ticket.statusNeeds || '').trim();
-    const hasStatus = Boolean(headline || detail || next || needs);
-    statusPanel.classList.toggle('hidden', !hasStatus);
-    const headlineNode = document.getElementById('ticket-status-headline');
-    const detailNode = document.getElementById('ticket-status-detail');
-    const nextNode = document.getElementById('ticket-status-next');
-    const needsNode = document.getElementById('ticket-status-needs');
-    if (headlineNode) headlineNode.textContent = headline;
-    if (detailNode) detailNode.textContent = detail;
-    if (nextNode) {
-      nextNode.textContent = next ? `下一步：${next}` : '';
-      nextNode.classList.toggle('hidden', !next);
-    }
-    if (needsNode) {
-      needsNode.textContent = needs ? `需要你：${needs}` : '';
-      needsNode.classList.toggle('hidden', !needs);
-    }
+    const text =
+      headline ||
+      (ticket.status === 'draft' ? '等待提交需求' : '');
+    progressLine.textContent = text;
+    progressLine.classList.toggle('hidden', !text);
   }
   const description = document.getElementById('ticket-description');
   if (description) description.textContent = text(ticket.description, '无');

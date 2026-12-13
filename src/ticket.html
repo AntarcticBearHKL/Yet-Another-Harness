@@ -22,9 +22,7 @@
     </header>
     <main class="ticket-shell">
       <nav id="ticket-tabs" class="ticket-tabs">
-        <button id="ticket-back" class="ticket-back ticket-back-tab" type="button" title="返回" aria-label="返回">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>
-        </button>
+        <button id="ticket-back" class="ticket-tab ticket-back-tab" type="button" title="返回工单列表" aria-label="返回工单列表">返回</button>
         <button class="ticket-tab active" type="button" data-tab="overview">概览</button>
         <button class="ticket-tab" type="button" data-tab="thinking">思考</button>
         <button class="ticket-tab" type="button" data-tab="tasks">任务</button>
@@ -34,40 +32,13 @@
 
       <section id="ticket-panel-overview" class="ticket-panel-view active">
         <div class="ticket-overview-head">
-          <div class="ticket-overview-main">
-            <div class="ticket-title-row">
-              <div class="ticket-title-block">
-                <div id="ticket-key" class="tickets-kicker">TICKET</div>
-                <h1 id="ticket-title">加载中…</h1>
-              </div>
-            </div>
-            <div id="ticket-meta" class="ticket-meta"></div>
-            <div class="ticket-progress-wrap ticket-overview-progress">
-              <div class="ticket-progress-head">
-                <span>整体进度</span>
-                <span id="ticket-progress-value">0%</span>
-              </div>
-              <div class="ticket-progress"><span id="ticket-progress-bar"></span></div>
-            </div>
-          </div>
-          <div class="ticket-overview-side">
-            <span id="ticket-status" class="ticket-status">-</span>
-            <div class="ticket-top-buttons">
-              <button id="ticket-retry" class="tickets-button hidden" type="button">重新开始</button>
-            </div>
+          <div class="ticket-title-block">
+            <h1 id="ticket-title">加载中…</h1>
+            <div id="ticket-key" class="ticket-subtitle">TICKET</div>
           </div>
         </div>
 
-        <article
-          id="ticket-status-panel"
-          class="ticket-panel ticket-status-panel hidden"
-        >
-          <h2>当前进度</h2>
-          <div id="ticket-status-headline" class="ticket-status-headline"></div>
-          <div id="ticket-status-detail" class="ticket-copy"></div>
-          <div id="ticket-status-next" class="ticket-status-line"></div>
-          <div id="ticket-status-needs" class="ticket-status-line is-needs"></div>
-        </article>
+        <div id="ticket-progress-line" class="ticket-progress-line hidden"></div>
 
         <div class="ticket-overview-grid ticket-overview-stack">
           <article class="ticket-panel">
@@ -112,6 +83,7 @@
       </section>
 
       <footer class="ticket-danger-zone">
+        <button id="ticket-retry" class="tickets-button hidden" type="button">重新开始</button>
         <span class="ticket-danger-note">删除工单会同时删除相关架构师 / 任务对话和报告。</span>
         <button id="ticket-delete" class="tickets-button danger" type="button">删除工单</button>
       </footer>
