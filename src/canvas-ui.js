@@ -4225,25 +4225,73 @@ function workspaceGitPage(manager) {
   let renderToken = 0;
   let loading = false;
   let loadedAt = 0;
-  let graphZoom = 1;
+  let graphCanvas = null;
+  const graphView = { scale: 1, x: 0, y: 0 };
+  let graphDrag = null;
 
-  const applyGraphZoom = () => {
-    graphHost.style.zoom = String(graphZoom);
+  const applyGraphView = () => {
+    if (!graphCanvas) return;
+    graphCanvas.style.transform = `translate(${graphView.x}px, ${graphView.y}px) scale(${graphView.scale})`;
   };
-  graphHost.title = '滚轮缩放';
+
+  const resetGraphView = () => {
+    graphView.scale = 1;
+    graphView.x = 0;
+    graphView.y = 0;
+    applyGraphView();
+  };
+
+  graphHost.title = '滚轮缩放 · 拖动平移 · 双击重置';
   graphHost.addEventListener(
     'wheel',
     (event) => {
-      if (!graphHost.querySelector('svg')) return;
+      if (!graphCanvas) return;
       event.preventDefault();
-      graphZoom = Math.min(
-        2.2,
-        Math.max(0.5, graphZoom + (event.deltaY < 0 ? 0.1 : -0.1))
+      const rect = graphHost.getBoundingClientRect();
+      const px = event.clientX - rect.left - 14;
+      const py = event.clientY - rect.top - 10;
+      const nextScale = Math.min(
+        1e6,
+        Math.max(1e-6, graphView.scale * (event.deltaY < 0 ? 1.12 : 0.89))
       );
-      applyGraphZoom();
+      const ratio = nextScale / graphView.scale;
+      graphView.x = px - (px - graphView.x) * ratio;
+      graphView.y = py - (py - graphView.y) * ratio;
+      graphView.scale = nextScale;
+      applyGraphView();
     },
     { passive: false }
   );
+  graphHost.addEventListener('pointerdown', (event) => {
+    if (!graphCanvas || event.button !== 0) return;
+    graphDrag = {
+      pointerId: event.pointerId,
+      offsetX: event.clientX - graphView.x,
+      offsetY: event.clientY - graphView.y,
+    };
+    graphHost.classList.add('panning');
+    graphHost.setPointerCapture?.(event.pointerId);
+    event.preventDefault();
+  });
+  graphHost.addEventListener('pointermove', (event) => {
+    if (!graphDrag || event.pointerId !== graphDrag.pointerId) return;
+    graphView.x = event.clientX - graphDrag.offsetX;
+    graphView.y = event.clientY - graphDrag.offsetY;
+    applyGraphView();
+  });
+  const endGraphDrag = (event) => {
+    if (!graphDrag || event.pointerId !== graphDrag.pointerId) return;
+    graphDrag = null;
+    graphHost.classList.remove('panning');
+    try {
+      graphHost.releasePointerCapture?.(event.pointerId);
+    } catch {
+      /* ignore */
+    }
+  };
+  graphHost.addEventListener('pointerup', endGraphDrag);
+  graphHost.addEventListener('pointercancel', endGraphDrag);
+  graphHost.addEventListener('dblclick', resetGraphView);
 
   const setStatus = (value) => {
     subtitle.textContent = value || '';
@@ -4261,6 +4309,8 @@ function workspaceGitPage(manager) {
   const renderGraph = async (data, token) => {
     if (!data.repository || !data.mermaid) {
       const message = data.message || '当前项目没有可显示的 Git 历史';
+      graphCanvas = null;
+      graphHost.classList.remove('ready');
       graphHost.replaceChildren(el('div', 'workspace-git-empty', message));
       return;
     }
@@ -4272,11 +4322,15 @@ function workspaceGitPage(manager) {
         data.mermaid
       );
       if (token !== renderToken) return;
-      graphHost.innerHTML = result.svg;
+      graphCanvas = el('div', 'workspace-git-graph-canvas');
+      graphCanvas.innerHTML = result.svg;
+      graphHost.replaceChildren(graphCanvas);
       graphHost.classList.add('ready');
-      applyGraphZoom();
+      resetGraphView();
     } catch (error) {
       if (token !== renderToken) return;
+      graphCanvas = null;
+      graphHost.classList.remove('ready');
       graphHost.replaceChildren(
         el(
           'div',
@@ -4476,7 +4530,7 @@ function workspaceGitPage(manager) {
       const mainline = data.mainlineSize
         ? `当前分支主线 ${data.mainlineSize} 个提交`
         : '';
-      note.textContent = `${mainline}${mainline ? ' · ' : ''}滚轮缩放`;
+      note.textContent = `${mainline}${mainline ? ' · ' : ''}滚轮缩放 · 拖动平移 · 双击重置`;
     }
     renderBranches(data);
     renderTags(data);
