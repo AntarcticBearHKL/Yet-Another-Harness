@@ -573,6 +573,7 @@ const api = {
     subscribeEvent('worknodes.changed', callback),
   onSystemNodesChanged: (callback) =>
     subscribeEvent('systemnodes.changed', callback),
+  onTicketsChanged: (callback) => subscribeEvent('tickets.changed', callback),
   onCompaction: (callback) => subscribeEvent('compaction.done', callback),
   onChatDone: (callback) => subscribeEvent('run.done', callback),
   onChatError: (callback) => subscribeEvent('run.error', callback),

@@ -59,6 +59,11 @@ function ticketSummary(ticket) {
     title: ticket.title,
     status: ticket.status,
     progress: ticket.progress,
+    statusHeadline: ticket.statusHeadline || null,
+    statusDetail: ticket.statusDetail || null,
+    statusNext: ticket.statusNext || null,
+    statusNeeds: ticket.statusNeeds || null,
+    statusAt: ticket.statusAt || null,
     priority: ticket.priority,
     architect: ticket.architect?.title || null,
     taskCount: Array.isArray(ticket.tasks) ? ticket.tasks.length : 0,
@@ -79,10 +84,19 @@ function ticketDetail(ticket) {
     priority: ticket.priority,
     status: ticket.status,
     progress: ticket.progress,
+    statusHeadline: ticket.statusHeadline || null,
+    statusDetail: ticket.statusDetail || null,
+    statusNext: ticket.statusNext || null,
+    statusNeeds: ticket.statusNeeds || null,
+    statusAt: ticket.statusAt || null,
     architect: ticket.architect || null,
     result: ticket.result,
     flow: Array.isArray(ticket.flow) ? ticket.flow.slice(-40) : [],
-    reports: Array.isArray(ticket.reports) ? ticket.reports.slice(-12) : [],
+    reports: Array.isArray(ticket.reports)
+      ? ticket.reports
+          .filter((report) => report.category !== 'process')
+          .slice(-10)
+      : [],
     tasks: (ticket.tasks || []).map((task) => ({
       id: task.id,
       title: task.title,
@@ -189,8 +203,10 @@ function ticketProgress(args = {}, context = null) {
   if (!ticketId) return error('ticketId is required');
   try {
     const ticket = service().progress(ticketId, context?.sessionId || '', {
-      title: args.title,
-      summary: args.summary,
+      headline: args.headline || args.title,
+      summary: args.summary || args.detail,
+      next: args.next,
+      needs: args.needs,
       note: args.note,
       status: args.status,
     });

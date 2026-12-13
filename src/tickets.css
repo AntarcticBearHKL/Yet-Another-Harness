@@ -638,6 +638,32 @@ body.embed-ticket-window .tickets-shell {
   overflow-wrap: anywhere;
 }
 
+.ticket-status-panel {
+  margin-bottom: 10px;
+  border-color: rgba(185, 111, 61, 0.24);
+  background: rgba(255, 250, 243, 0.7);
+}
+
+.ticket-status-headline {
+  margin-bottom: 4px;
+  color: var(--text);
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.ticket-status-line {
+  margin-top: 5px;
+  color: var(--dim);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.ticket-status-line.is-needs {
+  color: var(--accent-deep);
+  font-weight: 600;
+}
+
 .ticket-section-head {
   display: flex;
   align-items: baseline;

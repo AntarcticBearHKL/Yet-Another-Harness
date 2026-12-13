@@ -19,9 +19,19 @@ function createSystemNodeService({
   let ticking = false;
   let started = false;
 
-  function publish(managerId, nodeId) {
+  function publish(managerId, nodeId, change = 'updated', node = null) {
     try {
-      notify?.({ type: 'systemnodes.changed', managerId, nodeId });
+      notify?.({
+        type: 'systemnodes.changed',
+        managerId,
+        nodeId,
+        change,
+        nodeType: node?.type || '',
+        nodeStatus: node?.status || '',
+        title: node?.title || '',
+        ticketId: node?.payload?.ticketId || '',
+        taskId: node?.taskId || '',
+      });
     } catch {
       /* ignore */
     }
@@ -39,13 +49,13 @@ function createSystemNodeService({
       sessionId: input.sessionId || null,
       payload: input.payload || {},
     });
-    publish(node.managerId, node.id);
+    publish(node.managerId, node.id, 'created', node);
     return node;
   }
 
   function updateNode(id, patch = {}) {
     const node = store.updateSystemNode(id, patch);
-    if (node) publish(node.managerId, node.id);
+    if (node) publish(node.managerId, node.id, 'updated', node);
     return node;
   }
 
@@ -156,6 +166,12 @@ function createSystemNodeService({
       (node) => node.payload?.approvalId === approvalId
     );
     if (existing) return existing;
+    let ticketId = '';
+    try {
+      ticketId = String(ticketForSession?.(session)?.id || '').trim();
+    } catch {
+      ticketId = '';
+    }
     return createNode({
       managerId: manager.id,
       type: 'approval',
@@ -165,6 +181,7 @@ function createSystemNodeService({
       sessionId: session.id,
       payload: {
         approvalId,
+        ticketId: ticketId || null,
         tool: String(payload.tool || 'action'),
         path: String(payload.path || ''),
         allowedDirs: Array.isArray(payload.allowedDirs)

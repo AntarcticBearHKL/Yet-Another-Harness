@@ -90,6 +90,23 @@ function id(prefix) {
   return `${prefix}-${crypto.randomUUID()}`;
 }
 
+function applyHumanStatus(ticket, actor, input = {}) {
+  if (!ticket) return false;
+  const detail = clip(input.detail || input.summary || '', 4000);
+  const headline = clip(
+    input.headline || input.title || detail.split('\n')[0] || '',
+    200
+  );
+  if (!headline && !detail) return false;
+  ticket.statusHeadline = headline;
+  ticket.statusDetail = detail;
+  ticket.statusNext = clip(input.next || '', 800);
+  ticket.statusNeeds = clip(input.needs || '', 800);
+  ticket.statusAt = Date.now();
+  ticket.statusBy = actor || null;
+  return true;
+}
+
 function actorFor(session) {
   if (!session) {
     return {
@@ -185,10 +202,37 @@ function createTicketService({
 
   function notifyTicket(ticket) {
     try {
+      const latestReport = Array.isArray(ticket?.reports)
+        ? ticket.reports[ticket.reports.length - 1]
+        : null;
       notify?.({
         type: 'tickets.changed',
         ticketId: ticket?.id || null,
         managerId: ticket?.managerId || null,
+        ticket: ticket
+          ? {
+              id: ticket.id,
+              key: ticket.key,
+              title: ticket.title,
+              status: ticket.status,
+              progress: ticket.progress,
+              statusHeadline: ticket.statusHeadline || '',
+              pendingReview: ticket.pendingReview === true,
+              updatedAt: ticket.updatedAt || 0,
+            }
+          : null,
+        report: latestReport
+          ? {
+              id: latestReport.id,
+              title: latestReport.title,
+              category: latestReport.category,
+              kind: latestReport.kind,
+              at: latestReport.at,
+              ticketId: ticket.id,
+              ticketKey: ticket.key,
+              ticketTitle: ticket.title,
+            }
+          : null,
       });
     } catch {
       /* ignore notifications */
@@ -425,7 +469,7 @@ function createTicketService({
     const reportActor = actor || actorFor(null);
     const scope = reportActor.role === 'task' ? 'task' : 'ticket';
     ticket.reports = Array.isArray(ticket.reports) ? ticket.reports : [];
-    ticket.reports.push({
+    const report = {
       id: id('report'),
       at: Date.now(),
       actor: reportActor,
@@ -438,8 +482,10 @@ function createTicketService({
       excerpt: clip(excerpt || reportExcerpt(summary), 240),
       summary: clip(summary || '', 32000),
       note: clip(note || '', 16000),
-    });
+    };
+    ticket.reports.push(report);
     ticket.reports = ticket.reports.slice(-300);
+    return report;
   }
 
   function pushTaskStep(ticket, task, action, extra = {}) {
@@ -458,10 +504,18 @@ function createTicketService({
 
   function ticketBlock(ticket) {
     const tasks = Array.isArray(ticket.tasks) ? ticket.tasks : [];
-    const reports = Array.isArray(ticket.reports) ? ticket.reports.slice(-4) : [];
+    const reports = Array.isArray(ticket.reports)
+      ? ticket.reports.slice(-3)
+      : [];
     return [
       `工单：${ticket.key} ${ticket.title}`,
       `状态：${ticket.status} · 进度 ${ticket.progress || 0}%`,
+      ticket.statusHeadline
+        ? `当前状态：${ticket.statusHeadline}`
+        : '',
+      ticket.statusDetail
+        ? `当前说明：${ticket.statusDetail}`
+        : '',
       `目标：${ticket.description || '（未填写）'}`,
       `验收标准：${ticket.acceptance || '（未填写）'}`,
       tasks.length
@@ -484,7 +538,7 @@ function createTicketService({
         : '任务：还没有创建',
       reports.length
         ? `最近报告：${reports
-            .map((report) => `${report.title}（${report.summary}）`)
+            .map((report) => report.title)
             .join(' · ')}`
         : '',
     ]
@@ -506,10 +560,9 @@ function createTicketService({
       '规则：',
       '- 只处理这个任务，不要处理其他工单或其他任务。',
       '- 你的工作目录就是这个任务的独立 worktree。用相对路径修改文件，不要写主工作区的绝对路径；不要合并、不要 push。架构师负责合并分支。',
-      '- 用户看不到这个对话。所有结果、验证和阻塞都要通过 ticket_report 写入工单报告；需要用户确认时用 ticket_question：没有安全兜底的重要问题用 mode=blocking 永久等待，非关键偏好用 mode=timed 设置 15-3600 秒无操作时间并在超时后按最佳判断继续。',
-      '- 你的 ticket_report 是任务级报告，优先级低于架构师的工单级报告；用它记录本任务的进度、验证和结果，工单级阶段 / 总结报告由架构师发布。',
-      '- 完成本轮后结束并给出简短结果；架构师会检查输出，必要时换一个 Agent 或 prompt 继续同一个任务。',
-      '- 如果你有 knowledge_update 工具，修改项目后按需更新项目知识（知识是项目说明书 / TDD）；每条知识写一句话简介和完整内容，按需加分类和标签；没有该工具时在报告里说明需要更新哪些知识。',
+      '- 用户看不到这个对话。不要写 ticket_report 或用户报告；把结果、验证、阻塞和需要补充的信息写在最终结果里，架构师会读取并转成用户语言。需要用户确认时用 ticket_question：没有安全兜底的重要问题用 mode=blocking 永久等待，非关键偏好用 mode=timed 设置 15-3600 秒无操作时间并在超时后按最佳判断继续。',
+      '- 完成本轮后结束并给出简短、可核对的结果；架构师会检查输出，必要时换一个 Agent 或 prompt 继续同一个任务。',
+      '- 如果你有 knowledge_update 工具，修改项目后按需更新项目知识（知识是项目说明书 / TDD）；每条知识写一句话简介和完整内容，按需加分类和标签；没有该工具时在最终结果里说明需要更新哪些知识。',
     ]
       .filter(Boolean)
       .join('\n');
@@ -538,9 +591,10 @@ function createTicketService({
       '- 不同 Agent 的工具不同：sub-programmer 写代码、sub-tester 测试、sub-writer 写文档、sub-reviewer 审查、sub-research 只读收集。',
       '- 任务结束后用 ticket_task_update 修改下一次使用的 prompt 或 agentId，再用 ticket_task_run 继续同一个任务；验收通过后 ticket_task_complete。',
       '- 所有任务完成后检查代码和结果，用 git_merge 合并任务分支并处理冲突，然后 ticket_complete。',
-      '- 用户看不到这个对话。工单还没完成但已经做出成果时，用 ticket_progress 写进展报告并更新状态；需要用户确认时用 ticket_question（问题和回答都会变成报告）：没有安全兜底的重要问题用 mode=blocking 永久等待，非关键偏好用 mode=timed 设置 15-3600 秒无操作时间并在超时后按最佳判断继续；最终完成时用 ticket_complete，它会生成完成报告。',
-      '- 你的 ticket_report 是工单级报告，用来发布阶段性成果和总结；任务 Agent 的 ticket_report 是任务级报告，优先级更低，不要把任务流水账当成工单报告。',
-      '- 任何用户需要知道的结果都必须写进报告，不要只留在最终回复里。最终回复保持简短（例如「完成，报告已更新」），除非下一步还需要说明。',
+      '- 用户看不到这个对话。用 ticket_progress 维护工单当前状态：只在真正有意义的节点更新（理解需求后、任务验收或合并后、等待用户、阻塞时），用一句 headline + 2-4 句人话说明现在到哪、对用户意味着什么、下一步和需要用户做什么；不要写命令、路径、hash、分支、工具名、日志、测试输出或代码细节。ticket_progress 是滚动状态，不会生成新报告。',
+      '- 需要用户确认时用 ticket_question（问题和回答都会成为工单记录）：没有安全兜底的重要问题用 mode=blocking 永久等待，非关键偏好用 mode=timed 设置 15-3600 秒无操作时间并在超时后按最佳判断继续。',
+      '- ticket_report 只在真正值得留档时使用：重要决策、阻塞、验证结论或里程碑总结。不要用它记录创建任务、开始任务、任务完成、验收、commit、文件变化或例行检查；拿不准时用 ticket_progress。报告要用非技术语言，面向用户，不要写底层细节。',
+      '- 最终完成时用 ticket_complete 写一份人话结果：用户现在能做什么、怎么验证、有什么限制。',
       '- 修改项目后用 knowledge_update 更新项目知识；每条知识写一句话简介和完整内容，按需加分类和标签。',
       '- 创建任务后结束本轮，不要反复 ticket_get 轮询等待；任务对话结束后系统会自动启动你的下一轮检查。',
       '- 不要直接实现产品代码；你负责拆分、提示词、检查、重试、合并和收尾。',
@@ -855,14 +909,11 @@ function createTicketService({
       pushFlow(entry, 'submitted', actorFor(manager), '提交工单', {
         note: description,
       });
-      pushReport(
-        entry,
-        actorFor(manager),
-        '工单提交',
-        `${entry.title}\n\n${description}`,
-        entry.acceptance,
-        'submit'
-      );
+      applyHumanStatus(entry, actorFor(manager), {
+        headline: '已提交，架构师正在分析',
+        detail: `${entry.title} 已进入执行。接下来会先拆解任务，再逐项实现和检查。`,
+        next: '等待架构师给出执行计划。',
+      });
     });
     let session = null;
     try {
@@ -1064,14 +1115,11 @@ function createTicketService({
         note: `Agent：${agent.name} · ${task.reason}`,
         result: prompt,
       });
-      pushReport(
-        entry,
-        actorFor(actor),
-        `创建任务：${title}`,
-        `分配 Agent：${agent.name}`,
-        task.reason,
-        'task'
-      );
+      applyHumanStatus(entry, actorFor(actor), {
+        headline: `正在处理：${title}`,
+        detail: '这一步已经开始执行，完成后会进入检查。',
+        next: '等待执行结果并验收。',
+      });
     });
     if (input.start !== false) {
       startTask(updated.id, taskId, { prompt });
@@ -1131,16 +1179,11 @@ function createTicketService({
       pushFlow(entry, 'executing', actorFor(activeSession), `任务开始：${target.title}`, {
         note: `Agent：${agent.name}`,
       });
-      if (ticket.status !== 'in_progress' && ticket.status !== 'done') {
-        pushReport(
-          entry,
-          actorFor(activeSession),
-          `任务重新开始：${target.title}`,
-          `Agent：${agent.name} 开始继续这个任务。`,
-          prompt,
-          'progress'
-        );
-      }
+      applyHumanStatus(entry, actorFor(activeSession), {
+        headline: `正在处理：${target.title}`,
+        detail: '这一步已经开始执行，完成后会进入检查。',
+        next: '完成后由架构师验收。',
+      });
     });
     const fresh = get(ticket.id);
     const target = fresh.tasks.find((item) => item.id === taskId);
@@ -1279,14 +1322,11 @@ function createTicketService({
       pushFlow(entry, 'executing', actorFor(actor), `任务验收：${task.title}`, {
         result: task.result,
       });
-      pushReport(
-        entry,
-        actorFor(actor),
-        `任务验收：${task.title}`,
-        task.result,
-        '',
-        'accept'
-      );
+      applyHumanStatus(entry, actorFor(actor), {
+        headline: `已验收：${task.title}`,
+        detail: '这一项已经完成并通过检查。',
+        next: '继续下一项工作。',
+      });
       const tasks = entry.tasks || [];
       const allDone = tasks.length > 0 && tasks.every((item) => item.status === 'done');
       entry.status = allDone ? 'review' : 'in_progress';
@@ -1319,6 +1359,11 @@ function createTicketService({
       entry.doneAt = Date.now();
       pushFlow(entry, 'done', actorFor(actor), '完成工单', {
         result: entry.result,
+      });
+      applyHumanStatus(entry, actorFor(actor), {
+        headline: '已完成',
+        detail: entry.result,
+        next: '可以查看最终结果；如有问题可以继续提交补充工单。',
       });
       pushReport(
         entry,
@@ -1354,7 +1399,12 @@ function createTicketService({
     const category = normalizeReportCategory(input.category);
     if (!category) {
       throw new Error(
-        'report category is required: process, progress or report'
+        'report category is required: progress or report'
+      );
+    }
+    if (category === 'process') {
+      throw new Error(
+        'process reports are disabled; use ticket_progress for the current status'
       );
     }
     return updateTicket(ticket.id, (entry) => {
@@ -1392,8 +1442,8 @@ function createTicketService({
     ) {
       throw new Error('session is not bound to this ticket');
     }
-    const title = text(input.title, 300) || '进展更新';
-    const summary = text(input.summary || input.text, 32000);
+    const headline = text(input.headline || input.title, 300) || '进展更新';
+    const summary = text(input.summary || input.text, 4000);
     if (!summary) throw new Error('progress summary is required');
     const wantedStatus = ['in_progress', 'review', 'blocked'].includes(
       input.status
@@ -1405,16 +1455,14 @@ function createTicketService({
         entry.status = wantedStatus || 'in_progress';
       }
       entry.lastProgressAt = Date.now();
-      pushReport(
-        entry,
-        actorFor(actor),
-        title,
-        summary,
-        input.note,
-        wantedStatus === 'blocked' ? 'blocked' : 'progress'
-      );
-      pushFlow(entry, 'progress', actorFor(actor), title, {
-        note: input.note,
+      applyHumanStatus(entry, actorFor(actor), {
+        headline,
+        detail: summary,
+        next: input.next,
+        needs: input.needs,
+      });
+      pushFlow(entry, 'progress', actorFor(actor), headline, {
+        note: input.next || '',
         result: summary,
       });
     });
@@ -1484,6 +1532,12 @@ function createTicketService({
         '',
         'question'
       );
+      applyHumanStatus(entry, actorFor(actor), {
+        headline: `等待你回答：${title}`,
+        detail: String(questions[0]?.question || title).slice(0, 500),
+        next: '回答后继续执行。',
+        needs: '请在首页“待处理”中回答问卷。',
+      });
       pushFlow(entry, 'question', actorFor(actor), title, {
         result: lines.join('\n'),
       });
@@ -1498,14 +1552,38 @@ function createTicketService({
     const summary = text(input.answer || input.summary, 12000);
     if (!summary) throw new Error('answer is required');
     return updateTicket(ticket.id, (entry) => {
-      pushReport(
-        entry,
-        actorFor(actor),
-        '用户回答',
-        summary,
-        input.cancelled === true ? '询问已取消' : '',
-        'answer'
-      );
+      const reports = Array.isArray(entry.reports) ? entry.reports : [];
+      const questionReport = [...reports]
+        .reverse()
+        .find(
+          (report) =>
+            report.kind === 'question' &&
+            !report.answerAt &&
+            (report.actor?.sessionId || '') === String(actor.id || '')
+        );
+      if (questionReport) {
+        questionReport.answer = summary;
+        questionReport.answerAt = Date.now();
+        questionReport.summary = `${questionReport.summary}\n\n---\n\n**回答**\n\n${summary}`;
+        questionReport.note = clip(
+          input.cancelled === true ? '询问已取消' : '',
+          16000
+        );
+      } else {
+        pushReport(
+          entry,
+          actorFor(actor),
+          '用户回答',
+          summary,
+          input.cancelled === true ? '询问已取消' : '',
+          'answer'
+        );
+      }
+      applyHumanStatus(entry, actorFor(actor), {
+        headline: input.cancelled === true ? '问卷已取消，继续执行' : '已收到回答，继续执行',
+        detail: '你的回答已经记录，接下来会按这个结果推进。',
+        next: '继续当前工作。',
+      });
       pushFlow(entry, 'answer', actorFor(actor), '用户回答', {
         result: summary,
       });
@@ -1587,14 +1665,11 @@ function createTicketService({
       pushFlow(entry, 'executing', actorFor(session), `任务对话结束：${target.title}`, {
         result: finalText,
       });
-      pushReport(
-        entry,
-        actorFor(session),
-        `任务完成：${target.title}`,
-        finalText,
-        '',
-        'result'
-      );
+      applyHumanStatus(entry, actorFor(session), {
+        headline: `等待验收：${target.title}`,
+        detail: '这一步已经结束，架构师正在检查结果。',
+        next: '检查通过后继续下一项。',
+      });
       entry.status = 'review';
       entry.pendingReview = true;
     });
@@ -1617,14 +1692,16 @@ function createTicketService({
         pushFlow(entry, 'blocked', actor, '架构师没有创建任务', {
           note: clip(event?.payload?.text || '', 3000),
         });
-        pushReport(
-          entry,
-          actor,
-          '架构师没有创建任务',
-          clip(event?.payload?.text || '本轮没有创建任务，需要重新开始。', 6000),
-          '',
-          'blocked'
-        );
+        applyHumanStatus(entry, actor, {
+          headline: '没有生成可执行任务',
+          detail: clip(
+            event?.payload?.text ||
+              '这一轮没有拆出可执行任务，需要重新开始或补充需求。',
+            1200
+          ),
+          next: '需要重新开始处理。',
+          needs: '请确认需求是否足够明确。',
+        });
         return;
       }
       if (
@@ -1632,18 +1709,11 @@ function createTicketService({
         entry.status !== 'done'
       ) {
         entry.status = 'review';
-        pushReport(
-          entry,
-          actor,
-          '架构师检查完成',
-          clip(
-            event?.payload?.text ||
-              '所有任务已验收，等待最终合并和完成工单。',
-            6000
-          ),
-          '',
-          'check'
-        );
+        applyHumanStatus(entry, actor, {
+          headline: '所有任务已验收，正在做最终检查',
+          detail: '主要工作已经完成，接下来会检查合并结果和验收标准。',
+          next: '检查通过后完成工单。',
+        });
       } else if (tasks.some((task) => task.status === 'running')) {
         entry.status = 'in_progress';
       }
@@ -1694,7 +1764,12 @@ function createTicketService({
         entry.status = 'blocked';
       }
       pushFlow(entry, 'blocked', actor, '执行出错', { note: message });
-      pushReport(entry, actor, '执行出错', message, '', 'error');
+      applyHumanStatus(entry, actor, {
+        headline: '执行出错，已暂停',
+        detail: '这一步没有正常完成，需要重新开始或补充说明。',
+        next: '可以重试这张工单。',
+        needs: '请查看错误信息，必要时补充需求。',
+      });
     });
   }
 
@@ -1727,14 +1802,13 @@ function createTicketService({
       pushFlow(entry, 'retry', actorFor(actor || manager), '重新开始', {
         note: text(input.note, 1000),
       });
-      pushReport(
-        entry,
-        actorFor(actor || manager),
-        '工单重新开始',
-        text(input.note, 1000) || '架构师重新开始处理这张工单。',
-        '',
-        'retry'
-      );
+      applyHumanStatus(entry, actorFor(actor || manager), {
+        headline: '已重新开始处理',
+        detail:
+          text(input.note, 1000) ||
+          '架构师正在重新检查这张工单并继续推进。',
+        next: '等待新的执行结果。',
+      });
     });
     startArchitect(ticket.id, tasks.length > 0 ? 'review' : 'initial');
     return get(ticket.id);

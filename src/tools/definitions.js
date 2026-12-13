@@ -765,11 +765,12 @@ const TICKET_TOOLS = [
   TICKET_QUESTION,
   fn(
     'ticket_progress',
-    `Architect only. Record a meaningful progress result before the ticket is complete, such as an accepted task, a merged branch or a working milestone. This creates a user-visible report and updates the ticket status; the user cannot see the architect conversation. ${REPORT_MARKDOWN_HELP}`,
+    `Architect only. Update the ticket's current user-facing status. This is a rolling status, not a report: it replaces the previous status line and does not create a new report. Call it at meaningful checkpoints only (after planning, after an accepted or merged task, when blocked), not after every action. Write for a non-technical user in plain Chinese: where the work stands, what it means, what happens next and whether the user must do anything. Never include shell commands, file paths, hashes, branch names, tool names, logs, test output, code or implementation minutiae.`,
     {
-      title: str('Short progress title'),
-      summary: str('Markdown report document: what was achieved, what changed, what was verified and what remains'),
-      note: str('Optional extra Markdown detail'),
+      headline: str('One short sentence: where the work stands now'),
+      summary: str('2-4 plain-language sentences explaining progress and what it means to the user'),
+      next: str('One short sentence: what happens next'),
+      needs: str('What the user needs to do now, or leave empty'),
       status: str('in_progress, review or blocked; default in_progress'),
     },
     ['summary']
@@ -797,19 +798,19 @@ const TICKET_TOOLS = [
   ),
   fn(
     'ticket_report',
-    `Record a report on a ticket so the user can follow the project from the home page. The report level is automatic: task sessions write task-level reports (lower priority, shown below ticket reports); architect and manager sessions write ticket-level reports. Architect reports are for milestones and summaries; task reports are for task progress and results. Every call must set category: "process" for lifecycle events (ticket submitted, task created, task started, retry), "progress" for milestones and status changes (task finished, accepted, ticket complete), and "report" for real narrative reports (decisions, findings, verification, blockers). Omit ticketId to use the bound ticket. Set excerpt to a one-line plain-text teaser for the home feed; omit it to derive one from the summary. ${REPORT_MARKDOWN_HELP}`,
+    `Create a durable, user-readable report only when there is something worth reading later: a decision, a blocker, a verification conclusion, or a milestone summary. Never use it for routine progress, task creation, task start, task completion, commits, file changes, tool runs or checks; use ticket_progress for the current status instead. Write in plain language for a non-technical user. Never include shell commands, file paths, hashes, branch names, tool names, logs, test output, code or implementation minutiae. The user cannot see the conversation, so a report must stand on its own. Omit ticketId to use the bound ticket. ${REPORT_MARKDOWN_HELP}`,
     {
       ticketId: str('Ticket id; omit to use the bound ticket'),
       category: {
         type: 'string',
-        enum: ['process', 'progress', 'report'],
+        enum: ['progress', 'report'],
         description:
-          'Required report category: process, progress or report',
+          'progress for a milestone outcome; report for a decision, blocker or verification conclusion',
       },
-      title: str('Short report title'),
-      excerpt: str('One-line plain-text teaser for lists and the home feed; omit to derive from the summary'),
-      summary: str('Markdown report document: what happened, what changed, what was verified and what remains'),
-      note: str('Optional extra Markdown detail'),
+      title: str('Short human-readable title'),
+      excerpt: str('One-line plain-text teaser for lists and the home feed; omit it to derive from the summary'),
+      summary: str('Plain-language report: what happened, what it means for the user, and what remains. No low-level technical detail.'),
+      note: str('Optional extra plain-language detail'),
     },
     ['category', 'summary']
   ),
@@ -861,10 +862,10 @@ const TICKET_TOOLS = [
   ),
   fn(
     'ticket_complete',
-    `Architect only. Finish a ticket after every task is accepted, branches are merged and the acceptance criteria are checked. This always creates a completion report for the user. ${REPORT_MARKDOWN_HELP}`,
+    `Architect only. Finish a ticket after every task is accepted, branches are merged and the acceptance criteria are checked. This creates the single completion report for the user. Write the result in plain language: what the user can do now, how to verify it, and any limitations. Do not include commands, paths, hashes, branch names, logs, test output or implementation minutiae. ${REPORT_MARKDOWN_HELP}`,
     {
       ticketId: str('Ticket id; omit to use the bound ticket'),
-      result: str('Final Markdown result and verification'),
+      result: str('Plain-language final result: what is now possible, how to verify it, and any limitations'),
     },
     ['result']
   ),

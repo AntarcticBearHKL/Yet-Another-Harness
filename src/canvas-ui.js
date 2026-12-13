@@ -2488,6 +2488,45 @@ function workspaceTicketStatusTone(status) {
   return 'idle';
 }
 
+function workspaceTicketStatusCard(ticket) {
+  if (!ticket) return null;
+  const headline = String(ticket.statusHeadline || '').trim();
+  const detail = String(ticket.statusDetail || '').trim();
+  const next = String(ticket.statusNext || '').trim();
+  const needs = String(ticket.statusNeeds || '').trim();
+  if (!headline && !detail && !next && !needs) return null;
+  const card = el('section', 'workspace-home-status');
+  const head = el('div', 'workspace-home-status-head');
+  head.append(el('span', 'workspace-home-status-title', '当前进度'));
+  if (ticket.statusAt) {
+    head.append(
+      el(
+        'span',
+        'workspace-home-status-time',
+        workspaceReportTime(ticket.statusAt)
+      )
+    );
+  }
+  card.append(head);
+  if (headline) {
+    card.append(el('div', 'workspace-home-status-headline', headline));
+  }
+  if (detail) {
+    card.append(el('div', 'workspace-home-status-detail', detail));
+  }
+  if (next) {
+    card.append(
+      el('div', 'workspace-home-status-line', `下一步：${next}`)
+    );
+  }
+  if (needs) {
+    card.append(
+      el('div', 'workspace-home-status-line is-needs', `需要你：${needs}`)
+    );
+  }
+  return card;
+}
+
 function workspaceHomeCategoryLabel(category) {
   return category === 'question'
     ? '问卷'
@@ -2651,12 +2690,24 @@ function workspaceQuestionSection(nodes, onResolved, tickets = []) {
   );
   if (pending.length === 0) return null;
   const section = el('div', 'workspace-home-questions');
+  section.dataset.pendingKind = 'questions';
+  section.append(
+    el(
+      'div',
+      'workspace-pending-head',
+      `需要你回答 · ${pending.length}`
+    )
+  );
   for (const node of pending) {
     const questions = Array.isArray(node.payload?.questions)
       ? node.payload.questions
       : [];
     if (questions.length === 0) continue;
     const card = el('section', 'workspace-question-card');
+    card.dataset.nodeId = node.id;
+    card.dataset.ticketId = String(
+      node.payload?.ticketId || node.ticketId || ''
+    );
     const questionId = String(node.payload?.questionId || '').trim();
     const mode = node.payload?.mode === 'timed' ? 'timed' : 'blocking';
     const timeoutSeconds = Number(node.payload?.timeoutSeconds) || 300;
@@ -2767,6 +2818,7 @@ function workspaceQuestionSection(nodes, onResolved, tickets = []) {
           `/api/questions/${encodeURIComponent(questionId)}`,
           { method: 'POST', body: { answers } }
         );
+        dismissNotification(`node:${node.id}`);
         card.remove();
         onResolved?.();
       } catch (submitError) {
@@ -2914,8 +2966,17 @@ function workspaceApprovalSection(nodes, onResolved) {
   );
   if (pending.length === 0) return null;
   const section = el('div', 'workspace-home-questions');
+  section.dataset.pendingKind = 'approvals';
+  section.append(
+    el(
+      'div',
+      'workspace-pending-head',
+      `需要你确认 · ${pending.length}`
+    )
+  );
   for (const node of pending) {
     const card = el('section', 'workspace-question-card');
+    card.dataset.nodeId = node.id;
     const head = el('div', 'workspace-question-head');
     head.append(
       el('span', 'workspace-question-title', node.title || '审批'),
@@ -2944,6 +3005,7 @@ function workspaceApprovalSection(nodes, onResolved) {
           `/api/system-nodes/${encodeURIComponent(node.id)}/action`,
           { method: 'POST', body: { action } }
         );
+        dismissNotification(`node:${node.id}`);
         card.remove();
         onResolved?.();
       } catch (submitError) {
@@ -3125,53 +3187,42 @@ function workspaceHomePage(manager) {
       );
       card.append(head);
 
-      const counts = el('span', 'workspace-home-ticket-counts');
-      for (const category of categories) {
-        const count = row.ticketLevel.filter(
-          (item) => item.category === category
-        ).length;
-        if (count === 0) continue;
-        counts.append(
-          el(
-            'span',
-            `workspace-home-ticket-count tone-${category}`,
-            `${workspaceHomeCategoryLabel(category)} ${count}`
-          )
-        );
-      }
-      if (row.taskLevel.length > 0) {
-        counts.append(
-          el(
-            'span',
-            'workspace-home-ticket-count is-task',
-            `任务 ${row.taskLevel.length}`
-          )
-        );
-      }
-      if (row.matched.length === 0) {
-        counts.append(
-          el('span', 'workspace-home-ticket-count is-empty', '还没有报告')
-        );
-      }
-      if (row.unread > 0) {
-        counts.append(
-          el('span', 'workspace-home-ticket-unread', `未读 ${row.unread}`)
-        );
-      }
-      card.append(counts);
-
-      const latest = row.latest;
+      const statusLine = ticket.statusHeadline
+        ? ticket.statusHeadline
+        : row.latest
+          ? workspaceHomeItemTitle(row.latest)
+          : '还没有进展';
       card.append(
         el(
           'span',
-          'workspace-home-ticket-latest',
-          latest
-            ? `最新：${workspaceHomeItemTitle(latest)} · ${workspaceReportTime(
-                latest.at
-              )}`
-            : '还没有报告'
+          'workspace-home-ticket-focus',
+          `重点：${statusLine}`
         )
       );
+
+      const foot = el('span', 'workspace-home-ticket-foot');
+      const progress = Number(ticket.progress);
+      if (Number.isFinite(progress) && progress > 0) {
+        foot.append(
+          el('span', 'workspace-home-ticket-progress', `${Math.round(progress)}%`)
+        );
+      }
+      if (row.unread > 0) {
+        foot.append(
+          el('span', 'workspace-home-ticket-unread', `未读 ${row.unread}`)
+        );
+      }
+      const at = ticket.statusAt || row.latest?.at || ticket.updatedAt;
+      if (at) {
+        foot.append(
+          el(
+            'span',
+            'workspace-home-ticket-time',
+            workspaceReportTime(at)
+          )
+        );
+      }
+      card.append(foot);
       card.addEventListener('click', () => {
         canvasState.homeTicketId = ticket.id;
         feed.scrollTop = 0;
@@ -3204,6 +3255,8 @@ function workspaceHomePage(manager) {
 
   const renderTicketFeed = (ticket, stats) => {
     if (!stats) return;
+    const statusCard = workspaceTicketStatusCard(ticket);
+    if (statusCard) feed.append(statusCard);
     let rendered = 0;
     for (const category of categories) {
       const group = stats.ticketLevel.filter(
@@ -3278,6 +3331,28 @@ function workspaceHomePage(manager) {
       const tickets = Array.isArray(ticketsResult?.tickets)
         ? ticketsResult.tickets
         : [];
+      if (notificationState.primedManagerId !== manager.id) {
+        notificationState.seenTickets.clear();
+        notificationState.seenReports.clear();
+        notificationState.primedManagerId = manager.id;
+      }
+      for (const ticket of tickets) {
+        if (!notificationState.seenTickets.has(ticket.id)) {
+          notificationState.seenTickets.set(ticket.id, ticket.status);
+        }
+      }
+      for (const report of items) {
+        const ticketId = String(report.ticketId || '');
+        if (!ticketId || !report.id) continue;
+        const previous = notificationState.seenReports.get(ticketId);
+        const at = Number(report.at) || 0;
+        if (!previous || at >= previous.at) {
+          notificationState.seenReports.set(ticketId, {
+            id: report.id,
+            at,
+          });
+        }
+      }
       const pendingApprovals = nodes.filter(
         (node) => node.type === 'approval' && node.status === 'pending'
       );
@@ -3398,6 +3473,11 @@ function workspaceHomePage(manager) {
           ticket.title,
           ticket.status,
           ticket.progress,
+          ticket.statusHeadline || '',
+          ticket.statusDetail || '',
+          ticket.statusNext || '',
+          ticket.statusNeeds || '',
+          ticket.statusAt || 0,
           ticket.architect?.sessionId || '',
           ticket.updatedAt,
           ticket.createdAt,
@@ -3452,11 +3532,14 @@ function workspaceHomePage(manager) {
           const matched = bucket
             .slice()
             .sort((left, right) => right.at - left.at);
+          const important = matched.filter(
+            (item) => item.category !== 'process'
+          );
           statsByTicket.set(ticket.id, {
             ticket,
             matched,
-            unread: matched.filter((item) => !item.read).length,
-            latest: matched[0] || null,
+            unread: important.filter((item) => !item.read).length,
+            latest: important[0] || matched[0] || null,
             ticketLevel: matched.filter((item) => item.scope !== 'task'),
             taskLevel: matched.filter((item) => item.scope === 'task'),
           });
@@ -6073,11 +6156,266 @@ async function syncWorknodes() {
   await window.reloadCanvas?.();
 }
 
+const notificationState = {
+  host: null,
+  seenTickets: new Map(),
+  seenReports: new Map(),
+  primedManagerId: '',
+  timers: new Map(),
+};
+
+function notificationHost() {
+  if (notificationState.host?.isConnected) return notificationState.host;
+  const host = document.createElement('div');
+  host.id = 'yah-notifications';
+  host.className = 'yah-notifications';
+  host.setAttribute('aria-live', 'polite');
+  document.body.append(host);
+  notificationState.host = host;
+  return host;
+}
+
+function dismissNotification(key) {
+  const timer = notificationState.timers.get(key);
+  if (timer) clearTimeout(timer);
+  notificationState.timers.delete(key);
+  const node = notificationHost().querySelector(
+    `[data-notification-key="${key.replace(/"/g, '\\"')}"]`
+  );
+  node?.remove();
+}
+
+function notifyUser({
+  key,
+  title,
+  body = '',
+  tone = 'info',
+  action = null,
+  timeout = 8000,
+}) {
+  if (!key || !title) return;
+  const host = notificationHost();
+  dismissNotification(key);
+  const card = document.createElement('button');
+  card.type = 'button';
+  card.className = `yah-notification tone-${tone}`;
+  card.dataset.notificationKey = key;
+  const head = document.createElement('span');
+  head.className = 'yah-notification-head';
+  head.append(el('span', 'yah-notification-dot'));
+  head.append(el('span', 'yah-notification-title', title));
+  const close = document.createElement('span');
+  close.className = 'yah-notification-close';
+  close.textContent = '×';
+  close.setAttribute('role', 'button');
+  close.setAttribute('aria-label', '关闭通知');
+  head.append(close);
+  card.append(head);
+  if (body) {
+    card.append(el('span', 'yah-notification-body', body));
+  }
+  const go = el('span', 'yah-notification-go', '点击查看');
+  card.append(go);
+  const run = () => {
+    dismissNotification(key);
+    try {
+      action?.();
+    } catch (error) {
+      console.error('notification action failed', error);
+    }
+  };
+  card.addEventListener('click', (event) => {
+    if (event.target === close) {
+      dismissNotification(key);
+      return;
+    }
+    run();
+  });
+  close.addEventListener('click', (event) => {
+    event.stopPropagation();
+    dismissNotification(key);
+  });
+  host.append(card);
+  while (host.childElementCount > 4) {
+    const oldest = host.firstElementChild;
+    if (!oldest) break;
+    const oldKey = oldest.dataset.notificationKey;
+    const oldTimer = notificationState.timers.get(oldKey);
+    if (oldTimer) clearTimeout(oldTimer);
+    notificationState.timers.delete(oldKey);
+    oldest.remove();
+  }
+  if (timeout > 0) {
+    notificationState.timers.set(
+      key,
+      setTimeout(() => dismissNotification(key), timeout)
+    );
+  }
+}
+
+function currentNotificationManager() {
+  return (
+    canvasState.workspaceContext?.manager ||
+    state.sessions.find((session) => session.nodeRole === 'manager') ||
+    null
+  );
+}
+
+function scrollToPendingNode(nodeId, attempt = 0) {
+  const target = [...document.querySelectorAll('[data-node-id]')].find(
+    (node) => node.dataset.nodeId === nodeId
+  );
+  if (target) {
+    target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    target.querySelector('input, textarea, button')?.focus?.({
+      preventScroll: true,
+    });
+    return;
+  }
+  if (attempt >= 20) return;
+  setTimeout(() => scrollToPendingNode(nodeId, attempt + 1), 80);
+}
+
+function jumpToPending(nodeId, ticketId = '') {
+  const manager = currentNotificationManager();
+  if (!manager) return;
+  if (ticketId) canvasState.homeTicketId = ticketId;
+  workspaceSetTab('interactions', manager);
+  refreshWorkspaceHomeFeed();
+  scrollToPendingNode(nodeId);
+}
+
+function jumpToTicket(ticket) {
+  const manager = currentNotificationManager();
+  if (!manager || !ticket?.id) return;
+  canvasState.homeTicketId = ticket.id;
+  workspaceSetTab('interactions', manager);
+  refreshWorkspaceHomeFeed();
+  setTimeout(() => {
+    document
+      .querySelector('.workspace-home-feed')
+      ?.scrollTo({ top: 0, behavior: 'smooth' });
+  }, 120);
+}
+
+function openReportNotification(report) {
+  if (!report?.id) return;
+  requestJson(`/api/reports/${encodeURIComponent(report.id)}`)
+    .then((data) => {
+      const detail = data?.report;
+      if (!detail || !window.YahMarkdown?.openReport) {
+        jumpToTicket({ id: report.ticketId, key: report.ticketKey });
+        return;
+      }
+      window.YahMarkdown.openReport(
+        { ...detail, ticketKey: report.ticketKey, ticketTitle: report.ticketTitle },
+        {
+          ticket: {
+            key: report.ticketKey || '',
+            title: report.ticketTitle || '',
+            status: '',
+          },
+        }
+      );
+    })
+    .catch(() => {
+      jumpToTicket({ id: report.ticketId, key: report.ticketKey });
+    });
+}
+
+function handleTicketNotification(event) {
+  const ticket = event?.ticket;
+  if (!ticket?.id) return;
+  const manager = currentNotificationManager();
+  if (manager && event.managerId && event.managerId !== manager.id) return;
+  const previous = notificationState.seenTickets.get(ticket.id);
+  notificationState.seenTickets.set(ticket.id, ticket.status);
+  const report = event?.report;
+  if (
+    report?.id &&
+    report.category !== 'process' &&
+    report.category !== 'question'
+  ) {
+    const previousReport = notificationState.seenReports.get(report.ticketId);
+    notificationState.seenReports.set(report.ticketId, {
+      id: report.id,
+      at: report.at || 0,
+    });
+    if (
+      previousReport &&
+      previousReport.id !== report.id &&
+      ticket.status !== 'done' &&
+      ticket.status !== 'blocked'
+    ) {
+      notifyUser({
+        key: `report:${report.id}`,
+        title: `${report.ticketKey || '工单'} 有新报告`,
+        body: report.title || '点击查看报告',
+        tone: 'info',
+        action: () => openReportNotification(report),
+      });
+    }
+  }
+  if (!previous || previous === ticket.status) return;
+  if (ticket.status === 'done') {
+    notifyUser({
+      key: `ticket:${ticket.id}:done`,
+      title: `${ticket.key || '工单'} 已完成`,
+      body: `${ticket.title || ''}${ticket.statusHeadline ? ` · ${ticket.statusHeadline}` : ''}`,
+      tone: 'success',
+      action: () => jumpToTicket(ticket),
+    });
+  } else if (ticket.status === 'blocked') {
+    notifyUser({
+      key: `ticket:${ticket.id}:blocked`,
+      title: `${ticket.key || '工单'} 被阻塞`,
+      body: ticket.statusHeadline || ticket.title || '需要你确认下一步。',
+      tone: 'warning',
+      action: () => jumpToTicket(ticket),
+    });
+  }
+}
+
+function handleSystemNodeNotification(event) {
+  const nodeId = String(event?.nodeId || '').trim();
+  if (!nodeId) return;
+  const type = String(event?.nodeType || '');
+  const status = String(event?.nodeStatus || '');
+  const key = `node:${nodeId}`;
+  if (status !== 'pending') {
+    dismissNotification(key);
+    return;
+  }
+  if (event.change !== 'created') return;
+  if (type === 'questionnaire') {
+    notifyUser({
+      key,
+      title: '需要你回答',
+      body: event.title || '有一份新的问卷等待填写。',
+      tone: 'warning',
+      action: () => jumpToPending(nodeId, event.ticketId),
+    });
+  } else if (type === 'approval') {
+    notifyUser({
+      key,
+      title: '需要你确认',
+      body: event.title || '有一个文件访问请求等待确认。',
+      tone: 'warning',
+      action: () => jumpToPending(nodeId, event.ticketId),
+    });
+  }
+}
+
 api.onWorknodesChanged?.(() => {
   scheduleWorknodesSync();
 });
 
-api.onSystemNodesChanged?.(() => {
+api.onTicketsChanged?.((event) => {
+  handleTicketNotification(event);
+});
+
+api.onSystemNodesChanged?.((event) => {
+  handleSystemNodeNotification(event);
   scheduleSystemNodesRefresh();
 });
 

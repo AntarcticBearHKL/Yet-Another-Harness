@@ -746,6 +746,29 @@ function renderTicket(ticket) {
     ticket.progress,
     document.getElementById('ticket-progress-value')
   );
+  const statusPanel = document.getElementById('ticket-status-panel');
+  if (statusPanel) {
+    const headline = String(ticket.statusHeadline || '').trim();
+    const detail = String(ticket.statusDetail || '').trim();
+    const next = String(ticket.statusNext || '').trim();
+    const needs = String(ticket.statusNeeds || '').trim();
+    const hasStatus = Boolean(headline || detail || next || needs);
+    statusPanel.classList.toggle('hidden', !hasStatus);
+    const headlineNode = document.getElementById('ticket-status-headline');
+    const detailNode = document.getElementById('ticket-status-detail');
+    const nextNode = document.getElementById('ticket-status-next');
+    const needsNode = document.getElementById('ticket-status-needs');
+    if (headlineNode) headlineNode.textContent = headline;
+    if (detailNode) detailNode.textContent = detail;
+    if (nextNode) {
+      nextNode.textContent = next ? `下一步：${next}` : '';
+      nextNode.classList.toggle('hidden', !next);
+    }
+    if (needsNode) {
+      needsNode.textContent = needs ? `需要你：${needs}` : '';
+      needsNode.classList.toggle('hidden', !needs);
+    }
+  }
   const description = document.getElementById('ticket-description');
   if (description) description.textContent = text(ticket.description, '无');
   const acceptance = document.getElementById('ticket-acceptance');
