@@ -260,26 +260,16 @@ body.home-window #main > .edge-blur {
 }
 
 /* Config windows: one Agent / tool / Skill / MCP page fills the window. */
-body.panel-window {
-  --window-inset: 0px;
-}
-
 body.panel-window #main,
 body.panel-window #canvas {
   display: none !important;
 }
 
 body.panel-window #app {
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
-}
-
-body.panel-window #catalog,
-body.panel-window .overlay,
-body.panel-window .mcp,
-body.panel-window .web-content {
-  border-radius: 0;
+  box-shadow:
+    0 16px 36px rgba(60, 40, 25, 0.2),
+    0 4px 10px rgba(74, 54, 40, 0.1),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.28);
 }
 
 body.panel-window .catalog-close,
