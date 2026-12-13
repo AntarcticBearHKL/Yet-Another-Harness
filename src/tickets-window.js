@@ -454,7 +454,7 @@ async function loadTickets() {
 
 let currentTicket = null;
 const initialTab = String(params.get('tab') || '').trim();
-let activeTab = DETAIL_TABS.has(initialTab) ? initialTab : 'overview';
+let activeTab = DETAIL_TABS.has(initialTab) ? initialTab : 'thinking';
 let detailSignature = '';
 let thinkingRenderToken = 0;
 const panelDirty = {

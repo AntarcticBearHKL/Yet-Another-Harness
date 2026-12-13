@@ -6439,7 +6439,7 @@ function workspaceOpenTicket(ticketId) {
   }
   canvasState.workspacePage = 'tickets';
   canvasState.workspaceTicketId = id;
-  canvasState.workspaceDetailTab = 'reports';
+  canvasState.workspaceDetailTab = 'thinking';
   canvasState.workspaceTabMotion = 'forward';
   workspaceRenderMain();
 }
