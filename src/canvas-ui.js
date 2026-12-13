@@ -2203,23 +2203,6 @@ function openTicketDetailWindow(ticketId, managerId) {
   window.open(url.toString(), '_blank');
 }
 
-async function ensureManagerDraft(managerId) {
-  const id = String(managerId || '').trim();
-  if (!id) return null;
-  let data = await requestJson(
-    `/api/tickets?managerId=${encodeURIComponent(id)}`
-  );
-  let draft = (data?.tickets || []).find((ticket) => ticket.status === 'draft');
-  if (!draft) {
-    data = await requestJson('/api/tickets', {
-      method: 'POST',
-      body: { managerId: id },
-    });
-    draft = data?.ticket || null;
-  }
-  return draft;
-}
-
 async function openManagerDraftTicket(managerId) {
   const id = String(managerId || '').trim();
   if (!id) return;
@@ -4670,7 +4653,6 @@ async function sendHomeRequirement(manager, input, send, status) {
   if (send) send.disabled = true;
   if (status) status.textContent = '';
   try {
-    const draft = await ensureManagerDraft(manager.id);
     await requestJson('/api/send', {
       method: 'POST',
       body: {
@@ -4683,13 +4665,7 @@ async function sendHomeRequirement(manager, input, send, status) {
     });
     if (input) input.value = '';
     if (input) input.style.height = 'auto';
-    if (draft?.id) {
-      if (typeof window.yahOpenTicket === 'function') {
-        window.yahOpenTicket(draft.id);
-      } else {
-        openTicketDetailWindow(draft.id, manager.id);
-      }
-    }
+    refreshWorkspaceHomeFeed();
   } catch (error) {
     if (status) status.textContent = error.message;
   } finally {
