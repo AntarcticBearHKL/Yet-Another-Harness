@@ -1334,6 +1334,64 @@ function buildSystemNodeCard(node, options = {}) {
     reportCard.append(reportBody);
     return reportCard;
   }
+  if (node.type === 'background') {
+    const page = el('div', 'system-node-modal system-node-background');
+    const jobs = (node.payload?.jobs || []).filter(
+      (job) => job.running
+    );
+    if (jobs.length === 0) {
+      page.append(
+        el(
+          'div',
+          'system-node-background-empty',
+          '当前没有运行中的后台服务'
+        )
+      );
+      return page;
+    }
+    const list = el('div', 'system-node-jobs system-node-jobs-flat');
+    for (const job of jobs) {
+      const row = el('div', 'system-node-job system-node-job-flat');
+      const main = el('div', 'system-node-job-main');
+      main.append(
+        el(
+          'div',
+          'system-node-job-note',
+          job.note || job.command || job.id || '后台服务'
+        )
+      );
+      const meta = [];
+      const creator = job.creatorTitle || job.creatorSessionId || '';
+      if (creator) meta.push(`创建者：${creator}`);
+      if (job.pid) meta.push(`PID ${job.pid}`);
+      if (job.port) meta.push(`端口 ${job.port}`);
+      if (meta.length) {
+        main.append(
+          el('div', 'system-node-job-meta', meta.join(' · '))
+        );
+      }
+      if (job.command) {
+        main.append(
+          el('div', 'system-node-job-command', job.command)
+        );
+      }
+      row.append(main);
+      const stop = el('button', 'system-node-job-stop', '停止');
+      stop.type = 'button';
+      stop.addEventListener('click', async () => {
+        stop.disabled = true;
+        const ok = await systemNodeAction(node.id, 'stop', {
+          jobId: job.id,
+        });
+        if (ok) window.openSystemNodePage?.(node.id);
+        else stop.disabled = false;
+      });
+      row.append(stop);
+      list.append(row);
+    }
+    page.append(list);
+    return page;
+  }
   const card = el('div', 'system-node-modal');
   const head = el('header', 'system-node-modal-head');
   head.append(el('div', 'system-node-modal-kicker', canvasSystemNodeType(node)));

@@ -2003,6 +2003,74 @@ body.maximized .system-node-page {
   margin-top: 8px;
 }
 
+.system-node-modal.system-node-background {
+  width: 100%;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
+}
+
+.system-node-background-empty {
+  padding: 4px 0;
+  color: var(--faint);
+  font-size: 12px;
+}
+
+.system-node-jobs-flat {
+  gap: 0;
+  padding: 0;
+  overflow: visible;
+}
+
+.system-node-job-flat {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+}
+
+.system-node-job-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.system-node-job-flat .system-node-job-note {
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.45;
+}
+
+.system-node-job-command {
+  margin-top: 3px;
+  color: var(--faint);
+  font-size: 10.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.system-node-job-stop {
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent-deep);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.system-node-job-stop:hover {
+  color: var(--accent);
+}
+
 .system-node-modal-actions {
   display: flex;
   justify-content: flex-end;

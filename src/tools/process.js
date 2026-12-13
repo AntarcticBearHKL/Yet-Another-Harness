@@ -126,7 +126,10 @@ function settleJob(job, status, exitCode = null) {
     clearTimeout(job.timer);
     job.timer = null;
   }
-  if (job.projectId) writeBackgroundState();
+  if (job.projectId) {
+    jobs.delete(job.id);
+    writeBackgroundState();
+  }
 }
 
 function startJob(command, options = {}) {
@@ -271,20 +274,20 @@ function listJobs(projectId = '') {
     ? all.filter((job) => job.projectId === id)
     : all;
   let changed = false;
-  for (const job of scoped) {
+  for (const job of [...scoped]) {
     if (
       job.status === 'running' &&
       job.pid &&
       !pidAlive(job.pid)
     ) {
-      job.status = 'stopped';
-      job.settled = true;
-      job.endedAt = Date.now();
+      jobs.delete(job.id);
       changed = true;
     }
   }
   if (changed) writeBackgroundState();
-  return scoped.map(jobSummary);
+  return scoped
+    .filter((job) => jobs.has(job.id))
+    .map(jobSummary);
 }
 
 function findJob(id, projectId = '') {
@@ -523,10 +526,18 @@ async function shellTool(args, context = null) {
 }
 
 function loadBackgroundState() {
+  let changed = false;
   for (const record of readBackgroundState()) {
-    if (!record?.id) continue;
+    if (!record?.id) {
+      changed = true;
+      continue;
+    }
     const alive =
       record.status === 'running' && pidAlive(record.pid);
+    if (!alive) {
+      changed = true;
+      continue;
+    }
     jobs.set(record.id, {
       id: record.id,
       command: String(record.command || ''),
@@ -536,14 +547,14 @@ function loadBackgroundState() {
       creatorTitle: String(record.creatorTitle || ''),
       creatorRole: String(record.creatorRole || ''),
       note: String(record.note || ''),
-      status: alive ? 'running' : 'stopped',
+      status: 'running',
       output: '',
       stderr: '',
-      exitCode: record.exitCode ?? null,
+      exitCode: null,
       startedAt: Number(record.startedAt) || Date.now(),
-      endedAt: alive ? null : Number(record.endedAt) || Date.now(),
+      endedAt: null,
       truncated: false,
-      settled: !alive,
+      settled: false,
       child: null,
       pid: Number(record.pid) || null,
       adopted: record.adopted === true,
@@ -552,6 +563,7 @@ function loadBackgroundState() {
       timer: null,
     });
   }
+  if (changed) writeBackgroundState();
 }
 
 loadBackgroundState();
