@@ -12,13 +12,41 @@ const api = (() => {
 })();
 const embedded = params.get('embed') === '1';
 if (embedded) document.body.classList.add('embed-ticket-window');
+const DETAIL_TABS = new Set([
+  'overview',
+  'thinking',
+  'tasks',
+  'reports',
+  'flow',
+]);
 let pageActive = !embedded;
+
+function postDetailTabState() {
+  if (!embedded) return;
+  try {
+    window.parent?.postMessage(
+      { type: 'yah:detail-tab-active', tab: activeTab },
+      location.origin
+    );
+  } catch {
+    /* ignore cross-window failures */
+  }
+}
+
 window.addEventListener('message', (event) => {
+  if (event.data?.type === 'yah:detail-tab') {
+    if (!embedded) return;
+    const tab = String(event.data.tab || '');
+    if (!DETAIL_TABS.has(tab) || tab === activeTab) return;
+    setTab(tab);
+    return;
+  }
   if (event.data?.type !== 'yah:frame-visibility') return;
   const active = event.data.active === true;
   if (active === pageActive) return;
   pageActive = active;
   if (!active) return;
+  postDetailTabState();
   if (currentTicket) {
     void loadTicket();
     if (activeTab === 'thinking') void loadThinkingPanel(currentTicket);
@@ -758,6 +786,7 @@ function setTab(tab) {
       panel.id === `ticket-panel-${tab}`
     );
   }
+  postDetailTabState();
   if (tab !== 'thinking') {
     const thinking = document.getElementById('ticket-thinking');
     if (thinking?.dataset.rendering === '1') {

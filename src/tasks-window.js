@@ -5,13 +5,35 @@ const managerId = String(params.get('managerId') || '').trim();
 const initialTaskId = String(params.get('taskId') || '').trim();
 const embedded = params.get('embed') === '1';
 if (embedded) document.body.classList.add('embed-ticket-window');
+const DETAIL_TABS = new Set(['overview', 'conversation']);
 let pageActive = !embedded;
+
+function postDetailTabState() {
+  if (!embedded) return;
+  try {
+    window.parent?.postMessage(
+      { type: 'yah:detail-tab-active', tab: activeTaskTab },
+      location.origin
+    );
+  } catch {
+    /* ignore cross-window failures */
+  }
+}
+
 window.addEventListener('message', (event) => {
+  if (event.data?.type === 'yah:detail-tab') {
+    if (!embedded) return;
+    const tab = String(event.data.tab || '');
+    if (!DETAIL_TABS.has(tab) || tab === activeTaskTab) return;
+    setTaskTab(tab);
+    return;
+  }
   if (event.data?.type !== 'yah:frame-visibility') return;
   const active = event.data.active === true;
   if (active === pageActive) return;
   pageActive = active;
   if (!active) return;
+  postDetailTabState();
   void loadTasks();
   if (selectedTaskId && activeTaskTab === 'conversation') {
     const task = tasks.find((item) => item.id === selectedTaskId);
@@ -875,6 +897,7 @@ function setTaskTab(tab) {
   for (const panel of document.querySelectorAll('.task-detail-page .ticket-panel-view')) {
     panel.classList.toggle('active', panel.id === `task-panel-${next}`);
   }
+  postDetailTabState();
   if (next !== 'conversation') {
     const convo = document.getElementById('task-convo');
     if (convo?.dataset.rendering === '1') {

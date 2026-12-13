@@ -32,6 +32,10 @@ body.embed-ticket-window .app-titlebar {
   display: none;
 }
 
+body.embed-ticket-window .ticket-tabs {
+  display: none;
+}
+
 .tickets-shell,
 .ticket-shell {
   flex: 1;

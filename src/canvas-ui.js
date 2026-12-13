@@ -68,6 +68,8 @@ const canvasState = {
   workspaceProjectId: null,
   workspaceTicketId: null,
   workspaceTaskId: null,
+  workspaceDetailTab: 'overview',
+  workspaceTabMotion: '',
   homeTicketId: null,
   workspacePage: 'interactions',
   workspaceContext: null,
@@ -2233,6 +2235,20 @@ const WORKSPACE_TABS = [
   { id: 'knowledge', label: '项目知识', divider: true },
 ];
 
+const WORKSPACE_DETAIL_TABS = {
+  ticket: [
+    { id: 'overview', label: '概览' },
+    { id: 'thinking', label: '思考' },
+    { id: 'tasks', label: '任务' },
+    { id: 'reports', label: '报告' },
+    { id: 'flow', label: '流转' },
+  ],
+  task: [
+    { id: 'overview', label: '概览' },
+    { id: 'conversation', label: '对话' },
+  ],
+};
+
 function workspacePageKey(manager, tab) {
   return `${manager?.id || ''}:${tab}`;
 }
@@ -2304,7 +2320,21 @@ function workspaceRenderMain() {
     context.project,
     context.systemNodes
   );
+  const motion = canvasState.workspaceTabMotion;
+  canvasState.workspaceTabMotion = '';
+  const outgoing =
+    motion && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      ? current.querySelector('.workspace-project-tabs')
+      : null;
+  if (motion) next.classList.add(`tab-motion-${motion}`);
   current.replaceWith(next);
+  if (outgoing) {
+    const clone = outgoing.cloneNode(true);
+    clone.classList.add('workspace-tabs-outgoing', `out-${motion}`);
+    clone.setAttribute('aria-hidden', 'true');
+    next.append(clone);
+    setTimeout(() => clone.remove(), 260);
+  }
   requestAnimationFrame(() => {
     void ensureWorkspaceTabContent(
       context.manager,
@@ -2351,7 +2381,81 @@ function workspaceSetTab(tab, manager) {
   requestAnimationFrame(placeInlineChatHost);
 }
 
+function workspaceDetailKind() {
+  if (
+    canvasState.workspacePage === 'tickets' &&
+    canvasState.workspaceTicketId
+  ) {
+    return 'ticket';
+  }
+  if (canvasState.workspacePage === 'tasks' && canvasState.workspaceTaskId) {
+    return 'task';
+  }
+  return '';
+}
+
+function workspacePostDetailTab(tab) {
+  const frame = canvasState.inlineActiveFrame;
+  if (!frame) return;
+  try {
+    frame.contentWindow?.postMessage(
+      { type: 'yah:detail-tab', tab },
+      window.location.origin
+    );
+  } catch {
+    /* ignore cross-window failures */
+  }
+}
+
+function workspaceDetailTabBar(kind) {
+  const bar = el(
+    'div',
+    'workspace-project-toolbar workspace-project-tabs workspace-detail-tabs'
+  );
+  const back = el(
+    'button',
+    'workspace-project-tool workspace-detail-back',
+    '返回'
+  );
+  back.type = 'button';
+  back.title = kind === 'ticket' ? '返回工单列表' : '返回任务列表';
+  back.setAttribute('aria-label', back.title);
+  back.addEventListener('click', () => {
+    if (kind === 'ticket') workspaceCloseTicket();
+    else workspaceCloseTask();
+  });
+  bar.append(back);
+  for (const tab of WORKSPACE_DETAIL_TABS[kind] || []) {
+    const button = el(
+      'button',
+      'workspace-project-tool workspace-detail-tab',
+      tab.label
+    );
+    button.type = 'button';
+    button.dataset.detailTab = tab.id;
+    button.classList.toggle(
+      'active',
+      canvasState.workspaceDetailTab === tab.id
+    );
+    button.addEventListener('click', () => {
+      if (canvasState.workspaceDetailTab === tab.id) return;
+      canvasState.workspaceDetailTab = tab.id;
+      for (const item of bar.querySelectorAll('.workspace-detail-tab')) {
+        item.classList.toggle(
+          'active',
+          item.dataset.detailTab === tab.id
+        );
+      }
+      workspacePostDetailTab(tab.id);
+    });
+    bar.append(button);
+  }
+  return bar;
+}
+
 function workspaceProjectTabs(manager, systemNodes) {
+  const detail = workspaceDetailKind();
+  if (detail) return workspaceDetailTabBar(detail);
   const bar = el('div', 'workspace-project-toolbar workspace-project-tabs');
   const background =
     (systemNodes || []).find((node) => node.type === 'background') || null;
@@ -5432,6 +5536,22 @@ function postInlineFrameVisibility(frame, active) {
   }
 }
 
+window.addEventListener('message', (event) => {
+  if (event.data?.type !== 'yah:detail-tab-active') return;
+  const kind = workspaceDetailKind();
+  if (!kind) return;
+  const tab = String(event.data.tab || '').trim();
+  if (!(WORKSPACE_DETAIL_TABS[kind] || []).some((item) => item.id === tab)) {
+    return;
+  }
+  canvasState.workspaceDetailTab = tab;
+  for (const button of canvasDom.nodes?.querySelectorAll(
+    '.workspace-detail-tab'
+  ) || []) {
+    button.classList.toggle('active', button.dataset.detailTab === tab);
+  }
+});
+
 function suspendInlineFrames() {
   for (const frame of canvasState.inlineFrames) {
     postInlineFrameVisibility(frame, false);
@@ -6172,26 +6292,47 @@ function bindCanvasEvents() {
 function workspaceOpenTicket(ticketId) {
   const id = String(ticketId || '').trim();
   if (!id) return;
+  if (
+    canvasState.workspacePage === 'tickets' &&
+    canvasState.workspaceTicketId === id
+  ) {
+    return;
+  }
   canvasState.workspacePage = 'tickets';
   canvasState.workspaceTicketId = id;
+  canvasState.workspaceDetailTab = 'overview';
+  canvasState.workspaceTabMotion = 'forward';
   workspaceRenderMain();
 }
 
 function workspaceCloseTicket() {
   canvasState.workspacePage = 'tickets';
   canvasState.workspaceTicketId = null;
+  canvasState.workspaceDetailTab = 'overview';
+  canvasState.workspaceTabMotion = 'back';
   workspaceRenderMain();
 }
 
 function workspaceOpenTask(taskId) {
+  const id = String(taskId || '').trim();
+  if (
+    canvasState.workspacePage === 'tasks' &&
+    canvasState.workspaceTaskId === (id || null)
+  ) {
+    return;
+  }
   canvasState.workspacePage = 'tasks';
-  canvasState.workspaceTaskId = String(taskId || '').trim() || null;
+  canvasState.workspaceTaskId = id || null;
+  canvasState.workspaceDetailTab = 'overview';
+  canvasState.workspaceTabMotion = 'forward';
   workspaceRenderMain();
 }
 
 function workspaceCloseTask() {
   canvasState.workspacePage = 'tasks';
   canvasState.workspaceTaskId = null;
+  canvasState.workspaceDetailTab = 'overview';
+  canvasState.workspaceTabMotion = 'back';
   workspaceRenderMain();
 }
 

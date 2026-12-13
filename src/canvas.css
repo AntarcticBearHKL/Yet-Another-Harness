@@ -2500,6 +2500,96 @@ body.workspace-home .workspace-main {
   background: var(--line);
 }
 
+.workspace-detail-back {
+  color: var(--accent-deep);
+  font-weight: 600;
+}
+
+.workspace-detail-tabs {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.workspace-detail-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.workspace-main.tab-motion-forward .workspace-project-tabs {
+  animation: workspace-tabs-forward 200ms cubic-bezier(0.22, 0.8, 0.24, 1) both;
+}
+
+.workspace-main.tab-motion-back .workspace-project-tabs {
+  animation: workspace-tabs-back 200ms cubic-bezier(0.22, 0.8, 0.24, 1) both;
+}
+
+.workspace-tabs-outgoing {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.workspace-tabs-outgoing.out-forward {
+  animation: workspace-tabs-out-forward 200ms cubic-bezier(0.22, 0.8, 0.24, 1) both;
+}
+
+.workspace-tabs-outgoing.out-back {
+  animation: workspace-tabs-out-back 200ms cubic-bezier(0.22, 0.8, 0.24, 1) both;
+}
+
+@keyframes workspace-tabs-forward {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes workspace-tabs-back {
+  from {
+    opacity: 0;
+    transform: translateX(-12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes workspace-tabs-out-forward {
+  from {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(-8px);
+  }
+}
+
+@keyframes workspace-tabs-out-back {
+  from {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workspace-main.tab-motion-forward .workspace-project-tabs,
+  .workspace-main.tab-motion-back .workspace-project-tabs {
+    animation: none;
+  }
+}
+
 .workspace-knowledge-page {
   display: flex;
   flex-direction: column;
@@ -4240,7 +4330,7 @@ body.workspace-home .canvas-manager-column-list {
   padding: 8px 10px 18px;
 }
 
-body.workspace-home .canvas-manager-column-list > * {
+body.workspace-home .canvas-manager-column-list > :not(.workspace-row) {
   min-height: 46px;
   border-radius: 10px;
 }
@@ -4303,7 +4393,9 @@ body.workspace-home
   -webkit-line-clamp: 1;
 }
 
-body.workspace-home .canvas-manager-column-list > .selected {
+body.workspace-home
+  .canvas-manager-column-list
+  > .selected:not(.workspace-row) {
   background: rgba(185, 111, 61, 0.11);
 }
 
