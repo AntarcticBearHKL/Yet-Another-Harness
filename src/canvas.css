@@ -3307,12 +3307,6 @@ body.workspace-home .workspace-main {
 }
 
 .workspace-home-task-group,
-.workspace-home-project-questions {
-  margin-top: 10px;
-  padding-top: 2px;
-  border-top: 1px solid rgba(74, 54, 40, 0.08);
-}
-
 @media (max-width: 620px) {
   .workspace-home-ticket-switcher {
     flex: 1;
@@ -3605,13 +3599,18 @@ body.workspace-home .workspace-main {
   flex: none;
   flex-direction: column;
   gap: 8px;
-  padding-bottom: 8px;
+  padding-bottom: 0;
 }
 
 .workspace-home-questions {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.workspace-home-questions[data-pending-kind='questions'] {
+  gap: 0;
+  padding-right: 58px;
 }
 
 .workspace-pending-head {
@@ -3749,34 +3748,6 @@ body.workspace-home .workspace-main {
   flex: 1;
   color: #a44b3e;
   font-size: 10px;
-}
-
-.workspace-home-question-history-host {
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  gap: 2px;
-  max-height: 38%;
-  overflow-y: auto;
-  padding-bottom: 8px;
-}
-
-.workspace-home-question-history {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.workspace-home-question-history-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 2px 0 4px;
-  color: var(--faint);
-  font-size: 9.5px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
 }
 
 .workspace-question-record {

@@ -2806,13 +2806,6 @@ function workspaceQuestionSection(nodes, onResolved, tickets = []) {
   if (pending.length === 0) return null;
   const section = el('div', 'workspace-home-questions');
   section.dataset.pendingKind = 'questions';
-  section.append(
-    el(
-      'div',
-      'workspace-pending-head',
-      `需要你回答 · ${pending.length}`
-    )
-  );
   for (const node of pending) {
     const questions = Array.isArray(node.payload?.questions)
       ? node.payload.questions
@@ -3248,7 +3241,7 @@ function workspaceHomePage(manager) {
     contextHost.append(bar);
   };
 
-  const renderOverview = (rows, projectItems) => {
+  const renderOverview = (rows) => {
     const list = el('div', 'workspace-home-ticket-list');
     for (const row of rows) {
       const ticket = row.ticket;
@@ -3314,16 +3307,6 @@ function workspaceHomePage(manager) {
     }
     if (rows.length > 0) {
       feed.append(list);
-    }
-    if (projectItems.length > 0) {
-      feed.append(
-        workspaceHomeFoldedGroup(
-          '项目询问',
-          projectItems,
-          openQuestionIds,
-          'workspace-home-project-questions'
-        )
-      );
     }
   };
 
@@ -3591,13 +3574,11 @@ function workspaceHomePage(manager) {
         const itemsByTicket = new Map(
           tickets.map((ticket) => [ticket.id, []])
         );
-        const projectItems = [];
         for (const item of [...reportItems, ...questionItems]) {
           const bucket = item.ticketId
             ? itemsByTicket.get(item.ticketId)
             : null;
           if (bucket) bucket.push(item);
-          else if (item.type === 'question') projectItems.push(item);
         }
 
         const statsByTicket = new Map();
@@ -3625,9 +3606,6 @@ function workspaceHomePage(manager) {
             (right.ticket.updatedAt || 0) -
               (left.ticket.updatedAt || 0)
         );
-        const visibleProjectItems = projectItems
-          .slice()
-          .sort((left, right) => right.at - left.at);
 
         const selection = selectedTicket?.id || null;
         const selectionChanged = selection !== lastSelection;
@@ -3642,7 +3620,7 @@ function workspaceHomePage(manager) {
         if (selectedTicket) {
           renderTicketFeed(selectedTicket, statsByTicket.get(selectedTicket.id));
         } else {
-          renderOverview(rows, visibleProjectItems);
+          renderOverview(rows);
         }
         if (selectionChanged) feed.scrollTop = 0;
         else if (wasAtBottom) feed.scrollTop = feed.scrollHeight;
