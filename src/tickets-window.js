@@ -502,7 +502,7 @@ function renderFlow(ticket) {
   const scrollState = capturePanelScroll(host);
   clear(host);
   const flow = Array.isArray(ticket.flow)
-    ? [...ticket.flow].sort((left, right) => (right.at || 0) - (left.at || 0))
+    ? [...ticket.flow].sort((left, right) => (left.at || 0) - (right.at || 0))
     : [];
   if (flow.length === 0) {
     host.append(el('div', 'tickets-empty', '还没有流转记录。'));
