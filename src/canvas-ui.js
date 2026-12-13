@@ -2139,6 +2139,17 @@ function workspaceToggleSidebar() {
 function workspaceSidebar(manager, projectId, projects) {
   const column = el('aside', 'canvas-manager-column workspace-sidebar');
   column.dataset.column = 'left';
+  const head = el('div', 'workspace-sidebar-head');
+  head.append(el('span', 'workspace-sidebar-title', 'Project'));
+  const add = el('button', 'workspace-sidebar-add', '+');
+  add.type = 'button';
+  add.title = '新建项目';
+  add.setAttribute('aria-label', '新建项目');
+  add.addEventListener('click', () =>
+    window.openManagerComposer?.(null, { new: true })
+  );
+  head.append(add);
+  column.append(head);
   const list = el(
     'div',
     'canvas-manager-column-list workspace-sidebar-list'
@@ -2178,15 +2189,6 @@ function workspaceSidebar(manager, projectId, projects) {
     });
     list.append(row);
   }
-  const addRow = el('button', 'workspace-row workspace-add-row');
-  addRow.type = 'button';
-  addRow.title = '新建项目';
-  addRow.setAttribute('aria-label', '新建项目');
-  addRow.append(el('span', 'workspace-add-glyph', '+'));
-  addRow.addEventListener('click', () =>
-    window.openManagerComposer?.(null, { new: true })
-  );
-  list.append(addRow);
   column.append(list);
   return column;
 }
