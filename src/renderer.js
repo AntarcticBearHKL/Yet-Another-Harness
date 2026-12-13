@@ -3938,6 +3938,7 @@ function saveRename() {
     saveChatsSoon();
     closeRename();
     window.refreshCanvas?.();
+    if (state.homeWindow) void window.reloadCanvas?.();
     return;
   }
   const session = state.sessions.find((item) => item.id === renameTarget.id);
@@ -3945,6 +3946,7 @@ function saveRename() {
   saveChatsSoon();
   closeRename();
   window.refreshCanvas?.();
+  if (state.homeWindow) void window.reloadCanvas?.();
 }
 
 function projectDirectories(project) {

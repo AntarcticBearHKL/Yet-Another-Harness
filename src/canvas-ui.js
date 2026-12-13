@@ -6131,6 +6131,12 @@ function refreshCanvas() {
   if (canvasState.groupDrag || canvasState.marquee) {
     return;
   }
+  if (canvasWorkspaceMode()) {
+    // Workspace pages own their content and poll their own data. A full
+    // canvas rebuild here would destroy and recreate the visible page on
+    // every chat/session update, causing the whole workspace to flash.
+    return;
+  }
   renderCanvas();
   void loadCanvasRuns();
   scheduleCanvasRunsPoll();
@@ -6456,6 +6462,46 @@ function scheduleSystemNodesRefresh() {
       return;
     }
     if (!canvasOverlayOpen()) return;
+    if (canvasWorkspaceMode()) {
+      const manager = canvasState.workspaceContext?.manager;
+      if (!manager) return;
+      void requestJson(
+        `/api/system-nodes?managerId=${encodeURIComponent(
+          manager.id
+        )}&summary=1`
+      )
+        .then((data) => {
+          const nodes = Array.isArray(data?.nodes) ? data.nodes : [];
+          const previousBackground =
+            canvasState.workspaceContext?.systemNodes?.find(
+              (node) => node.type === 'background'
+            ) || null;
+          canvasState.systemNodes = nodes;
+          if (canvasState.workspaceContext) {
+            canvasState.workspaceContext.systemNodes = nodes;
+          }
+          const background = nodes.find(
+            (node) => node.type === 'background'
+          );
+          for (const button of document.querySelectorAll(
+            '.workspace-project-tool[data-tab="background"]'
+          )) {
+            button.disabled = !background;
+          }
+          if (
+            canvasState.workspacePage === 'background' &&
+            background &&
+            (previousBackground?.payload?.signature !==
+              background.payload?.signature ||
+              previousBackground?.payload?.running !==
+                background.payload?.running)
+          ) {
+            openInlineNode(background.id);
+          }
+        })
+        .catch(() => {});
+      return;
+    }
     if (canvasInteractionActive()) {
       canvasState.pendingReload = true;
       return;
@@ -6480,6 +6526,7 @@ async function syncWorknodes() {
   }
   canvasState.pendingWorknodes = false;
   await window.refreshChats?.();
+  if (canvasWorkspaceMode()) return;
   canvasState.displaySignature = '';
   await window.reloadCanvas?.();
 }
