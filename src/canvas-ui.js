@@ -3324,11 +3324,7 @@ function workspaceHomePage(manager) {
         row.latest ? workspaceHomeItemTitle(row.latest) : '还没有进展'
       );
       card.append(
-        el(
-          'span',
-          'workspace-home-ticket-focus',
-          `重点：${statusLine}`
-        )
+        el('span', 'workspace-home-ticket-focus', statusLine)
       );
 
       const foot = el('span', 'workspace-home-ticket-foot');
