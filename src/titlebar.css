@@ -81,6 +81,24 @@ body:not(.home-window) .app-menubar {
   color: var(--text);
 }
 
+.app-menu-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  padding: 0;
+}
+
+.app-menu-icon svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 body.workspace-sidebar-collapsed [data-menubar='sidebar'] {
   background: rgba(185, 111, 61, 0.1);
   color: var(--accent-deep);

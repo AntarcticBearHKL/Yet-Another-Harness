@@ -2373,29 +2373,35 @@ body.workspace-home .workspace-main {
   display: flex;
   align-items: center;
   width: 100%;
-  min-height: 42px;
-  padding: 0 12px;
+  min-height: 36px;
+  padding: 0 2px;
   border: 0;
-  border-radius: 9px;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 13px;
+  font-size: 12.5px;
   text-align: left;
   cursor: pointer;
 }
 
 .workspace-row + .workspace-row {
-  margin-top: 2px;
+  margin-top: 0;
 }
 
 .workspace-row:hover {
   background: transparent;
+  color: var(--accent-deep);
 }
 
 .workspace-row.selected {
-  background: rgba(185, 111, 61, 0.11);
+  background: transparent;
   color: var(--accent-deep);
+}
+
+.workspace-row.selected .workspace-row-title {
+  font-weight: 700;
 }
 
 .workspace-row:focus,
@@ -4922,4 +4928,14 @@ body.workspace-home .canvas-empty:hover {
 
 .workspace-report-inline-error {
   color: #963f33;
+}
+
+body.workspace-home .canvas-manager-column-list > .workspace-row {
+  min-height: 36px;
+  border-radius: 0;
+  background: transparent;
+}
+
+body.workspace-home .canvas-manager-column-list > .workspace-row.selected {
+  background: transparent;
 }
