@@ -3189,16 +3189,6 @@ body.workspace-home .workspace-main {
   font-weight: 600;
 }
 
-.workspace-home-ticket-empty {
-  margin: 4px 0;
-  padding: 30px 14px;
-  border: 1px dashed var(--line);
-  border-radius: 12px;
-  color: var(--faint);
-  font-size: 12px;
-  text-align: center;
-}
-
 .workspace-home-category {
   display: flex;
   flex-direction: column;

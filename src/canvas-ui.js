@@ -3057,25 +3057,9 @@ function workspaceHomePage(manager) {
     label: '报告',
   });
 
-  const renderHomeContext = (selectedTicket, tickets, statsByTicket) => {
+  const renderHomeContext = (selectedTicket) => {
     contextHost.replaceChildren();
-    if (!selectedTicket) {
-      const totalUnread = [...statsByTicket.values()].reduce(
-        (sum, row) => sum + row.unread,
-        0
-      );
-      const head = el('div', 'workspace-home-overview-head');
-      head.append(
-        el('span', 'workspace-home-section-title', '工单报告'),
-        el(
-          'span',
-          'workspace-home-section-note',
-          `${tickets.length} 个工单${totalUnread > 0 ? ` · ${totalUnread} 份未读` : ''}`
-        )
-      );
-      contextHost.append(head);
-      return;
-    }
+    if (!selectedTicket) return;
 
     const bar = el('div', 'workspace-home-ticketbar');
     const back = el('button', 'workspace-home-ticketbar-back', '‹ 全部工单');
@@ -3232,14 +3216,6 @@ function workspaceHomePage(manager) {
     }
     if (rows.length > 0) {
       feed.append(list);
-    } else {
-      feed.append(
-        el(
-          'div',
-          'workspace-home-ticket-empty',
-          '还没有工单。在下方输入需求开始。'
-        )
-      );
     }
     if (projectItems.length > 0) {
       feed.append(
