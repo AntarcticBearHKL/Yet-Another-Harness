@@ -3116,11 +3116,11 @@ body.workspace-home .workspace-main {
 .workspace-home-ticket-card {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   width: 100%;
   min-width: 0;
   box-sizing: border-box;
-  padding: 12px 0;
+  padding: 14px 0;
   border: 0;
   border-bottom: 1px solid var(--line);
   border-radius: 0;
@@ -3137,32 +3137,26 @@ body.workspace-home .workspace-main {
   color: var(--accent-deep);
 }
 
-.workspace-home-ticket-key {
-  flex: none;
-  color: var(--accent-deep);
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-}
-
 .workspace-home-ticket-title {
   display: block;
   width: 100%;
   min-width: 0;
   overflow: hidden;
   color: var(--text);
-  font-size: 16px;
-  font-weight: 700;
-  line-height: 1.35;
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .workspace-home-ticket-focus {
   overflow: hidden;
-  color: var(--dim);
-  font-size: 11px;
-  line-height: 1.4;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.5;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -3174,12 +3168,14 @@ body.workspace-home .workspace-main {
   gap: 8px;
   min-height: 13px;
   color: var(--faint);
-  font-size: 9.5px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.4;
 }
 
 .workspace-home-ticket-time {
   margin-left: auto;
-  color: var(--faint);
+  color: inherit;
 }
 
 .workspace-home-status {
