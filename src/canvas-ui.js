@@ -2562,7 +2562,6 @@ function workspaceMarkReportRead(report, node) {
   ).catch(() => {
     /* keep local read state */
   });
-  setTimeout(() => refreshWorkspaceHomeFeed(), 160);
 }
 
 function workspaceReportExcerpt(report) {
