@@ -330,6 +330,8 @@ function timingMetrics(result) {
         ? outputTokens / (contentDuration / 1000)
         : null,
     durationMs: timing.finishedAt - timing.startedAt,
+    startedAt: timing.startedAt,
+    finishedAt: timing.finishedAt,
   };
 }
 

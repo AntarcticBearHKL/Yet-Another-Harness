@@ -1363,36 +1363,87 @@ function compactTokens(value) {
   return String(number);
 }
 
-function usageRound(usage) {
+function bestUsageRoundEntry(usage) {
   const rounds = usage?.rounds;
   if (rounds && typeof rounds === 'object') {
     let best = null;
-    for (const round of Object.values(rounds)) {
+    for (const [key, round] of Object.entries(rounds)) {
       if (!round || typeof round !== 'object') continue;
-      const hit = Math.max(0, Number(round.hit) || 0);
-      const miss = Math.max(0, Number(round.miss) || 0);
-      const output = Math.max(0, Number(round.output) || 0);
-      const total = hit + miss + output;
+      const total =
+        (Number(round.hit) || 0) +
+        (Number(round.miss) || 0) +
+        (Number(round.output) || 0);
       if (!best || total > best.total) {
-        best = { hit, miss, output, total };
+        best = {
+          round: Number(key) || 0,
+          metrics: round,
+          total,
+        };
       }
     }
     if (best) return best;
   }
   if (!usage || typeof usage !== 'object') return null;
   return {
-    hit: Math.max(0, Number(usage.hit) || 0),
-    miss: Math.max(0, Number(usage.miss) || 0),
-    output: Math.max(0, Number(usage.output) || 0),
+    round: null,
+    metrics: usage,
+    total:
+      (Number(usage.hit) || 0) +
+      (Number(usage.miss) || 0) +
+      (Number(usage.output) || 0),
   };
 }
 
-function usageText(usage) {
-  const round = usageRound(usage);
-  if (!round) return '';
-  const input = round.hit + round.miss;
-  const hitPercent = input > 0 ? Math.round((round.hit / input) * 100) : 0;
-  return `${compactTokens(input)} / ${hitPercent}% / ${compactTokens(round.output)}`;
+function usageRound(usage) {
+  const entry = bestUsageRoundEntry(usage);
+  if (!entry) return null;
+  const round = entry.metrics;
+  return {
+    hit: Math.max(0, Number(round.hit) || 0),
+    miss: Math.max(0, Number(round.miss) || 0),
+    output: Math.max(0, Number(round.output) || 0),
+  };
+}
+
+function usageForRound(msg, round) {
+  const rounds = msg?.usage?.rounds;
+  if (!rounds || typeof rounds !== 'object') return null;
+  const metrics = rounds[round] ?? rounds[String(round)];
+  return metrics && typeof metrics === 'object' ? metrics : null;
+}
+
+function blockStats(metrics, options = {}) {
+  if (!metrics || typeof window === 'undefined' || !window.YahUsage) {
+    return null;
+  }
+  return window.YahUsage.create(metrics, options);
+}
+
+function refreshRoundStats(round, metrics) {
+  if (!metrics || round === null || round === undefined) return 0;
+  if (!dom.messages) return 0;
+  let updated = 0;
+  const selector = `.message-card[data-stats-round="${String(round)}"]`;
+  for (const card of dom.messages.querySelectorAll(selector)) {
+    const tool = card.dataset.statsTool === '1';
+    const options = { round, tool };
+    const duration = Number(card.dataset.statsDuration);
+    if (Number.isFinite(duration) && duration > 0) {
+      options.durationMs = duration;
+    }
+    let node = card.querySelector('.block-stats');
+    if (!node) {
+      node = blockStats(metrics, options);
+      if (!node) continue;
+      const head = card.querySelector('.card-head');
+      if (head) head.after(node);
+      else card.prepend(node);
+    } else {
+      window.YahUsage.update(node, metrics, options);
+    }
+    updated += 1;
+  }
+  return updated;
 }
 
 function contextTokensForMessage(msg) {
@@ -1546,28 +1597,6 @@ function makeCard(opts) {
         tail.append(timing);
       }
     }
-    if (opts.usage) {
-      const usage = el('span', 'card-usage', usageText(opts.usage));
-      const round = usageRound(opts.usage);
-      if (round) {
-        const input = round.hit + round.miss;
-        const hitPercent = input > 0 ? Math.round((round.hit / input) * 100) : 0;
-        const totalHit = Math.max(0, Number(opts.usage.hit) || 0);
-        const totalMiss = Math.max(0, Number(opts.usage.miss) || 0);
-        const totalInput = totalHit + totalMiss;
-        const totalPercent =
-          totalInput > 0 ? Math.round((totalHit / totalInput) * 100) : 0;
-        usage.setAttribute(
-          'aria-label',
-          `当前上下文 输入 ${input} · 缓存命中 ${round.hit} (${hitPercent}%) · 输出 ${
-            round.output
-          }；全部轮次 输入 ${totalInput} · 缓存命中 ${totalHit} (${totalPercent}%) · 输出 ${
-            Number(opts.usage.output) || 0
-          }`
-        );
-      }
-      tail.append(usage);
-    }
     if (opts.badge) {
       const badge = el(
         'span',
@@ -1597,6 +1626,19 @@ function makeCard(opts) {
     });
   }
 
+  let statsNode = null;
+  const statsOptions = opts.stats;
+  if (statsOptions) {
+    if (statsOptions.round !== undefined && statsOptions.round !== null) {
+      card.dataset.statsRound = String(statsOptions.round);
+    }
+    if (statsOptions.tool) card.dataset.statsTool = '1';
+    if (statsOptions.durationMs) {
+      card.dataset.statsDuration = String(statsOptions.durationMs);
+    }
+    statsNode = blockStats(statsOptions.metrics, statsOptions);
+  }
+
   const bodyWrap = el('div', 'card-body-wrap');
   bodyWrap.inert = !opts.alwaysOpen;
   if (
@@ -1611,6 +1653,7 @@ function makeCard(opts) {
   body.append(inner);
   bodyWrap.append(body);
   if (head) card.append(head);
+  if (statsNode) card.append(statsNode);
   card.append(bodyWrap);
 
   bodyWrap.addEventListener('dblclick', (event) => {
@@ -2057,7 +2100,7 @@ function textCard({
   primary,
   minimalHead,
   process,
-  usage,
+  stats,
   timing,
 }) {
   const { card, body } = makeCard({
@@ -2066,7 +2109,7 @@ function textCard({
     title,
     meta,
     preview: previewLine(text),
-    usage,
+    stats,
     timing,
     onInspect,
     primary,
@@ -2428,12 +2471,23 @@ function renderToolCard(callStep, resultStep, msg, key, options = {}) {
   const preview = running
     ? `运行中… ${previewFromRaw(argsRaw, argsStructured)}`
     : previewFromRaw(previewRaw, previewStructured);
+  const toolRound = call?.round ?? result?.round ?? 0;
+  const roundMetrics = usageForRound(msg, toolRound);
+  const stats = roundMetrics
+    ? {
+        metrics: roundMetrics,
+        round: toolRound,
+        tool: true,
+        durationMs: durationMs ?? undefined,
+      }
+    : null;
   const { card, body } = makeCard({
     key,
     kind: call ? 'tool-call' : 'tool-result',
     title,
     meta: displayName,
     preview,
+    stats,
     timing,
     badge: result
       ? { text: ok ? 'ok' : 'error', error: !ok }
@@ -2809,12 +2863,23 @@ function renderCompactAgentMessage(msg, msgIndex, container, streaming) {
     block.index >= 0
       ? stepCardKey(msgIndex, block.index)
       : agentCardKey(msgIndex);
+  const step = block.index >= 0 ? msg.steps[block.index] : null;
+  const stepMetrics =
+    step && step.round !== undefined ? usageForRound(msg, step.round) : null;
+  const fallback = stepMetrics ? null : bestUsageRoundEntry(msg.usage);
+  const metrics = stepMetrics || fallback?.metrics || null;
   const card = textCard({
     key,
     kind: block.kind === 'thinking' ? 'thinking' : 'agent',
     title: block.title,
     meta: '',
     text: block.text,
+    stats: metrics
+      ? {
+          metrics,
+          round: stepMetrics ? step.round : fallback?.round ?? null,
+        }
+      : null,
     streaming: block.streaming,
     primary: true,
     onInspect:
@@ -2851,13 +2916,16 @@ function renderAgentMessage(msg, msgIndex, container) {
 
   if (!rich) {
     // 旧消息或普通回复：一个卡片，旧的工具过程行显示在文字上方
+    const bestUsage = bestUsageRoundEntry(msg.usage);
     const { card, body } = makeCard({
       key: agentCardKey(msgIndex),
       kind: 'agent',
       title: '回复',
       meta: '',
       preview: previewLine(msg.text),
-      usage: msg.usage,
+      stats: bestUsage
+        ? { metrics: bestUsage.metrics, round: bestUsage.round }
+        : null,
       primary: true,
       minimalHead: false,
       onInspect: () => {
@@ -2979,7 +3047,7 @@ function renderAgentMessage(msg, msgIndex, container) {
   const appendProcessStep = (step, index, target) => {
     if (step.kind === 'text' || step.kind === 'thinking') {
       const thinking = step.kind === 'thinking' || preambleText.has(index);
-      const metrics = msg.usage?.rounds?.[step.round] || null;
+      const metrics = usageForRound(msg, step.round);
       appendRow(
         textCard({
           key: stepCardKey(msgIndex, index),
@@ -2987,7 +3055,7 @@ function renderAgentMessage(msg, msgIndex, container) {
           title: thinking ? '思考' : '过程',
           meta: '',
           text: step.text,
-          usage: null,
+          stats: metrics ? { metrics, round: step.round } : null,
           timing: formatLlmTiming(metrics, thinking),
           streaming: streaming && index === steps.length - 1,
           onInspect: () => inspectStep(msg, step),
@@ -3035,7 +3103,10 @@ function renderAgentMessage(msg, msgIndex, container) {
   if (lastTextIndex >= 0) {
     const step = steps[lastTextIndex];
     if (step.text || (streaming && lastTextIndex === steps.length - 1)) {
-      const metrics = msg.usage?.rounds?.[step.round] || null;
+      const roundMetrics = usageForRound(msg, step.round);
+      const fallback = roundMetrics ? null : bestUsageRoundEntry(msg.usage);
+      const metrics = roundMetrics || fallback?.metrics || null;
+      const statsRound = roundMetrics ? step.round : fallback?.round ?? null;
       appendRow(
         textCard({
           key: stepCardKey(msgIndex, lastTextIndex),
@@ -3043,7 +3114,7 @@ function renderAgentMessage(msg, msgIndex, container) {
           title: '回复',
           meta: '',
           text: step.text,
-          usage: msg.usage,
+          stats: metrics ? { metrics, round: statsRound } : null,
           timing: formatLlmTiming(metrics, false),
           streaming: streaming && lastTextIndex === steps.length - 1,
           onInspect: () => inspectStep(msg, step),
@@ -9593,18 +9664,15 @@ function bindEvents() {
     renderMessages();
   });
 
-  api.onChatUsage(({ requestId, usage }) => {
+  api.onChatUsage(({ requestId, usage, round }) => {
     if (requestId !== state.requestId || !state.streamMessage) return;
     if (!usage || typeof usage !== 'object') return;
     state.streamMessage.usage = usage;
     const session = currentSession();
     if (!session || !session.msgs.includes(state.streamMessage)) return;
-    const card = cardByKey(lastCardKey(session));
-    const usageNode = card?.querySelector('.card-usage');
-    if (usageNode) {
-      usageNode.textContent = usageText(usage);
-      return;
-    }
+    const roundNumber = Number.isInteger(round) ? round : 0;
+    const metrics = usage.rounds?.[roundNumber] || null;
+    if (metrics && refreshRoundStats(roundNumber, metrics) > 0) return;
     state.openCardKey = autoCardKey();
     renderMessages();
   });

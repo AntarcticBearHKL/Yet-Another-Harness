@@ -872,7 +872,49 @@ function foldPreview(value) {
   return cleaned.length > 96 ? `${cleaned.slice(0, 96)}…` : cleaned;
 }
 
-function foldedTextBlock(label, body, className, bodyClass) {
+function bestUsageMetrics(usage) {
+  const rounds = usage?.rounds;
+  if (rounds && typeof rounds === 'object') {
+    let best = null;
+    for (const [key, round] of Object.entries(rounds)) {
+      if (!round || typeof round !== 'object') continue;
+      const total =
+        (Number(round.hit) || 0) +
+        (Number(round.miss) || 0) +
+        (Number(round.output) || 0);
+      if (!best || total > best.total) {
+        best = { round: Number(key) || 0, metrics: round, total };
+      }
+    }
+    if (best) return best;
+  }
+  if (!usage || typeof usage !== 'object') return null;
+  return {
+    round: null,
+    metrics: usage,
+    total:
+      (Number(usage.hit) || 0) +
+      (Number(usage.miss) || 0) +
+      (Number(usage.output) || 0),
+  };
+}
+
+function usageStats(metrics, options = {}) {
+  if (!metrics || !window.YahUsage) return null;
+  return window.YahUsage.create(metrics, {
+    className: 'block-stats-inline',
+    ...options,
+  });
+}
+
+function stepUsage(msg, step, options = {}) {
+  if (!step || step.round === undefined) return null;
+  const metrics = msg?.usage?.rounds?.[step.round] || null;
+  if (!metrics) return null;
+  return usageStats(metrics, { round: step.round, ...options });
+}
+
+function foldedTextBlock(label, body, className, bodyClass, entry = null) {
   const content = String(body || '');
   const details = document.createElement('details');
   details.className = className;
@@ -884,6 +926,8 @@ function foldedTextBlock(label, body, className, bodyClass) {
     el('span', 'convo-fold-meta', `${content.trim().length} 字`),
     toggle
   );
+  const stats = entry ? usageStats(entry.metrics, { round: entry.round }) : null;
+  if (stats) summary.append(stats);
   details.append(summary);
   details.append(el('div', bodyClass, content));
   details.addEventListener('toggle', () => {
@@ -892,7 +936,7 @@ function foldedTextBlock(label, body, className, bodyClass) {
   return details;
 }
 
-function stepBlock(step) {
+function stepBlock(step, msg) {
   if (!step || step.placeholder === true) return null;
   if (step.kind === 'thinking') {
     const body = String(step.text || '').trim();
@@ -904,6 +948,8 @@ function stepBlock(step) {
       el('span', 'convo-step-label', '思考'),
       el('span', 'convo-step-meta', `${body.length} 字`)
     );
+    const stats = stepUsage(msg, step);
+    if (stats) summary.append(stats);
     details.append(summary);
     details.append(el('pre', 'convo-pre', body));
     return details;
@@ -911,7 +957,11 @@ function stepBlock(step) {
   if (step.kind === 'text') {
     const body = String(step.text || '').trim();
     if (!body) return null;
-    return el('div', 'convo-text', body);
+    const wrap = el('div', 'convo-text-block');
+    wrap.append(el('div', 'convo-text', body));
+    const stats = stepUsage(msg, step);
+    if (stats) wrap.append(stats);
+    return wrap;
   }
   if (step.kind === 'call') {
     const details = document.createElement('details');
@@ -923,6 +973,8 @@ function stepBlock(step) {
       el('span', 'convo-tool-name', step.name || ''),
       el('span', 'convo-step-meta', '参数')
     );
+    const stats = stepUsage(msg, step, { tool: true });
+    if (stats) summary.append(stats);
     details.append(summary);
     const args = prettyArgs(step.arguments);
     if (args) details.append(el('pre', 'convo-pre convo-args', args));
@@ -937,6 +989,11 @@ function stepBlock(step) {
       el('span', 'convo-tool-name', step.name || ''),
       el('span', 'convo-step-meta', step.ok === false ? '失败' : '完成')
     );
+    const stats = stepUsage(msg, step, {
+      tool: true,
+      durationMs: step.metrics?.durationMs,
+    });
+    if (stats) summary.append(stats);
     details.append(summary);
     details.append(el('pre', 'convo-pre', String(step.output || '')));
     return details;
@@ -1059,10 +1116,8 @@ function renderThinkingMessage(host, message, index) {
     if (step.kind === 'text') {
       const body = String(step.text || '').trim();
       if (!body || body === finalText) continue;
-      card.append(el('div', 'convo-text', body));
-      continue;
     }
-    const block = stepBlock(step);
+    const block = stepBlock(step, message);
     if (block) card.append(block);
   }
   if (finalText) {
@@ -1071,7 +1126,8 @@ function renderThinkingMessage(host, message, index) {
         '最终输出',
         finalText,
         'convo-output convo-fold',
-        'convo-text convo-fold-body'
+        'convo-text convo-fold-body',
+        bestUsageMetrics(message.usage)
       )
     );
   }

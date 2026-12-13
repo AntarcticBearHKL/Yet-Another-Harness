@@ -1108,12 +1108,19 @@ body.embed-ticket-window .ticket-tabs {
   overflow-wrap: anywhere;
 }
 
+.convo-text-block {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
 .convo-msg.convo-fold {
   gap: 0;
 }
 
 .convo-fold > summary {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: 8px;
   min-width: 0;
@@ -1182,6 +1189,7 @@ body.embed-ticket-window .ticket-tabs {
 .convo-thinking > summary,
 .convo-result > summary {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: 7px;
   padding: 7px 10px;
@@ -1205,6 +1213,44 @@ body.embed-ticket-window .ticket-tabs {
 .convo-step-meta {
   color: var(--faint);
   font-size: 9px;
+}
+
+.block-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 9px;
+  padding: 0;
+  color: var(--faint);
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+  line-height: 1.45;
+  cursor: default;
+}
+
+.block-stats-inline {
+  flex-basis: 100%;
+  padding-top: 3px;
+}
+
+.block-stat {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.block-stat-label {
+  color: var(--faint);
+}
+
+.block-stat-value {
+  color: var(--dim);
+}
+
+.block-stat-cost .block-stat-value {
+  color: var(--accent-deep);
 }
 
 .convo-tool-name {
@@ -1239,6 +1285,7 @@ body.embed-ticket-window .ticket-tabs {
 
 .convo-tool-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: 8px;
   padding: 6px 10px;
