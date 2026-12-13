@@ -3253,20 +3253,7 @@ function workspaceHomePage(manager) {
         ticket.title || '未命名工单'
       );
       title.title = ticket.title || '';
-      const head = el('span', 'workspace-home-ticket-top');
-      head.append(
-        el('span', 'workspace-home-ticket-key', ticket.key || '工单'),
-        el(
-          'span',
-          `workspace-home-ticket-status tone-${workspaceTicketStatusTone(
-            ticket.status
-          )}`,
-          workspaceTicketStatusLabel(ticket.status)
-        ),
-        title,
-        el('span', 'workspace-home-ticket-chevron', '›')
-      );
-      card.append(head);
+      card.append(title);
 
       const statusLine = ticket.statusHeadline
         ? ticket.statusHeadline
@@ -3282,11 +3269,9 @@ function workspaceHomePage(manager) {
       );
 
       const foot = el('span', 'workspace-home-ticket-foot');
-      if (row.unread > 0) {
-        foot.append(
-          el('span', 'workspace-home-ticket-unread', `未读 ${row.unread}`)
-        );
-      }
+      foot.append(
+        el('span', 'workspace-home-ticket-key', ticket.key || '工单')
+      );
       const at = ticket.statusAt || row.latest?.at || ticket.updatedAt;
       if (at) {
         foot.append(

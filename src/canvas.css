@@ -3035,8 +3035,7 @@ body.workspace-home .workspace-main {
   letter-spacing: 0.05em;
 }
 
-.workspace-home-ticketbar-status,
-.workspace-home-ticket-status {
+.workspace-home-ticketbar-status {
   flex: none;
   padding: 0;
   border-radius: 0;
@@ -3047,26 +3046,22 @@ body.workspace-home .workspace-main {
   white-space: nowrap;
 }
 
-.workspace-home-ticketbar-status.tone-active,
-.workspace-home-ticket-status.tone-active {
+.workspace-home-ticketbar-status.tone-active {
   background: transparent;
   color: var(--accent-deep);
 }
 
-.workspace-home-ticketbar-status.tone-review,
-.workspace-home-ticket-status.tone-review {
+.workspace-home-ticketbar-status.tone-review {
   background: transparent;
   color: #7d5d22;
 }
 
-.workspace-home-ticketbar-status.tone-done,
-.workspace-home-ticket-status.tone-done {
+.workspace-home-ticketbar-status.tone-done {
   background: transparent;
   color: #33644a;
 }
 
-.workspace-home-ticketbar-status.tone-error,
-.workspace-home-ticket-status.tone-error {
+.workspace-home-ticketbar-status.tone-error {
   background: transparent;
   color: #963f33;
 }
@@ -3142,45 +3137,25 @@ body.workspace-home .workspace-main {
   color: var(--accent-deep);
 }
 
-.workspace-home-ticket-top {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-}
-
 .workspace-home-ticket-key {
   flex: none;
   color: var(--accent-deep);
-  font-size: 10px;
+  font-size: 10.5px;
   font-weight: 700;
   letter-spacing: 0.05em;
 }
 
-.workspace-home-ticket-chevron {
-  flex: none;
-  margin-left: auto;
-  color: var(--faint);
-  font-size: 16px;
-  line-height: 1;
-}
-
 .workspace-home-ticket-title {
-  flex: 1;
+  display: block;
+  width: 100%;
   min-width: 0;
   overflow: hidden;
   color: var(--text);
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 700;
-  line-height: 1.4;
+  line-height: 1.35;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.workspace-home-ticket-unread {
-  color: #a34f2f;
-  font-size: 9.5px;
-  font-weight: 700;
 }
 
 .workspace-home-ticket-focus {
@@ -3194,7 +3169,8 @@ body.workspace-home .workspace-main {
 
 .workspace-home-ticket-foot {
   display: flex;
-  align-items: center;
+  align-items: baseline;
+  justify-content: space-between;
   gap: 8px;
   min-height: 13px;
   color: var(--faint);
