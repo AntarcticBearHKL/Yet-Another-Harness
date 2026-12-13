@@ -3503,7 +3503,7 @@ body.workspace-home .workspace-main {
 
 .workspace-home-composer-input {
   flex: 1;
-  min-height: 36px;
+  min-height: 38px;
   max-height: 132px;
   box-sizing: border-box;
   padding: 8px 0;
@@ -3511,7 +3511,7 @@ body.workspace-home .workspace-main {
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 12.5px;
+  font-size: 14.5px;
   line-height: 1.5;
   outline: none;
   resize: none;
@@ -3546,8 +3546,8 @@ body.workspace-home .workspace-main {
 }
 
 .workspace-home-composer-send svg {
-  width: 17px;
-  height: 17px;
+  width: 19px;
+  height: 19px;
   fill: none;
   stroke: currentColor;
   stroke-width: 2;
@@ -3559,7 +3559,7 @@ body.workspace-home .workspace-main {
   display: block;
   padding: 4px 2px 0;
   color: #a44b3e;
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .workspace-home-composer-status:empty {
