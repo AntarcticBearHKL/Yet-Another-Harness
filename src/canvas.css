@@ -2006,6 +2006,8 @@ body.maximized .system-node-page {
 .system-node-modal.system-node-background {
   width: 100%;
   max-height: none;
+  flex: 1;
+  min-height: 0;
   padding: 0;
   border: 0;
   border-radius: 0;
@@ -2015,9 +2017,15 @@ body.maximized .system-node-page {
 }
 
 .system-node-background-empty {
-  padding: 4px 0;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 120px;
+  padding: 24px 0;
   color: var(--faint);
   font-size: 12px;
+  text-align: center;
 }
 
 .system-node-jobs-flat {
