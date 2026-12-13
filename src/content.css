@@ -1,18 +1,45 @@
 @font-face {
-  font-family: "YAH Rounded";
-  src: url("../assets/fonts/ResourceHanRoundedCN-Regular.ttf")
-    format("truetype");
+  font-family: "Alibaba PuHuiTi 3";
+  src: url("../assets/fonts/AlibabaPuHuiTi-3-55-Regular.woff2")
+    format("woff2");
   font-style: normal;
   font-weight: 400;
   font-display: swap;
 }
 
 @font-face {
-  font-family: "YAH Rounded";
-  src: url("../assets/fonts/ResourceHanRoundedCN-Bold.ttf")
-    format("truetype");
+  font-family: "Alibaba PuHuiTi 3";
+  src: url("../assets/fonts/AlibabaPuHuiTi-3-65-Medium.woff2")
+    format("woff2");
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Alibaba PuHuiTi 3";
+  src: url("../assets/fonts/AlibabaPuHuiTi-3-75-SemiBold.woff2")
+    format("woff2");
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Alibaba PuHuiTi 3";
+  src: url("../assets/fonts/AlibabaPuHuiTi-3-85-Bold.woff2")
+    format("woff2");
   font-style: normal;
   font-weight: 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Alibaba PuHuiTi 3";
+  src: url("../assets/fonts/AlibabaPuHuiTi-3-95-ExtraBold.woff2")
+    format("woff2");
+  font-style: normal;
+  font-weight: 800;
   font-display: swap;
 }
 
@@ -31,8 +58,8 @@
   --surface-input: rgba(255, 252, 247, 0.48);
   --mono: "Cascadia Code", "JetBrains Mono", "SFMono-Regular", Consolas,
     "Liberation Mono", monospace;
-  --font: "YAH Rounded", "Resource Han Rounded CN", "Microsoft YaHei",
-    "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font: "Alibaba PuHuiTi 3", "Alibaba PuHuiTi", "PingFang SC",
+    "Microsoft YaHei", "Segoe UI", system-ui, -apple-system, sans-serif;
 }
 
 * {

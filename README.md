@@ -17,7 +17,7 @@ YAH 是 `D:\Dev\Harness\yah` 里的 Electron 聊天 harness，保留原来 minih
 - 工作台左侧栏和主工作区共用同一套暖色背景与细分隔线；项目列表是单行条目，选中项有淡强调色背景和左侧竖条
 - 扁平化界面：没有阴影和模糊面板；用回合竖线、细竖线、文字层级和很淡的圆角暖色底区分，例外是 Space 输入框的透明毛玻璃遮罩
 - 双击打开的全文页不再新建窗口，而是像 Space / Tab 一样盖在主界面上的应用内全屏磨砂页：半透明奶油底 + 18px 高斯模糊，直接显示原内容；可以拖拽选中文字，Esc 返回
-- 全局使用 Resource Han Rounded CN（资源圆体，SIL OFL）：界面、对话正文、工具/JSON 查看器统一圆体
+- 全局使用阿里巴巴普惠体 3.0（Alibaba PuHuiTi 3.0）：界面、对话正文、工具/JSON 查看器统一无衬线；提供 Regular / Medium / SemiBold / Bold / ExtraBold 五个字重
 - 对话正文重新排版：回复和提问 13.5px、过程 13px、1.7 行高、居中阅读列、统一段落间距；`一、二、三、` 这类章节标题自动加粗并着色
 - 提问、过程、回复是同一缩进层级的三个顶层块；提问显示为带圆点和「提问」标题的可折叠卡片，折叠时一行显示输入预览，展开显示正文；过程里的步骤再深一层缩进
 - 聊天内容接近窗口上下边缘时渐隐范围更宽、更明显，不会生硬地被边界切断
@@ -249,7 +249,7 @@ Manager。这里存的是 OpenCode Go 的 key，不是 DeepSeek 官方 API key�
 
 ## 外观
 
-页面是扁平化暖色主题，使用 `assets\fonts` 里的 Resource Han Rounded CN 圆体（Regular / Bold，SIL OFL，许可证见 `assets\fonts\OFL-ResourceHanRounded.txt`）：
+页面是扁平化暖色主题，使用 `assets\fonts` 里的阿里巴巴普惠体 3.0（Alibaba PuHuiTi 3.0，Regular / Medium / SemiBold / Bold / ExtraBold，免费商用）：
 
 - 整个窗口使用纯色奶油底，没有阴影或 backdrop blur；当前展开的条目有一层很淡的圆角暖色底，Space 输入框的透明毛玻璃遮罩除外；
 - 每个对话回合用左侧一条暖色竖线包住，回答与过程用字号和缩进分层；
