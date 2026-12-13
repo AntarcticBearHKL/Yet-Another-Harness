@@ -768,6 +768,34 @@ function createTicketService({
           ticket.draftStartSeq = start;
         }) || current;
     }
+    const source = text(textValue, 16000).trim();
+    if (source) {
+      const firstLine =
+        source
+          .split(/\r?\n/)
+          .map((line) => line.trim())
+          .find(Boolean) || '';
+      const provisionalTitle = firstLine
+        .replace(/^#{1,6}\s*/, '')
+        .slice(0, 60);
+      if (result?.status === 'draft') {
+        result =
+          updateTicket(result.id, (ticket) => {
+            if (
+              !String(ticket.title || '').trim() ||
+              ticket.title === '未命名'
+            ) {
+              ticket.title = provisionalTitle || ticket.title;
+            }
+            if (!ticket.description) ticket.description = source;
+            applyHumanStatus(ticket, actorFor(manager), {
+              headline: '已收到需求，正在整理',
+              detail: source,
+              next: '整理完成后交给架构师。',
+            });
+          }) || result;
+      }
+    }
     if (result?.titlePending === true) {
       void generateDraftTitle(result.id, textValue);
     }

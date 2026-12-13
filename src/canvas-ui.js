@@ -4807,7 +4807,20 @@ async function sendHomeRequirement(manager, input, send, status) {
     });
     if (input) input.value = '';
     if (input) input.style.height = 'auto';
+    const homeSearch = document.querySelector(
+      '.workspace-home-search-input'
+    );
+    if (homeSearch?.value) {
+      homeSearch.value = '';
+      homeSearch.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    canvasState.homeTicketId = null;
     refreshWorkspaceHomeFeed();
+    setTimeout(() => {
+      document
+        .querySelector('.workspace-home-feed')
+        ?.scrollTo({ top: 0, behavior: 'smooth' });
+    }, 180);
   } catch (error) {
     if (status) status.textContent = error.message;
   } finally {
