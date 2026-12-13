@@ -4325,7 +4325,7 @@ body.workspace-home .canvas-manager-column {
   border-right: 1px solid var(--line);
 }
 
-body.workspace-home .canvas-manager-column:last-of-type {
+body.workspace-home .canvas-manager-column:last-child {
   border-right: 0;
 }
 
