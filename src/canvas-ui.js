@@ -2325,19 +2325,8 @@ function workspaceRenderMain() {
   );
   const motion = canvasState.workspaceTabMotion;
   canvasState.workspaceTabMotion = '';
-  const outgoing =
-    motion && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
-      ? current.querySelector('.workspace-project-tabs')
-      : null;
   if (motion) next.classList.add(`tab-motion-${motion}`);
   current.replaceWith(next);
-  if (outgoing) {
-    const clone = outgoing.cloneNode(true);
-    clone.classList.add('workspace-tabs-outgoing', `out-${motion}`);
-    clone.setAttribute('aria-hidden', 'true');
-    next.append(clone);
-    setTimeout(() => clone.remove(), 260);
-  }
   requestAnimationFrame(() => {
     void ensureWorkspaceTabContent(
       context.manager,
