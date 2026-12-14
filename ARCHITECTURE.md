@@ -7,7 +7,7 @@
 - `src/main.js`：Electron 主进程。管理主窗口、聊天窗口、工单窗口、任务窗口、Agent 配置窗口、内容查看器，以及本地 / 远程后端进程。
 - `server/index.js`：HTTP 服务入口。静态文件、聊天、工具、工单、任务、知识、Git、MCP、归档和 SSE 事件都从这里分发。
 - `src/renderer.js`：主窗口前端。会话、消息渲染、输入框、Agent 选择、技能、MCP、设置、目录菜单、终端卡片和前端事件。
-- `src/canvas-ui.js`：项目工作区前端。项目管理、工单 tab、任务 tab、Git tab、后台任务、项目知识、工单/任务详情、调度器、问卷、通知和画布。
+- `src/canvas-ui.js`：项目工作区前端。项目管理、工单 tab、任务 tab、Git tab、后台任务、项目知识、工单/任务详情、问卷、通知和画布。
 - `server/tickets.js`：工单与任务服务。工单生命周期、架构师会话、任务会话、报告、流水分页、工单/任务工具后端。
 - `src/deepseek.js`：模型网关客户端。消息序列化、流式响应、工具轮、并行工具执行、上下文压缩。
 - `src/tools.js`：工具注册表。工具权限、`batch` 调度、文件锁、并行安全分类、Web 搜索。
@@ -73,7 +73,7 @@
 | `src/tasks.html` | 任务列表/详情页 |
 | `src/content.html` | 内容查看器页 |
 | `src/styles.css` | 全局主题、主窗口、设置、MCP、Agent 配置、内容页 |
-| `src/canvas.css` | 项目工作区、画布、工单/任务概览、Git、知识、调度器、问卷 |
+| `src/canvas.css` | 项目工作区、画布、工单/任务概览、Git、知识、问卷 |
 | `src/tickets.css` | 工单/任务列表与详情、对话、报告、流水 |
 | `src/content.css` | 内容查看器、代码、PDF、标注 |
 | `src/archive.css` | 归档窗口 |
@@ -90,7 +90,7 @@
 | `server/index.js` | HTTP/SSE 服务、路由、静态文件、远程鉴权、窗口 API |
 | `server/runner.js` | 单次 Agent run 生命周期、工具上下文、审批/问题、事件发布 |
 | `server/tickets.js` | 工单、架构师、任务、报告、流水、分页 |
-| `server/system-nodes.js` | 审批、问卷、后台任务、调度器等系统节点 |
+| `server/system-nodes.js` | 审批、问卷、后台任务等系统节点 |
 | `server/git-graph.js` | Git 路线图读取与 Mermaid 数据 |
 | `server/git-worktrees.js` | Git 仓库初始化、worktree、分支和任务提交 |
 | `server/knowledge.js` | 项目知识存储与校验 |
@@ -134,6 +134,13 @@
 | --- | --- |
 | `scripts/check.js` | 编译前静态检查：全部 JS 语法、CSS 括号、HTML 静态资源引用 |
 | `package.json` | `npm start` / `npm run check` / `npm run server` |
+| `start-server.cmd` | 以 Electron Node 运行时启动本地/远程后端 |
+| `stop-server.cmd` | 按 `%APPDATA%\yah\server.pid` 停止后端 |
+| `start-tunnel.cmd` | 通过 cloudflared 暴露远程端口 |
+| `assets/yah.ico` | 应用窗口图标 |
+| `assets/fonts/` | 界面字体（Regular / Medium / SemiBold / Bold） |
+| `src/vendor/` | Mermaid、Prism、PDF.js 等第三方运行时 |
+| `.gitignore` | 排除 node_modules、dist、日志和系统文件 |
 
 ```bash
 npm run check
@@ -145,8 +152,10 @@ npm run check
 - `bin/yah-job-runner.exe`：同上的旧二进制，无引用。
 - `src/canvas.css` 旧项目知识树/编辑器选择器：现界面使用知识卡片 + 内联编辑，旧树形 UI 已不存在。
 - `src/tickets.css` 旧工单头部、统计卡、进度条、状态面板、旧任务详情/对话侧栏选择器：现界面使用工作区 iframe 和任务卡片。
+- `src/canvas-ui.js` / `src/canvas.css` 旧调度器、Mission、Orchestrator 日志、Report Hub 和系统报告节点界面：服务端已不再创建这些节点，保留的旧节点在启动时清理。
 - 未使用的设计变量：旧聊天气泡色、窗口 tint、旧 ticket gap 等。
 - 空的旧 CSS 媒体查询和未使用的 `.md-blockquote` / `.md-table-wrap` 选择器。
+- `assets/fonts/AlibabaPuHuiTi-3-95-ExtraBold.woff2`：800 字重只用于少量小标签和水印，统一降到 700，删除约 5.4 MB 字体资源。
 
 ## 检查结果
 

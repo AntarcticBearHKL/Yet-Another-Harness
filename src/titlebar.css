@@ -150,7 +150,6 @@ body.workspace-sidebar-collapsed [data-menubar='sidebar'] {
 }
 
 /* Window dragging is handled by the titlebar only. */
-.system-node-page .system-node-modal-head,
-.system-node-page .system-node-report-head {
+.system-node-page .system-node-modal-head {
   -webkit-app-region: no-drag !important;
 }

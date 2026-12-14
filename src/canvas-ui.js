@@ -516,10 +516,6 @@ function buildCanvasManagerPanel(manager, team, node) {
 }
 
 const CANVAS_SYSTEM_ICONS = {
-  orchestrator:
-    '<path d="M4 12a8 8 0 0 1 14-5M20 12a8 8 0 0 1-14 5"/><path d="M18 3v4h-4M6 21v-4h4"/>',
-  report:
-    '<path d="M6 3h9l3 3v15H6z"/><path d="M9 8h6M9 12h6M9 16h4"/>',
   approval:
     '<path d="M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6l7-3Z"/><path d="M9 12l2 2 4-5"/>',
   questionnaire:
@@ -530,21 +526,6 @@ const CANVAS_SYSTEM_ICONS = {
 
 function canvasSystemNodeStatus(node) {
   const status = String(node?.status || '');
-  if (node?.type === 'orchestrator') {
-    if (status === 'running') return { label: '运行中', tone: 'running' };
-    if (status === 'paused') return { label: '已暂停', tone: 'idle' };
-    return { label: status || '空闲', tone: 'error' };
-  }
-  if (node?.type === 'report') {
-    const counts = node.payload?.counts || {};
-    if (status === 'ready') return { label: '待阅读', tone: 'done' };
-    if (status === 'read') return { label: '已阅读', tone: 'idle' };
-    if (status === 'archived') return { label: '已归档', tone: 'idle' };
-    return {
-      label: `收集中 ${counts.merged || 0}/${counts.total || 0}`,
-      tone: 'running',
-    };
-  }
   if (node?.type === 'approval') {
     if (status === 'pending') return { label: '待批准', tone: 'waiting' };
     if (status === 'approved') return { label: '已批准', tone: 'done' };
@@ -570,8 +551,6 @@ function canvasSystemNodeStatus(node) {
 }
 
 function canvasSystemNodeType(node) {
-  if (node?.type === 'orchestrator') return '调度器';
-  if (node?.type === 'report') return 'Report Hub';
   if (node?.type === 'approval') return '审批';
   if (node?.type === 'questionnaire') return '问卷';
   if (node?.type === 'background') return 'BACKGROUND';
@@ -579,20 +558,6 @@ function canvasSystemNodeType(node) {
 }
 
 function canvasSystemNodeSummary(node) {
-  if (node?.type === 'orchestrator') {
-    const payload = node.payload || {};
-    const boards = Array.isArray(payload.boardIds) ? payload.boardIds.length : 0;
-    const engineers = Number(payload.engineerCount) || 3;
-    return `${engineers} 个工程师 · ${
-      boards ? `${boards} 个 mission` : '等待项目经理下达 mission'
-    }`;
-  }
-  if (node?.type === 'report') {
-    const counts = node.payload?.counts || {};
-    return `${counts.merged || 0}/${counts.total || 0} 已合并 · ${
-      counts.blocked || 0
-    } 阻塞`;
-  }
   if (node?.type === 'approval') {
     const payload = node.payload || {};
     const source = payload.blockedBy?.title || '';
@@ -673,454 +638,6 @@ function systemNodeSteps(node) {
   }
   section.append(list);
   return section;
-}
-
-function canvasReportTitle(node) {
-  const goal = String(node?.payload?.goal || '').trim();
-  if (goal && goal !== 'Mission') return goal;
-  const title = String(node?.title || '报告')
-    .replace(/^报告\s*·\s*/, '')
-    .trim();
-  return title || '报告';
-}
-
-function canvasReportSubtitle(node) {
-  let titles = Array.isArray(node?.payload?.taskTitles)
-    ? node.payload.taskTitles.map(String).filter(Boolean)
-    : [];
-  if (titles.length === 0) {
-    const markdown = String(node?.payload?.reportMarkdown || '');
-    titles = [...markdown.matchAll(/^##\s+\d+\.\s+(.+)$/gm)]
-      .map((match) => match[1].trim())
-      .filter(Boolean);
-  }
-  if (titles.length === 0) return '';
-  const shown = titles.slice(0, 3).join(' · ');
-  const extra = titles.length > 3 ? ` 等 ${titles.length} 个任务` : '';
-  return `任务：${shown}${extra}`;
-}
-
-function canvasReportMarkdown(markdown) {
-  return String(markdown || '')
-    .replace(/^\s*#{1,6}\s+[^\n]*\n+/, '')
-    .replace(/^\s*状态：[^\n]*阻塞。[ \t]*\r?\n?/m, '');
-}
-
-const SCHEDULER_STAGES = [
-  ['design', '需求'],
-  ['backlog', 'Backlog'],
-  ['progress', '进行中'],
-  ['blocked', '阻塞'],
-  ['testing', '测试'],
-  ['verified', '待合并'],
-  ['merged', '已合并'],
-];
-
-const SCHEDULER_EVENT_LABELS = {
-  dispatch: '派活',
-  unblock: '恢复',
-  blocked: '阻塞',
-  error: '错误',
-  report: '报告',
-  control: '控制',
-  questionnaire: '问卷',
-  delivery: '投递',
-  scan: '扫描',
-  result: '结果',
-};
-
-function schedulerTimeAgo(at) {
-  const value = Number(at) || 0;
-  if (!value) return '';
-  const seconds = Math.max(0, Math.round((Date.now() - value) / 1000));
-  if (seconds < 5) return '刚刚';
-  if (seconds < 60) return `${seconds} 秒前`;
-  const minutes = Math.round(seconds / 60);
-  if (minutes < 60) return `${minutes} 分钟前`;
-  const hours = Math.round(minutes / 60);
-  if (hours < 24) return `${hours} 小时前`;
-  return `${Math.round(hours / 24)} 天前`;
-}
-
-function schedulerClock(at) {
-  if (!at) return '';
-  return new Date(at).toLocaleTimeString([], {
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
-
-function schedulerTaskStage(task) {
-  if (task?.kind === 'design') return 'design';
-  if (task?.column === 'finished') return 'testing';
-  return ['backlog', 'progress', 'blocked', 'verified', 'merged'].includes(
-    task?.column
-  )
-    ? task.column
-    : 'backlog';
-}
-
-function schedulerCounts(tasks) {
-  const counts = {
-    design: 0,
-    backlog: 0,
-    progress: 0,
-    blocked: 0,
-    testing: 0,
-    verified: 0,
-    merged: 0,
-  };
-  for (const task of tasks) {
-    counts[schedulerTaskStage(task)] += 1;
-  }
-  return counts;
-}
-
-function schedulerRoleLabel(task, roleMap) {
-  if (task?.kind === 'design') return roleMap?.lead || '架构师';
-  const role = String(task?.role || '').trim();
-  if (!role) return '工程师';
-  return roleMap?.[role] || role;
-}
-
-function schedulerAttention(task, roleMap) {
-  if (!task) return null;
-  if (task.column === 'blocked' || task.designState === 'blocked') {
-    return {
-      tone: 'error',
-      title: task.title || '未命名任务',
-      detail: String(task.blockedReason || '').trim() || '任务被阻塞',
-    };
-  }
-  if (task.kind === 'design' && task.column === 'design') {
-    if (task.designState === 'done' || task.designState === 'working') {
-      return null;
-    }
-    return {
-      tone: 'waiting',
-      title: task.title || '需求清单',
-      detail: '等待架构师接手',
-    };
-  }
-  if (task.column === 'finished') {
-    return {
-      tone: 'testing',
-      title: task.title || '未命名任务',
-      detail: task.testNodeId ? '测试员正在验证' : '等待测试员验证',
-    };
-  }
-  if (task.column === 'verified') {
-    return {
-      tone: 'success',
-      title: task.title || '未命名任务',
-      detail: '等待架构师合并',
-    };
-  }
-  return null;
-}
-
-function schedulerActiveDetail(task, roleMap) {
-  const role = schedulerRoleLabel(task, roleMap);
-  if (task.column === 'finished') {
-    return `${role}已完成 · ${task.testNodeId ? '测试员验证中' : '等待测试'}`;
-  }
-  if (task.column === 'verified') return `${role}已完成 · 等待合并`;
-  if (task.kind === 'design') return role;
-  return role;
-}
-
-function schedulerEventKind(step) {
-  const kind = String(step?.kind || '').trim();
-  if (kind) return kind;
-  const message = String(step?.message || '');
-  if (message.includes('Mission')) return 'dispatch';
-  if (message.includes('启动')) return 'startup';
-  if (message.includes('阻塞')) return 'blocked';
-  if (message.includes('报告')) return 'report';
-  return 'info';
-}
-
-function schedulerEventLabel(kind) {
-  if (kind === 'startup') return '启动';
-  return SCHEDULER_EVENT_LABELS[kind] || '事件';
-}
-
-function buildSchedulerContent(node, boardState, page) {
-  const payload = node.payload || {};
-  const roleMap = payload.roleMap || {};
-  const boardId =
-    boardState?.activeBoardId || (Array.isArray(payload.boardIds) ? payload.boardIds[0] : '');
-  const board =
-    boardState?.board ||
-    (Array.isArray(boardState?.iterations)
-      ? boardState.iterations.find((item) => item.id === boardId)
-      : null) ||
-    null;
-  const tasks = Array.isArray(boardState?.tasks) ? boardState.tasks : [];
-  const counts = schedulerCounts(tasks);
-  const goal = String(
-    board?.goal || payload.goals?.[boardId] || ''
-  ).trim();
-  const status = canvasSystemNodeStatus(node);
-  const lastScanAt = Number(payload.lastScanAt) || 0;
-  const hasMission = Boolean(
-    goal || (Array.isArray(payload.boardIds) && payload.boardIds.length > 0)
-  );
-  const engineerCount = Math.max(1, Number(payload.engineerCount) || 3);
-  const workerCount = Math.max(1, Number(payload.workerCount) || engineerCount - 1);
-  const attention = tasks
-    .map((task) => schedulerAttention(task, roleMap))
-    .filter(Boolean);
-  const activeTasks = tasks.filter((task) => {
-    if (task.kind === 'design') return task.designState === 'working';
-    return ['progress', 'finished', 'verified'].includes(task.column);
-  });
-  const events = (Array.isArray(payload.steps) ? payload.steps : [])
-    .filter(
-      (step) =>
-        step?.message &&
-        step.kind !== 'scan' &&
-        !String(step.message).startsWith('扫描 ')
-    )
-    .slice()
-    .sort((left, right) => (right.at || 0) - (left.at || 0))
-    .slice(0, 18);
-  const workTasks = tasks.filter((task) => task.kind !== 'design');
-  const done = counts.merged;
-  const total = tasks.length;
-  const totalWork = workTasks.length;
-  const progress =
-    totalWork > 0 ? Math.round((done / totalWork) * 100) : 0;
-  const stale =
-    status.tone === 'running' &&
-    lastScanAt > 0 &&
-    Date.now() - lastScanAt > 45_000;
-
-  const root = el('div', 'scheduler-dashboard');
-
-  const head = el('header', 'scheduler-head');
-  const headMain = el('div', 'scheduler-head-main');
-  headMain.append(el('div', 'scheduler-kicker', 'SCHEDULER'));
-  const titleRow = el('div', 'scheduler-title-row');
-  titleRow.append(el('h1', 'scheduler-title', '调度器'));
-  titleRow.append(
-    el('span', `scheduler-status ${status.tone}`, status.label)
-  );
-  headMain.append(titleRow);
-  const subline = el('div', 'scheduler-subline');
-  subline.append(
-    el(
-      'span',
-      '',
-      `1 架构师 · ${workerCount} 工程师 · WIP ${workerCount}`
-    ),
-    el('span', 'scheduler-sep', '·'),
-    el(
-      'span',
-      stale ? 'scheduler-health warn' : 'scheduler-health',
-      lastScanAt
-        ? `上次扫描 ${schedulerTimeAgo(lastScanAt)}`
-        : hasMission
-          ? '等待第一次扫描'
-          : '等待需求'
-    )
-  );
-  headMain.append(subline);
-  head.append(headMain);
-  if (node.status === 'running' || node.status === 'paused') {
-    const action = el(
-      'button',
-      'scheduler-action',
-      node.status === 'paused' ? '恢复调度' : '暂停调度'
-    );
-    action.type = 'button';
-    action.addEventListener('click', async () => {
-      action.disabled = true;
-      action.textContent = '处理中…';
-      const ok = await systemNodeAction(
-        node.id,
-        node.status === 'paused' ? 'resume' : 'pause'
-      );
-      if (ok && page?.isConnected) {
-        await refreshSchedulerPage(page);
-        return;
-      }
-      action.disabled = false;
-      action.textContent = node.status === 'paused' ? '恢复调度' : '暂停调度';
-    });
-    head.append(action);
-  }
-  root.append(head);
-
-  const summary = el('div', 'scheduler-summary');
-  for (const [label, value, tone] of [
-    ['任务', total, ''],
-    ['进行中', counts.progress, 'progress'],
-    ['需处理', attention.length, attention.length > 0 ? 'warn' : ''],
-    ['已合并', `${done}/${totalWork}`, done > 0 ? 'success' : ''],
-  ]) {
-    const stat = el('div', `scheduler-stat ${tone}`.trim());
-    stat.append(el('span', 'scheduler-stat-label', label));
-    stat.append(el('span', 'scheduler-stat-value', String(value)));
-    summary.append(stat);
-  }
-  root.append(summary);
-
-  const mission = el('section', 'scheduler-mission');
-  const missionHead = el('div', 'scheduler-section-head');
-  missionHead.append(el('span', 'scheduler-section-title', '当前 Mission'));
-  missionHead.append(
-    el(
-      'span',
-      'scheduler-section-note',
-      hasMission ? board?.label || '当前迭代' : '等待需求'
-    )
-  );
-  mission.append(missionHead);
-  mission.append(
-    el(
-      'div',
-      goal ? 'scheduler-mission-goal' : 'scheduler-mission-goal empty',
-      goal || '调度器已就绪，等待项目经理写入需求。'
-    )
-  );
-  const bar = el('div', 'scheduler-progress');
-  const fill = el('span', 'scheduler-progress-fill');
-  fill.style.width = `${progress}%`;
-  bar.append(fill);
-  mission.append(bar);
-  mission.append(
-    el('div', 'scheduler-mission-meta', `合并进度 ${progress}%`)
-  );
-  root.append(mission);
-
-  const pipeline = el('section', 'scheduler-pipeline');
-  for (const [key, label] of SCHEDULER_STAGES) {
-    const stage = el('div', `scheduler-stage ${key}`);
-    stage.append(el('span', 'scheduler-stage-count', String(counts[key])));
-    stage.append(el('span', 'scheduler-stage-label', label));
-    pipeline.append(stage);
-  }
-  root.append(pipeline);
-
-  const attentionSection = el('section', 'scheduler-section');
-  attentionSection.classList.toggle('is-empty', attention.length === 0);
-  const attentionHead = el('div', 'scheduler-section-head');
-  attentionHead.append(el('span', 'scheduler-section-title', '需要关注'));
-  attentionHead.append(
-    el('span', 'scheduler-section-note', String(attention.length))
-  );
-  attentionSection.append(attentionHead);
-  if (attention.length === 0) {
-    attentionSection.append(
-      el('div', 'scheduler-empty-row', '当前没有阻塞或待处理的任务')
-    );
-  } else {
-    for (const item of attention.slice(0, 6)) {
-      const row = el('div', `scheduler-attention-row ${item.tone}`);
-      row.append(el('span', `scheduler-tone-dot ${item.tone}`));
-      const body = el('div', 'scheduler-attention-body');
-      body.append(el('div', 'scheduler-attention-title', item.title));
-      body.append(el('div', 'scheduler-attention-detail', item.detail));
-      row.append(body);
-      attentionSection.append(row);
-    }
-  }
-  root.append(attentionSection);
-
-  const activeSection = el('section', 'scheduler-section');
-  activeSection.classList.toggle('is-empty', activeTasks.length === 0);
-  const activeHead = el('div', 'scheduler-section-head');
-  activeHead.append(el('span', 'scheduler-section-title', '执行中的任务'));
-  activeHead.append(
-    el('span', 'scheduler-section-note', String(activeTasks.length))
-  );
-  activeSection.append(activeHead);
-  if (activeTasks.length === 0) {
-    activeSection.append(
-      el('div', 'scheduler-empty-row', '当前没有执行中的任务')
-    );
-  } else {
-    for (const task of activeTasks.slice(0, 8)) {
-      const stage = schedulerTaskStage(task);
-      const row = el('div', 'scheduler-task-row');
-      const stageNode = el(
-        'span',
-        `scheduler-task-stage ${stage}`,
-        SCHEDULER_STAGES.find(([key]) => key === stage)?.[1] || stage
-      );
-      const body = el('div', 'scheduler-task-body');
-      body.append(el('div', 'scheduler-task-title', task.title || '未命名任务'));
-      body.append(
-        el('div', 'scheduler-task-meta', schedulerActiveDetail(task, roleMap))
-      );
-      row.append(stageNode, body);
-      activeSection.append(row);
-    }
-  }
-  root.append(activeSection);
-
-  const activitySection = el('section', 'scheduler-activity');
-  const activityHead = el('div', 'scheduler-section-head');
-  activityHead.append(el('span', 'scheduler-section-title', '调度记录'));
-  activityHead.append(
-    el('span', 'scheduler-section-note', String(events.length))
-  );
-  activitySection.append(activityHead);
-  if (events.length === 0) {
-    activitySection.append(
-      el('div', 'scheduler-empty-row', '暂无可展示的调度事件')
-    );
-  } else {
-    for (const step of events) {
-      const kind = schedulerEventKind(step);
-      const row = el('div', 'scheduler-event');
-      row.append(
-        el('span', 'scheduler-event-time', schedulerClock(step.at)),
-        el('span', `scheduler-event-dot ${kind}`),
-        el(
-          'span',
-          'scheduler-event-message',
-          String(step.message || '')
-        ),
-        el('span', 'scheduler-event-meta', schedulerEventLabel(kind))
-      );
-      activitySection.append(row);
-    }
-  }
-  root.append(activitySection);
-  return root;
-}
-
-function buildSchedulerPage(node) {
-  const page = el('div', 'scheduler-page');
-  page.dataset.nodeId = node.id;
-  page.append(el('div', 'scheduler-loading', '正在读取调度状态…'));
-  void refreshSchedulerPage(page);
-  return page;
-}
-
-async function refreshSchedulerPage(page) {
-  if (!page) return;
-  const nodeId = page.dataset.nodeId;
-  const request = (Number(page.dataset.request) || 0) + 1;
-  page.dataset.request = String(request);
-  const scrollTop = page.scrollTop;
-  try {
-    const data = await requestJson(
-      `/api/system-nodes/${encodeURIComponent(nodeId)}`
-    );
-    const node = data?.node;
-    if (!node || node.type !== 'orchestrator') return;
-    if (!page.isConnected || page.dataset.request !== String(request)) return;
-    page.replaceChildren(buildSchedulerContent(node, null, page));
-    page.scrollTop = scrollTop;
-  } catch (error) {
-    console.error('refresh scheduler failed', error);
-    if (page.childElementCount === 0) {
-      page.append(el('div', 'scheduler-error', '调度状态读取失败'));
-    }
-  }
 }
 
 function buildQuestionnaireCard(node) {
@@ -1300,40 +817,6 @@ function buildSystemNodeCard(node, options = {}) {
   if (node.type === 'questionnaire') {
     return buildQuestionnaireCard(node);
   }
-  if (node.type === 'orchestrator') {
-    const page = el('div', 'system-node-modal orchestrator-log-page');
-    page.append(buildSchedulerPage(node));
-    return page;
-  }
-  if (node.type === 'report') {
-    const reportCard = el(
-      'div',
-      'system-node-modal system-node-report-page'
-    );
-    const reportHead = el('header', 'system-node-report-head');
-    reportHead.append(
-      el('h1', 'system-node-report-title', canvasReportTitle(node))
-    );
-    const subtitle = canvasReportSubtitle(node);
-    if (subtitle) {
-      reportHead.append(
-        el('div', 'system-node-report-subtitle', subtitle)
-      );
-    }
-    reportCard.append(reportHead);
-    const reportBody = el(
-      'div',
-      'system-node-report system-node-report-rendered system-node-report-body'
-    );
-    const markdown = canvasReportMarkdown(node.payload?.reportMarkdown);
-    if (typeof window.renderMarkdownContent === 'function') {
-      window.renderMarkdownContent(reportBody, markdown);
-    } else {
-      reportBody.textContent = markdown;
-    }
-    reportCard.append(reportBody);
-    return reportCard;
-  }
   if (node.type === 'background') {
     const page = el('div', 'system-node-modal system-node-background');
     const jobs = (node.payload?.jobs || []).filter(
@@ -1404,7 +887,6 @@ function buildSystemNodeCard(node, options = {}) {
   const status = canvasSystemNodeStatus(node);
   const meta = el('div', 'system-node-modal-meta');
   meta.append(el('span', `system-node-state ${status.tone}`, status.label));
-  if (node.missionId) meta.append(el('span', '', `Mission ${node.missionId}`));
   card.append(meta);
   const steps = systemNodeSteps(node);
   if (steps) card.append(steps);
@@ -1509,13 +991,6 @@ function closeSystemNodeWindow() {
   document.querySelector('.system-node-page')?.remove();
 }
 
-async function refreshOrchestratorLogPage(nodeId) {
-  const page = document.querySelector(
-    '.system-node-page.orchestrator-log-page .scheduler-page'
-  );
-  if (!page || page.dataset.nodeId !== nodeId) return;
-  await refreshSchedulerPage(page);
-}
 
 function openSystemNodeWindow(nodeId) {
   const id = String(nodeId || '').trim();
@@ -1548,8 +1023,6 @@ async function openSystemNodePage(nodeId) {
   if (!node) return;
   document.querySelector('.system-node-page')?.remove();
   const pageClass = ['system-node-page'];
-  if (node.type === 'report') pageClass.push('report-page');
-  if (node.type === 'orchestrator') pageClass.push('orchestrator-log-page');
   if (node.type === 'questionnaire') pageClass.push('questionnaire-page');
   if (node.type === 'background') pageClass.push('background-page');
   const page = el('div', pageClass.join(' '));
@@ -1595,9 +1068,7 @@ function buildCanvasSystemNode(node) {
     `canvas-system-node type-${node.type} status-${node.status}`
   );
   article.dataset.nodeId = node.id;
-  const compact =
-    canvasWorkspaceMode() &&
-    (node.type === 'orchestrator' || node.type === 'background');
+  const compact = canvasWorkspaceMode() && node.type === 'background';
   const head = el('header', 'canvas-management-card-head');
   if (!compact) {
     const icon = el('span', 'canvas-management-card-icon');
@@ -1610,8 +1081,7 @@ function buildCanvasSystemNode(node) {
     el('span', 'canvas-management-card-title', node.title || canvasSystemNodeType(node))
   );
   article.append(head);
-  const titleOnly = node.type === 'orchestrator';
-  if (!compact && !titleOnly) {
+  if (!compact) {
     const status = canvasSystemNodeStatus(node);
     const summary = canvasSystemNodeSummary(node);
     const subtitle = [status.label, summary].filter(Boolean).join(' · ');
@@ -1654,44 +1124,6 @@ function openSystemNodeMenu(node, x, y) {
       action: () => openSystemNodeWindow(node.id),
     },
   ];
-  if (node.type === 'orchestrator') {
-    items.push({
-      label: node.status === 'paused' ? '恢复调度器' : '暂停调度器',
-      icon: ACTION_ICONS.settings,
-      action: () =>
-        void systemNodeAction(
-          node.id,
-          node.status === 'paused' ? 'resume' : 'pause'
-        ),
-    });
-    items.push({
-      label: '关闭调度器',
-      icon: ACTION_ICONS.close,
-      danger: true,
-      confirm: true,
-      action: () => void systemNodeAction(node.id, 'close'),
-    });
-  } else if (node.type === 'report') {
-    if (node.status === 'ready') {
-      items.push({
-        label: '标记已读',
-        icon: ACTION_ICONS.archive,
-        action: () => void systemNodeAction(node.id, 'read'),
-      });
-    }
-    items.push({
-      label: '归档报告',
-      icon: ACTION_ICONS.archive,
-      action: () => void systemNodeAction(node.id, 'archive'),
-    });
-    items.push({
-      label: '删除报告',
-      icon: ACTION_ICONS.trash,
-      danger: true,
-      confirm: true,
-      action: () => void systemNodeAction(node.id, 'delete'),
-    });
-  }
   openActionMenu({ x, y, items });
 }
 
@@ -1703,11 +1135,9 @@ function openSystemNodeMenuById(nodeId, x, y) {
 
 function canvasSystemNodesFor(managerId) {
   const order = {
-    orchestrator: 1,
-    report: 2,
-    approval: 3,
-    questionnaire: 4,
-    background: 5,
+    background: 1,
+    approval: 2,
+    questionnaire: 3,
   };
   return canvasState.systemNodes
     .filter((node) => node.managerId === managerId)
@@ -1724,14 +1154,12 @@ function canvasSystemNodesFor(managerId) {
 
 function managerGroupColumns(manager, team, systemNodes) {
   const order = {
-    orchestrator: 1,
-    background: 2,
-    report: 3,
-    approval: 4,
-    questionnaire: 5,
+    background: 1,
+    approval: 2,
+    questionnaire: 3,
   };
-  const leftTypes = new Set(['orchestrator', 'background']);
-  const rightTypes = new Set(['report', 'approval', 'questionnaire']);
+  const leftTypes = new Set(['background']);
+  const rightTypes = new Set(['approval', 'questionnaire']);
   const byOrder = (left, right) =>
     (order[left.type] ?? 9) - (order[right.type] ?? 9) ||
     (left.createdAt || 0) - (right.createdAt || 0);
@@ -6328,8 +5756,6 @@ function canvasSystemNodeDisplayKey(node) {
     node?.type,
     node?.status,
     node?.title,
-    payload.boardLabel || '',
-    payload.counts ? JSON.stringify(payload.counts) : '',
     payload.running ?? '',
     jobs,
     payload.reportState || '',
@@ -6626,15 +6052,6 @@ function scheduleSystemNodesRefresh() {
   if (canvasState.systemNodesTimer) return;
   canvasState.systemNodesTimer = setTimeout(() => {
     canvasState.systemNodesTimer = null;
-    if (state.systemNodeWindow) {
-      const page = document.querySelector(
-        '.system-node-page.orchestrator-log-page'
-      );
-      if (page?.dataset.nodeId) {
-        void refreshOrchestratorLogPage(page.dataset.nodeId);
-      }
-      return;
-    }
     if (!canvasOverlayOpen()) return;
     if (canvasWorkspaceMode()) {
       const manager = canvasState.workspaceContext?.manager;

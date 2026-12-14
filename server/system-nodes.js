@@ -44,7 +44,6 @@ function createSystemNodeService({
       type: input.type,
       status: input.status || 'idle',
       title: input.title || input.type,
-      missionId: input.missionId || null,
       taskId: input.taskId || null,
       sessionId: input.sessionId || null,
       payload: input.payload || {},
@@ -424,7 +423,7 @@ function createSystemNodeService({
 
   function removeLegacyNodes() {
     for (const node of store.listSystemNodes()) {
-      if (!['agile', 'orchestrator'].includes(node.type)) {
+      if (!['agile', 'orchestrator', 'report'].includes(node.type)) {
         continue;
       }
       try {

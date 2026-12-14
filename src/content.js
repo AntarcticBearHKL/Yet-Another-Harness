@@ -550,7 +550,6 @@ const HTML_BASE_STYLE = `<style>
 @font-face { font-family: "Alibaba PuHuiTi 3"; src: url("/assets/fonts/AlibabaPuHuiTi-3-65-Medium.woff2") format("woff2"); font-style: normal; font-weight: 500; font-display: swap; }
 @font-face { font-family: "Alibaba PuHuiTi 3"; src: url("/assets/fonts/AlibabaPuHuiTi-3-75-SemiBold.woff2") format("woff2"); font-style: normal; font-weight: 600; font-display: swap; }
 @font-face { font-family: "Alibaba PuHuiTi 3"; src: url("/assets/fonts/AlibabaPuHuiTi-3-85-Bold.woff2") format("woff2"); font-style: normal; font-weight: 700; font-display: swap; }
-@font-face { font-family: "Alibaba PuHuiTi 3"; src: url("/assets/fonts/AlibabaPuHuiTi-3-95-ExtraBold.woff2") format("woff2"); font-style: normal; font-weight: 800; font-display: swap; }
 :root {
   color-scheme: light;
   --background: #fbf6ef;

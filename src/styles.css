@@ -34,15 +34,6 @@
   font-display: swap;
 }
 
-@font-face {
-  font-family: "Alibaba PuHuiTi 3";
-  src: url("../assets/fonts/AlibabaPuHuiTi-3-95-ExtraBold.woff2")
-    format("woff2");
-  font-style: normal;
-  font-weight: 800;
-  font-display: swap;
-}
-
 [hidden] {
   display: none !important;
 }
@@ -5893,7 +5884,7 @@ body.maximized .mcp {
   flex: none;
   color: var(--accent);
   font-size: 9.5px;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: 0.1em;
 }
 
@@ -5998,7 +5989,7 @@ body.maximized .mcp {
 .goal-check-title {
   color: var(--text-soft);
   font-size: 10px;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: 0.1em;
 }
 
@@ -6132,7 +6123,7 @@ body.maximized .mcp {
 .compact-title {
   color: var(--text-soft);
   font-size: 10px;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: 0.1em;
 }
 

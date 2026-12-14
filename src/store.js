@@ -600,7 +600,6 @@ CREATE TABLE IF NOT EXISTS system_nodes (
   type TEXT NOT NULL,
   status TEXT NOT NULL,
   title TEXT NOT NULL,
-  mission_id TEXT,
   task_id TEXT,
   session_id TEXT,
   payload TEXT NOT NULL,
@@ -2624,7 +2623,6 @@ function normalizeSystemNode(row) {
     type: String(row.type || ''),
     status: String(row.status || ''),
     title: String(row.title || ''),
-    missionId: row.mission_id ? String(row.mission_id) : null,
     taskId: row.task_id ? String(row.task_id) : null,
     sessionId: row.session_id ? String(row.session_id) : null,
     payload: payload && typeof payload === 'object' ? payload : {},
@@ -2646,8 +2644,8 @@ function createSystemNode(node) {
   openDb()
     .prepare(
       `INSERT INTO system_nodes
-       (id, manager_id, type, status, title, mission_id, task_id, session_id, payload, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+       (id, manager_id, type, status, title, task_id, session_id, payload, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .run(
       id,
@@ -2655,7 +2653,6 @@ function createSystemNode(node) {
       type,
       String(source.status || 'idle'),
       String(source.title || type).slice(0, 300),
-      source.missionId ? String(source.missionId) : null,
       source.taskId ? String(source.taskId) : null,
       source.sessionId ? String(source.sessionId) : null,
       JSON.stringify(source.payload && typeof source.payload === 'object' ? source.payload : {}),
@@ -2701,12 +2698,6 @@ function updateSystemNode(id, patch = {}) {
       source.title === undefined
         ? current.title
         : String(source.title).slice(0, 300),
-    missionId:
-      source.missionId === undefined
-        ? current.missionId
-        : source.missionId
-          ? String(source.missionId)
-          : null,
     taskId:
       source.taskId === undefined
         ? current.taskId
@@ -2729,13 +2720,12 @@ function updateSystemNode(id, patch = {}) {
   openDb()
     .prepare(
       `UPDATE system_nodes
-       SET status = ?, title = ?, mission_id = ?, task_id = ?, session_id = ?, payload = ?, updated_at = ?
+       SET status = ?, title = ?, task_id = ?, session_id = ?, payload = ?, updated_at = ?
        WHERE id = ?`
     )
     .run(
       next.status,
       next.title,
-      next.missionId,
       next.taskId,
       next.sessionId,
       JSON.stringify(next.payload),
