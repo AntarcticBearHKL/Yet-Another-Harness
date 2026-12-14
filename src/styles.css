@@ -77,6 +77,32 @@
   --font: "Alibaba PuHuiTi 3", "Alibaba PuHuiTi", "PingFang SC",
     "Microsoft YaHei", "Segoe UI", system-ui, -apple-system, sans-serif;
 
+  /* unified text hierarchy: page title / card title / content / subtitle */
+  --type-page-size: 22px;
+  --type-page-weight: 700;
+  --type-page-color: var(--text);
+  --type-page-line: 1.25;
+
+  --type-title-size: 16px;
+  --type-title-weight: 400;
+  --type-title-color: var(--text);
+  --type-title-line: 1.25;
+
+  --type-body-size: 13px;
+  --type-body-weight: 400;
+  --type-body-color: var(--dim);
+  --type-body-line: 1.45;
+
+  --type-sub-size: 10.5px;
+  --type-sub-weight: 400;
+  --type-sub-color: var(--faint);
+  --type-sub-line: 1.3;
+
+  --type-label-size: 10px;
+  --type-label-weight: 600;
+  --type-label-color: var(--faint);
+  --type-label-line: 1.2;
+
   /* unified surfaces and spacing */
   --radius-panel: 12px;
   --radius-menu: 14px;
