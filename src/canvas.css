@@ -2358,7 +2358,7 @@ body.workspace-home .workspace-main {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin: 16px 0 2px;
+  margin: 8px 0;
   color: var(--type-label-color);
   font-size: 13px;
   font-weight: 600;
