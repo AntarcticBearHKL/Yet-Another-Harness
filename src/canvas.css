@@ -2678,29 +2678,13 @@ body.workspace-home .workspace-main {
   box-sizing: border-box;
 }
 
-.workspace-knowledge-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex: none;
-}
 
-.workspace-knowledge-title-wrap {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-}
 
 .workspace-knowledge-count {
   color: var(--faint);
   font-size: 11px;
 }
 
-.workspace-knowledge-actions {
-  display: flex;
-  gap: 6px;
-}
 
 .workspace-knowledge-button {
   height: 28px;
@@ -2729,81 +2713,14 @@ body.workspace-home .workspace-main {
   color: #b04a3c;
 }
 
-.workspace-knowledge-layout {
-  display: grid;
-  flex: 1;
-  grid-template-columns: 220px minmax(0, 1fr);
-  gap: 12px;
-  min-height: 0;
-}
 
-.workspace-knowledge-list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-height: 0;
-  padding: 6px;
-  overflow-y: auto;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--surface-card);
-}
 
-.workspace-knowledge-key {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  width: 100%;
-  padding: 8px 9px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
 
-.workspace-knowledge-key:hover {
-  background: rgba(74, 54, 40, 0.04);
-}
 
-.workspace-knowledge-key.active {
-  background: rgba(185, 111, 61, 0.11);
-  color: var(--accent-deep);
-}
 
-.workspace-knowledge-key-name {
-  overflow: hidden;
-  color: var(--type-title-color);
-  font-size: var(--type-title-size);
-  font-weight: var(--type-title-weight);
-  line-height: var(--type-title-line);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 
-.workspace-knowledge-key-preview {
-  overflow: hidden;
-  color: var(--type-sub-color);
-  font-size: var(--type-sub-size);
-  font-weight: var(--type-sub-weight);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 
-.workspace-knowledge-editor {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-height: 0;
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--surface-card);
-}
 
-.workspace-knowledge-key-input,
 .workspace-knowledge-value-input {
   width: 100%;
   box-sizing: border-box;
@@ -2817,7 +2734,6 @@ body.workspace-home .workspace-main {
   outline: none;
 }
 
-.workspace-knowledge-key-input:focus,
 .workspace-knowledge-value-input:focus {
   border-color: rgba(185, 111, 61, 0.5);
 }
@@ -2830,194 +2746,35 @@ body.workspace-home .workspace-main {
   resize: vertical;
 }
 
-.workspace-knowledge-editor-foot {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
 
-.workspace-knowledge-editor-foot .hidden {
-  display: none;
-}
 
-.workspace-knowledge-status {
-  flex: 1;
-  color: var(--type-sub-color);
-  font-size: var(--type-sub-size);
-  font-weight: var(--type-sub-weight);
-}
 
-.workspace-knowledge-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex: none;
-}
 
-.workspace-knowledge-search {
-  width: 240px;
-  height: 30px;
-  box-sizing: border-box;
-  padding: 0 10px;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: var(--surface-card);
-  color: var(--text);
-  font: inherit;
-  font-size: 12px;
-  outline: none;
-}
 
-.workspace-knowledge-search:focus {
-  border-color: rgba(185, 111, 61, 0.5);
-}
 
-.workspace-knowledge-search-note {
-  color: var(--type-sub-color);
-  font-size: var(--type-sub-size);
-  font-weight: var(--type-sub-weight);
-}
 
-.workspace-knowledge-group {
-  padding: 9px 8px 3px;
-  color: var(--type-label-color);
-  font-size: var(--type-label-size);
-  font-weight: var(--type-label-weight);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-}
 
-.workspace-knowledge-key-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex: none;
-}
 
-.workspace-knowledge-key-meta {
-  flex: none;
-  color: var(--faint);
-  font-size: 10.5px;
-}
 
-.workspace-knowledge-body {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-height: 0;
-  overflow: auto;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: rgba(255, 252, 247, 0.45);
-}
 
-.workspace-knowledge-tree {
-  padding: 10px 12px;
-  font-family: var(--mono);
-  font-size: 11.5px;
-  line-height: 1.65;
-}
 
-.workspace-knowledge-node {
-  padding-left: 2px;
-}
 
-.workspace-knowledge-node > summary {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  padding: 1px 4px;
-  border-radius: 5px;
-  color: var(--text);
-  cursor: pointer;
-  list-style: none;
-}
 
-.workspace-knowledge-node > summary::-webkit-details-marker {
-  display: none;
-}
 
-.workspace-knowledge-node > summary::before {
-  content: '▸';
-  color: var(--faint);
-  font-size: 9px;
-}
 
-.workspace-knowledge-node[open] > summary::before {
-  content: '▾';
-}
 
-.workspace-knowledge-node > summary:hover {
-  background: rgba(74, 54, 40, 0.045);
-}
 
-.workspace-knowledge-node-key {
-  color: var(--accent-deep);
-}
 
-.workspace-knowledge-node-count {
-  color: var(--faint);
-  font-size: 10px;
-}
 
-.workspace-knowledge-children {
-  margin-left: 12px;
-  padding-left: 10px;
-  border-left: 1px solid rgba(74, 54, 40, 0.09);
-}
 
-.workspace-knowledge-leaf {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  padding: 1px 4px;
-  border-radius: 5px;
-}
 
-.workspace-knowledge-leaf:hover {
-  background: rgba(74, 54, 40, 0.035);
-}
 
-.workspace-knowledge-leaf-key {
-  flex: none;
-  color: var(--dim);
-}
 
-.workspace-knowledge-leaf-value {
-  overflow-wrap: anywhere;
-  color: var(--text);
-  white-space: pre-wrap;
-}
 
-.workspace-knowledge-leaf-value.string {
-  color: #7a5b3f;
-}
 
-.workspace-knowledge-leaf-value.number {
-  color: #3f6f8a;
-}
 
-.workspace-knowledge-leaf-value.boolean,
-.workspace-knowledge-leaf-value.null {
-  color: #9a6a3a;
-}
 
-.workspace-knowledge-more {
-  padding: 4px;
-  color: var(--faint);
-  font-size: 10px;
-}
 
-.workspace-knowledge-text {
-  margin: 0;
-  padding: 12px;
-  color: var(--text);
-  font-family: var(--mono);
-  font-size: 11.5px;
-  line-height: 1.6;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
 
 .workspace-knowledge-pager {
   display: flex;
@@ -3046,13 +2803,7 @@ body.workspace-home .workspace-main {
   overflow: hidden;
 }
 
-.workspace-knowledge-page .workspace-knowledge-layout {
-  min-height: 0;
-}
 
-.workspace-knowledge-page .workspace-knowledge-editor {
-  min-height: 0;
-}
 
 .workspace-knowledge-page .workspace-knowledge-value-input {
   flex: 1;
@@ -3087,25 +2838,8 @@ body.workspace-home .workspace-main {
   display: none;
 }
 
-.workspace-home-overview-head {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  padding: 0 30px 6px 2px;
-}
 
-.workspace-home-section-title {
-  color: var(--type-label-color);
-  font-size: var(--type-label-size);
-  font-weight: var(--type-label-weight);
-  letter-spacing: 0.04em;
-}
 
-.workspace-home-section-note {
-  color: var(--type-sub-color);
-  font-size: var(--type-sub-size);
-  font-weight: var(--type-sub-weight);
-}
 
 .workspace-home-ticketbar {
   display: flex;
@@ -3190,13 +2924,6 @@ body.workspace-home .workspace-main {
   white-space: nowrap;
 }
 
-.workspace-home-ticketbar-progress {
-  flex: none;
-  color: var(--type-sub-color);
-  font-size: var(--type-sub-size);
-  font-weight: var(--type-sub-weight);
-  font-variant-numeric: tabular-nums;
-}
 
 .workspace-home-ticket-switcher {
   flex: none;
@@ -3921,95 +3648,18 @@ body.workspace-home .workspace-main {
   font-size: 10px;
 }
 
-.workspace-question-record {
-  border-bottom: 1px solid rgba(74, 54, 40, 0.08);
-}
 
-.workspace-question-record > summary {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  padding: 10px 0;
-  cursor: pointer;
-  list-style: none;
-}
 
-.workspace-question-record > summary::-webkit-details-marker {
-  display: none;
-}
 
-.workspace-question-record[open] > summary {
-  background: transparent;
-}
 
-.workspace-question-record-title {
-  overflow: hidden;
-  color: var(--type-title-color);
-  font-size: var(--type-title-size);
-  font-weight: var(--type-title-weight);
-  line-height: var(--type-title-line);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 
-.workspace-question-record-purpose {
-  overflow: hidden;
-  color: var(--type-body-color);
-  font-size: var(--type-body-size);
-  font-weight: var(--type-body-weight);
-  line-height: var(--type-body-line);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 
-.workspace-question-record-foot {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-}
 
-.workspace-question-record-label {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  color: var(--type-sub-color);
-  font-size: var(--type-sub-size);
-  font-weight: 600;
-  letter-spacing: 0.05em;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 
-.workspace-question-record-read {
-  flex: none;
-  font-size: var(--type-sub-size);
-  font-weight: 600;
-  letter-spacing: 0.03em;
-}
 
-.workspace-question-record-read.is-unread {
-  color: #a34f2f;
-}
 
-.workspace-question-record-read.is-read {
-  color: #33644a;
-}
 
-.workspace-question-record-time {
-  flex: none;
-  color: var(--type-sub-color);
-  font-size: var(--type-sub-size);
-  font-weight: var(--type-sub-weight);
-}
 
-.workspace-question-record-body {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  padding: 2px 12px 10px 20px;
-  background: rgba(185, 111, 61, 0.035);
-}
 
 .workspace-question-record-item {
   display: flex;
@@ -4031,11 +3681,6 @@ body.workspace-home .workspace-main {
   line-height: var(--type-body-line);
 }
 
-.workspace-question-record-source {
-  color: var(--type-sub-color);
-  font-size: var(--type-sub-size);
-  font-weight: var(--type-sub-weight);
-}
 
 .workspace-question-record-empty {
   color: var(--type-sub-color);
@@ -4077,14 +3722,7 @@ body.workspace-home .workspace-main {
   line-height: var(--type-title-line);
 }
 
-.workspace-knowledge-page .workspace-knowledge-layout {
-  flex: 1;
-}
 
-.workspace-knowledge-page .workspace-knowledge-list,
-.workspace-knowledge-page .workspace-knowledge-editor {
-  height: 100%;
-}
 
 .workspace-knowledge-topbar {
   display: flex;

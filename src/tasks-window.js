@@ -490,10 +490,12 @@ function filteredTasks() {
   return tasks.filter((task) =>
     [
       task.title,
+      task.promptPreview,
       task.ticketKey,
       task.ticketTitle,
       task.agentName,
       task.agentId,
+      task.model,
       statusLabel(task.status),
       task.status,
     ]
@@ -560,6 +562,62 @@ function leaveTaskDetail() {
   document.getElementById('tasks-search')?.focus();
 }
 
+function renderTaskDivider(label) {
+  const divider = el('div', 'tickets-archive-divider tasks-done-divider');
+  divider.append(el('span', 'tickets-archive-divider-label', label));
+  return divider;
+}
+
+function renderTaskRow(task) {
+  const row = el('button', 'ticket-row');
+  row.type = 'button';
+  const main = el('div', 'ticket-row-main');
+  main.append(el('div', 'ticket-row-title', task.title || '任务'));
+
+  const execution = String(task.promptPreview || task.prompt || '').trim();
+  if (execution) {
+    main.append(el('div', 'ticket-row-task', execution));
+  }
+
+  const foot = el('div', 'ticket-row-foot');
+  foot.append(
+    el(
+      'span',
+      `ticket-status tone-${statusTone(task.status)}`,
+      statusLabel(task.status)
+    )
+  );
+  foot.append(
+    el('span', 'ticket-row-sub', `工单：${task.ticketTitle || '未关联工单'}`)
+  );
+  foot.append(
+    el('span', 'ticket-row-sub', `模型：${task.model || '—'}`)
+  );
+  const published = dateText(task.createdAt || task.updatedAt);
+  if (published) {
+    foot.append(el('span', 'ticket-row-time', `发布 ${published}`));
+  }
+  main.append(foot);
+
+  row.append(main);
+  row.addEventListener('click', () => {
+    try {
+      if (
+        window.parent &&
+        window.parent !== window &&
+        typeof window.parent.yahOpenTask === 'function'
+      ) {
+        window.parent.yahOpenTask(task.id);
+        return;
+      }
+    } catch {
+      /* ignore cross-window access */
+    }
+    openTaskDetail(task.id);
+  });
+  return row;
+}
+
 function renderTaskList() {
   const host = document.getElementById('tasks-list');
   const empty = document.getElementById('tasks-empty');
@@ -576,63 +634,14 @@ function renderTaskList() {
     return;
   }
   empty?.classList.add('hidden');
-  for (const task of items) {
-    const row = el('button', 'ticket-row');
-    row.type = 'button';
-    const main = el('div', 'ticket-row-main');
-    const head = el('div', 'ticket-row-head');
-    head.append(el('span', 'ticket-row-key', task.ticketKey || 'TASK'));
-    head.append(el('span', 'ticket-row-title', task.title || '任务'));
-    head.append(
-      el(
-        'span',
-        `ticket-status tone-${statusTone(task.status)}`,
-        statusLabel(task.status)
-      )
-    );
-    main.append(head);
-    const meta = el('div', 'ticket-row-meta');
-    meta.append(
-      el(
-        'span',
-        'ticket-row-sub',
-        task.ticketTitle || task.ticketKey || '未关联工单'
-      )
-    );
-    meta.append(
-      el(
-        'span',
-        'ticket-row-sub',
-        `Agent：${task.agentName || task.agentId || '未分配'}`
-      )
-    );
-    meta.append(
-      el('span', 'ticket-row-sub', `${Number(task.runs) || 0} 轮对话`)
-    );
-    if (task.updatedAt) {
-      meta.append(
-        el('span', 'ticket-row-sub', `更新 ${dateText(task.updatedAt)}`)
-      );
-    }
-    main.append(meta);
-    row.append(main);
-    row.addEventListener('click', () => {
-      try {
-        if (
-          window.parent &&
-          window.parent !== window &&
-          typeof window.parent.yahOpenTask === 'function'
-        ) {
-          window.parent.yahOpenTask(task.id);
-          return;
-        }
-      } catch {
-        /* ignore cross-window access */
-      }
-      openTaskDetail(task.id);
-    });
-    host.append(row);
+
+  const active = items.filter((task) => task.status !== 'done');
+  const completed = items.filter((task) => task.status === 'done');
+  for (const task of active) host.append(renderTaskRow(task));
+  if (completed.length > 0) {
+    host.append(renderTaskDivider('已完成'));
   }
+  for (const task of completed) host.append(renderTaskRow(task));
 }
 
 function markdownInto(host, value) {
@@ -1047,10 +1056,14 @@ async function loadTasks() {
         task.id,
         task.status,
         task.updatedAt,
+        task.createdAt,
         task.title,
+        task.promptPreview,
         task.result,
         task.runs,
         task.agentName,
+        task.model,
+        task.ticketTitle,
       ])
     );
     if (signature !== listSignature) {

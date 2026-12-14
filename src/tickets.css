@@ -1,6 +1,5 @@
 :root {
   --window-inset: 0px;
-  --ticket-gap: 14px;
 }
 
 html,
@@ -99,16 +98,6 @@ body.embed-ticket-window .ticket-tabs {
   overflow: hidden;
 }
 
-.tickets-top,
-.ticket-top {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 24px;
-  flex: none;
-  padding-bottom: 16px;
-  border-bottom: 1px solid var(--line);
-}
 
 .tickets-kicker {
   color: var(--type-label-color);
@@ -118,16 +107,7 @@ body.embed-ticket-window .ticket-tabs {
   text-transform: uppercase;
 }
 
-.tickets-top h1,
-.ticket-top h1 {
-  margin: 6px 0 4px;
-  color: var(--type-page-color);
-  font-size: var(--type-page-size);
-  font-weight: var(--type-page-weight);
-  line-height: var(--type-page-line);
-}
 
-.tickets-subtitle,
 .ticket-meta {
   color: var(--type-body-color);
   font-size: var(--type-body-size);
@@ -135,24 +115,8 @@ body.embed-ticket-window .ticket-tabs {
   line-height: var(--type-body-line);
 }
 
-.tickets-top-actions,
-.ticket-top-side {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex: none;
-}
 
-.ticket-top-side {
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 10px;
-}
 
-.ticket-top-buttons {
-  display: flex;
-  gap: 8px;
-}
 
 .tickets-summary {
   color: var(--type-sub-color);
@@ -199,51 +163,13 @@ body.embed-ticket-window .ticket-tabs {
 
 /* ------------------------------ manager ---------------------------- */
 
-.tickets-stats {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 10px;
-  padding: 18px 0 16px;
-}
 
-.tickets-stat {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 12px 14px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--card);
-}
 
-.tickets-stat-value {
-  color: var(--text);
-  font-size: 22px;
-  font-weight: 700;
-  line-height: 1;
-}
 
-.tickets-stat-label {
-  color: var(--type-sub-color);
-  font-size: var(--type-sub-size);
-  font-weight: var(--type-sub-weight);
-}
 
-.tickets-stat.tone-active .tickets-stat-value {
-  color: var(--accent-deep);
-}
 
-.tickets-stat.tone-review .tickets-stat-value {
-  color: #8a6a2f;
-}
 
-.tickets-stat.tone-done .tickets-stat-value {
-  color: #3f7358;
-}
 
-.tickets-stat.tone-error .tickets-stat-value {
-  color: #a44b3e;
-}
 
 .tickets-list {
   display: flex;
@@ -349,17 +275,9 @@ body.embed-ticket-window .ticket-tabs {
   line-height: var(--type-sub-line);
 }
 
-.ticket-row-alert {
-  color: #8a6a2f;
-}
 
-.ticket-row-progress {
-  flex: none;
-  color: var(--type-body-color);
-  font-size: var(--type-body-size);
-  font-weight: var(--type-body-weight);
-  font-variant-numeric: tabular-nums;
-}
+
+
 
 .ticket-status {
   flex: none;
@@ -402,27 +320,8 @@ body.embed-ticket-window .ticket-tabs {
 
 /* ------------------------------ detail header ---------------------- */
 
-.ticket-progress-wrap {
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
 
-.ticket-progress-head {
-  display: flex;
-  justify-content: space-between;
-  color: var(--type-label-color);
-  font-size: var(--type-label-size);
-  font-weight: var(--type-label-weight);
-}
 
-.ticket-progress {
-  overflow: hidden;
-  height: 6px;
-  border-radius: 999px;
-  background: rgba(74, 54, 40, 0.08);
-}
 
 .ticket-overview-head {
   display: flex;
@@ -494,10 +393,6 @@ body.embed-ticket-window .ticket-tabs {
   gap: 10px;
 }
 
-.ticket-overview-progress {
-  width: min(440px, 100%);
-  margin-top: 4px;
-}
 
 @media (max-width: 720px) {
   .ticket-overview-head {
@@ -508,18 +403,7 @@ body.embed-ticket-window .ticket-tabs {
   }
 }
 
-.ticket-progress > span {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: linear-gradient(90deg, var(--accent-soft), var(--accent));
-  transition: width 0.35s ease;
-}
 
-.ticket-progress-small {
-  height: 4px;
-  max-width: 360px;
-}
 
 .ticket-meta {
   display: flex;
@@ -668,32 +552,8 @@ body.embed-ticket-window .ticket-tabs {
   overflow-wrap: anywhere;
 }
 
-.ticket-status-panel {
-  margin-bottom: 10px;
-  border-color: rgba(185, 111, 61, 0.24);
-  background: rgba(255, 250, 243, 0.7);
-}
 
-.ticket-status-headline {
-  margin-bottom: 4px;
-  color: var(--type-title-color);
-  font-size: var(--type-title-size);
-  font-weight: var(--type-title-weight);
-  line-height: var(--type-title-line);
-}
 
-.ticket-status-line {
-  margin-top: 5px;
-  color: var(--type-body-color);
-  font-size: var(--type-body-size);
-  font-weight: var(--type-body-weight);
-  line-height: var(--type-body-line);
-}
-
-.ticket-status-line.is-needs {
-  color: var(--accent-deep);
-  font-weight: 600;
-}
 
 .ticket-section-head {
   display: flex;
@@ -775,172 +635,29 @@ body.embed-ticket-window .ticket-tabs {
 
 /* ------------------------------ task workspace --------------------- */
 
-.ticket-task-layout {
-  display: grid;
-  flex: 1;
-  grid-template-columns: 260px minmax(0, 1fr);
-  gap: 12px;
-  min-height: 0;
-  overflow: hidden;
-}
 
-.ticket-task-list {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  min-height: 0;
-  padding: 6px;
-  overflow-y: auto;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--card);
-}
 
-.ticket-task-tab {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  width: 100%;
-  padding: 9px 10px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
 
-.ticket-task-tab:hover {
-  background: rgba(74, 54, 40, 0.04);
-}
 
-.ticket-task-tab.active {
-  background: rgba(185, 111, 61, 0.11);
-}
 
-.ticket-task-tab-title {
-  overflow: hidden;
-  color: var(--type-title-color);
-  font-size: var(--type-title-size);
-  font-weight: var(--type-title-weight);
-  line-height: var(--type-title-line);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 
-.ticket-task-tab-meta {
-  color: var(--type-sub-color);
-  font-size: var(--type-sub-size);
-  font-weight: var(--type-sub-weight);
-}
 
-.ticket-task-detail {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  min-height: 0;
-  padding: 14px;
-  overflow-y: auto;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--card);
-}
 
-.ticket-task-detail-head,
-.ticket-convo-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
 
-.ticket-task-detail-title-wrap,
-.ticket-convo-title {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
 
-.ticket-task-detail-title {
-  color: var(--type-title-color);
-  font-size: var(--type-title-size);
-  font-weight: var(--type-title-weight);
-  line-height: var(--type-title-line);
-}
 
-.ticket-task-detail-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
 
-.ticket-task-fields {
-  display: grid;
-  gap: 10px;
-}
 
-.ticket-task-field {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
 
-.ticket-task-label {
-  color: var(--type-label-color);
-  font-size: var(--type-label-size);
-  font-weight: var(--type-label-weight);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-}
 
-.ticket-task-runs {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  padding: 9px 10px;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: var(--surface-card);
-}
 
-.ticket-task-run {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--type-sub-color);
-  font-size: var(--type-sub-size);
-  font-weight: var(--type-sub-weight);
-}
 
-.ticket-task-run-agent {
-  flex: 1;
-  font-weight: 600;
-}
 
-.ticket-task-run-time {
-  color: var(--faint);
-}
 
 /* ------------------------------ conversation ----------------------- */
 
-.ticket-convo-title {
-  gap: 8px;
-}
 
-.ticket-convo-label {
-  color: var(--type-label-color);
-  font-size: var(--type-label-size);
-  font-weight: var(--type-label-weight);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-}
 
-.ticket-convo-actions {
-  display: flex;
-  gap: 8px;
-}
 
 .ticket-system-host {
   display: flex;
@@ -948,23 +665,7 @@ body.embed-ticket-window .ticket-tabs {
   flex-direction: column;
 }
 
-.ticket-task-system-tools {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
 
-.ticket-agent-select {
-  height: 26px;
-  padding: 0 8px;
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  background: var(--card);
-  color: var(--text);
-  font: inherit;
-  font-size: 11px;
-  outline: none;
-}
 
 .convo-system {
   border: 1px solid var(--line);
@@ -1163,11 +864,6 @@ body.embed-ticket-window .ticket-tabs {
   overflow-wrap: anywhere;
 }
 
-.convo-text-block {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
 
 .convo-msg.convo-fold {
   gap: 0;
@@ -1343,22 +1039,8 @@ body.embed-ticket-window .ticket-tabs {
   background: rgba(74, 54, 40, 0.025);
 }
 
-.convo-tool-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 8px;
-  padding: 6px 10px;
-}
 
-summary.convo-tool-head {
-  cursor: pointer;
-  list-style: none;
-}
 
-summary.convo-tool-head::-webkit-details-marker {
-  display: none;
-}
 
 .convo-args {
   border-top: 1px solid rgba(74, 54, 40, 0.08);
@@ -1714,6 +1396,79 @@ summary.convo-tool-head::-webkit-details-marker {
   padding-right: 2px;
 }
 
+/* Task rows: title, execution line, then status / ticket / model / publish
+   time. The search field already draws the list's top rule, so the first row
+   and the first row after the completed divider do not draw a second one. */
+.task-list-page .ticket-row {
+  align-items: stretch;
+  gap: 0;
+}
+
+.task-list-page .ticket-row-main {
+  width: 100%;
+  gap: 4px;
+}
+
+.task-list-page .ticket-row-title {
+  width: 100%;
+}
+
+.task-list-page .ticket-row-task {
+  overflow: hidden;
+  color: var(--type-body-color);
+  font-size: var(--type-body-size);
+  font-weight: var(--type-body-weight);
+  line-height: var(--type-body-line);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.task-list-page .ticket-row-foot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  min-width: 0;
+}
+
+.task-list-page .ticket-row-foot .ticket-row-sub {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.task-list-page .ticket-row-foot .ticket-row-sub:first-of-type {
+  flex: 1 1 auto;
+}
+
+.task-list-page .ticket-row-time {
+  flex: none;
+  margin-left: auto;
+  color: var(--type-sub-color);
+  font-size: var(--type-sub-size);
+  font-weight: var(--type-sub-weight);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.task-list-page .tickets-list > .ticket-row:first-child,
+.task-list-page .tasks-done-divider + .ticket-row {
+  border-top: 0;
+}
+
+.task-list-page .tasks-done-divider {
+  margin: 10px 0 4px;
+}
+
+.task-list-page .tasks-done-divider::before,
+.task-list-page .tasks-done-divider::after {
+  height: 1px;
+  background: var(--line);
+}
+
+
+
 .task-detail-page {
   display: flex;
   flex: 1;
@@ -1761,19 +1516,10 @@ summary.convo-tool-head::-webkit-details-marker {
 }
 
 @media (max-width: 860px) {
-  .tickets-stats {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-  .ticket-overview-grid {
+    .ticket-overview-grid {
     grid-template-columns: minmax(0, 1fr);
   }
-  .ticket-task-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .ticket-task-list {
-    max-height: 180px;
-  }
-  .ticket-tabs {
+      .ticket-tabs {
     overflow-x: auto;
   }
 }
@@ -1867,8 +1613,6 @@ summary.convo-tool-head::-webkit-details-marker {
 }
 
 .ticket-copy-md .md-list,
-.ticket-copy-md .md-blockquote,
-.ticket-copy-md .md-table-wrap,
 .ticket-copy-md .md-code-block {
   margin-bottom: 0.55em;
 }
@@ -1921,7 +1665,6 @@ summary.convo-tool-head::-webkit-details-marker {
 .convo-row > summary,
 .convo-thinking > summary,
 .convo-result > summary,
-.convo-tool-head,
 .convo-output > summary {
   display: flex;
   flex-wrap: wrap;

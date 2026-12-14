@@ -4411,7 +4411,6 @@ function toggleQuestionOption(index, label, multiple) {
 function updateQuestionFooter() {
   const active = state.activeQuestion;
   if (!active) return;
-  const question = active.questions[active.index];
   const draft = active.drafts[active.index];
   const last = active.index === active.questions.length - 1;
   if (dom.questionBack) {
@@ -7327,22 +7326,6 @@ const ACTION_MENU_ITEMS = [
   },
 ];
 
-const ACTION_ICONS = {
-  back: '<path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/>',
-  rename:
-    '<path d="M4 20h4L19 9l-4-4L4 16v4ZM14 6l4 4"/>',
-  trash:
-    '<path d="M4 6h16M9 6V4h6v2M6 6l1 14h10l1-14M10 10v7M14 10v7"/>',
-  folder:
-    '<path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/>',
-  settings: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
-  archive:
-    '<path d="M4 7h16v13H4zM3 4h18v3H3zM9 11h6"/>',
-  minimize: '<path d="M4 12h16"/>',
-  maximize: '<path d="M5 5h14v14H5z"/>',
-  close: '<path d="M6 6l12 12M18 6L6 18"/>',
-};
-
 let usagePanel = null;
 let usageRows = [];
 let actionMenuUsageCard = null;
@@ -7840,7 +7823,7 @@ function renderCatalogCategories(data, selectedKind, page) {
       }
       dom.catalogCategories.append(managementSection);
     }
-    for (const [label, kind, entries] of [
+    for (const [label, , entries] of [
       ['Agent', 'agent', agents],
       ['Subagent', 'subagent', subagents],
     ]) {

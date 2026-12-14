@@ -19,7 +19,11 @@ const { McpManager } = require('./mcp/manager');
 const { createSkillService } = require('./skills');
 const { loadAgents, getAgent } = require('./agents');
 const { createSystemNodeService } = require('./system-nodes');
-const { createTicketService, reportExcerpt } = require('./tickets');
+const {
+  createTicketService,
+  reportExcerpt,
+  firstProgressSentence,
+} = require('./tickets');
 const { createKnowledgeService } = require('./knowledge');
 const { createGitWorktreeService } = require('./git-worktrees');
 const { readGitGraph } = require('./git-graph');
@@ -510,6 +514,10 @@ function taskReportsFor(ticket, task, summary) {
 }
 
 function taskView(ticket, task, summary = false) {
+  const lastRun =
+    Array.isArray(task.runs) && task.runs.length > 0
+      ? task.runs[task.runs.length - 1]
+      : null;
   const base = {
     id: task.id,
     ticketId: ticket.id,
@@ -517,10 +525,12 @@ function taskView(ticket, task, summary = false) {
     ticketTitle: ticket.title,
     ticketStatus: ticket.status,
     title: task.title,
+    // One clean line for the task list; full prompts stay in the detail API.
+    promptPreview: firstProgressSentence(task.prompt, 180),
     status: task.status,
     agentId: task.agentId,
     agentName: task.agentName,
-    model: task.model || '',
+    model: task.model || lastRun?.model || '',
     reasoningEffort: task.reasoningEffort || '',
     sessionId: task.sessionId,
     runs: Array.isArray(task.runs) ? task.runs.length : 0,

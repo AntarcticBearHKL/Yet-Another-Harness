@@ -1,6 +1,5 @@
 'use strict';
 
-const fs = require('node:fs');
 const path = require('node:path');
 const mcp = require('./mcp-registry');
 const { mergedDefinitions } = require('./tools/definitions');

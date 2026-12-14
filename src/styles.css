@@ -68,11 +68,7 @@
   --panel: rgba(252, 246, 238, 0.72);
   --card: rgba(255, 252, 247, 0.90);
   --solid: #fbf6ef;
-  --bubble-agent: rgba(255, 252, 247, 0.92);
-  --bubble-user: rgba(238, 198, 160, 0.72);
   --scrim: rgba(60, 40, 25, 0.18);
-  --tint-color: 249, 241, 231;
-  --tint-alpha: 0.82;
 
   --font: "Alibaba PuHuiTi 3", "Alibaba PuHuiTi", "PingFang SC",
     "Microsoft YaHei", "Segoe UI", system-ui, -apple-system, sans-serif;
@@ -101,7 +97,6 @@
   --type-label-size: 10px;
   --type-label-weight: 600;
   --type-label-color: var(--faint);
-  --type-label-line: 1.2;
 
   /* unified surfaces and spacing */
   --radius-panel: 12px;
@@ -109,7 +104,6 @@
   --radius-card: 12px;
   --radius-control: 9px;
   --surface-workspace: rgba(251, 246, 239, 0.66);
-  --surface-panel: rgba(251, 246, 239, 0.72);
   --surface-card: rgba(255, 252, 247, 0.56);
   --surface-row: rgba(252, 246, 238, 0.40);
   --surface-input: rgba(255, 252, 247, 0.48);

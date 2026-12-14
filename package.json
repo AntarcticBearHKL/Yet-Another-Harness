@@ -9,6 +9,7 @@
   "scripts": {
     "start": "electron .",
     "dev": "electron . --dev",
+    "check": "node scripts/check.js",
     "server": "node server/index.js",
     "gateway:serve": "node llm-gateway/bin/yah-llm-gateway.js serve",
     "gateway:providers": "node llm-gateway/bin/yah-llm-gateway.js providers"

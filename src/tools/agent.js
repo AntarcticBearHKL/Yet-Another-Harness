@@ -1,14 +1,5 @@
 'use strict';
 
-let providers = {
-  skillService: null,
-  mcpManager: null,
-};
-
-function configure(next = {}) {
-  providers = { ...providers, ...next };
-}
-
 function normalizeQuestions(args) {
   const raw = Array.isArray(args?.questions) ? args.questions : [];
   const questions = [];

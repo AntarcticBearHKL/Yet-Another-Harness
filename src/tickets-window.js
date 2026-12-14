@@ -80,11 +80,6 @@ function restorePanelScroll(state) {
     : state.top;
 }
 
-function text(value, fallback = '—') {
-  const raw = String(value ?? '').trim();
-  return raw || fallback;
-}
-
 function renderTicketMarkdown(node, value, fallback) {
   if (!node) return;
   const source = String(value ?? '').trim();

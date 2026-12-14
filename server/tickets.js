@@ -1318,7 +1318,7 @@ function createTicketService({
         agentId: agent.id,
       }) || session;
     }
-    const updated = updateTicket(ticket.id, (entry) => {
+    updateTicket(ticket.id, (entry) => {
       const target = entry.tasks.find((item) => item.id === taskId);
       if (!target) return;
       target.prompt = prompt;
@@ -2218,5 +2218,6 @@ function createTicketService({
 module.exports = {
   createTicketService,
   reportExcerpt,
+  firstProgressSentence,
   TASK_AGENT_IDS,
 };

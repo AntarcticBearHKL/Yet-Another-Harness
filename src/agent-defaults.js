@@ -40,7 +40,6 @@ const BACKGROUND_TOOLS = [
   'background_stop',
   'background_adopt',
 ];
-const BATCH_TOOL = ['batch'];
 const TICKET_WORKER_TOOLS = [
   'batch',
   'ticket_get',
