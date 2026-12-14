@@ -1164,7 +1164,6 @@ module.exports = {
   subscribe,
   subscribeBackground,
   publishGlobal,
-  publishLive,
   startRun,
   cancelRun,
   cancelSessionRuns,

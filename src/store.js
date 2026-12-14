@@ -1862,19 +1862,6 @@ function sessionSubtreeIds(sessionId) {
   return ids;
 }
 
-function archiveSession(sessionId, status = 'closed') {
-  const id = String(sessionId || '').trim();
-  if (!id) return null;
-  const now = Date.now();
-  const result = openDb()
-    .prepare(
-      'UPDATE sessions SET archived_at = ?, archived_status = ?, updated_at = ? WHERE id = ?'
-    )
-    .run(now, String(status || 'closed'), now, id);
-  return Number(result.changes) > 0 ? getSession(id) : null;
-}
-
-
 function archiveUnfinishedSubagents() {
   const now = Date.now();
   const result = openDb()
@@ -2372,19 +2359,6 @@ function listManagerSessions() {
     .map(sessionMetaFromRow);
 }
 
-function listWorkNodesMeta(managerId) {
-  const id = String(managerId || '').trim();
-  if (!id) return [];
-  return openDb()
-    .prepare(
-      `SELECT ${SESSION_META_COLUMNS} FROM sessions
-       WHERE manager_id = ? AND node_role != 'manager'
-       ORDER BY sort_order ASC`
-    )
-    .all(id)
-    .map(sessionMetaFromRow);
-}
-
 function updateSessionPendingQueue(sessionId, queue) {
   const normalized = normalizePendingQueue(queue);
   openDb()
@@ -2749,10 +2723,6 @@ module.exports = {
   init,
   close,
   dataPath,
-  defaultSettings,
-  defaultChats,
-  normalizeSettings,
-  normalizeChats,
   loadSettings,
   saveSettings,
   loadChats,
@@ -2761,7 +2731,6 @@ module.exports = {
   saveStructure,
   clearSession,
   sessionSubtreeIds,
-  archiveSession,
   archiveUnfinishedSubagents,
   deleteSessionsTree,
   managerGroupIds,
@@ -2778,7 +2747,6 @@ module.exports = {
   updateSessionNode,
   getSessionMeta,
   listManagerSessions,
-  listWorkNodesMeta,
   nextSessionTitle,
   forkSession,
   updateSessionPendingQueue,

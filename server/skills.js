@@ -302,4 +302,4 @@ function createSkillService({ root, dataDir, mcpManager }) {
   return { list, resolveMany };
 }
 
-module.exports = { createSkillService, parseFrontmatter, SYSTEM_SKILLS };
+module.exports = { createSkillService, parseFrontmatter };

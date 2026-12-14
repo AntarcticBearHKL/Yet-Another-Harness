@@ -954,10 +954,4 @@ function mergedDefinitions() {
 
 module.exports = {
   mergedDefinitions,
-  OPENCODE,
-  OMO,
-  TICKET_TOOLS,
-  BATCH,
-  KNOWLEDGE_TOOLS,
-  GIT_TOOLS,
 };

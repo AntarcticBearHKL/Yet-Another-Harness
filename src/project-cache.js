@@ -71,9 +71,7 @@ function cacheDir(context, ...parts) {
 }
 
 module.exports = {
-  YAH_DIR,
   ensureYahDir,
   ensureYahDirs,
-  firstExistingYah,
   cacheDir,
 };

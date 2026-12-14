@@ -101,6 +101,5 @@ async function questionTool(args, context = null) {
 
 module.exports = {
   questionTool,
-  normalizeQuestions,
   QUESTIONNAIRE_PAUSE,
 };

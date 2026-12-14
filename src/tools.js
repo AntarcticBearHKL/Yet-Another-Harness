@@ -776,7 +776,6 @@ module.exports = {
   definitions,
   execute,
   executeMany,
-  isParallelSafe,
   normalizeArguments,
   statusLabel,
 };

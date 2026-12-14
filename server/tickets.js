@@ -2219,5 +2219,4 @@ module.exports = {
   createTicketService,
   reportExcerpt,
   firstProgressSentence,
-  TASK_AGENT_IDS,
 };

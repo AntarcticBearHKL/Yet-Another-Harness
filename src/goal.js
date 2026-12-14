@@ -186,12 +186,6 @@ function usageTokens(usage) {
 }
 
 module.exports = {
-  GOAL_STATUSES,
-  DEFAULT_MAX_AUTO_TURNS,
-  MAX_AUTO_TURNS_LIMIT,
-  OBJECTIVE_CHAR_LIMIT,
-  REASON_CHAR_LIMIT,
-  normalizeMaxAutoTurns,
   normalizeGoal,
   buildContinuationPrompt,
   buildAuditPrompt,

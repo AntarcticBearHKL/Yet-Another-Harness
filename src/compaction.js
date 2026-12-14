@@ -268,21 +268,12 @@ function checkpointText(compaction) {
 }
 
 module.exports = {
-  DEFAULT_CONTEXT_WINDOW,
   KEEP_TOKENS,
-  RESERVE_MIN,
-  SUMMARY_TEMPLATE,
-  SUMMARY_RULES,
-  SUMMARY_HEADINGS,
   SUMMARY_NUDGE,
   buildSummaryPrompt,
   estimateTextTokens,
   estimateMessagesTokens,
-  contentToText,
-  contentTokens,
-  contextWindow,
   compactionCeiling,
-  messageToText,
   splitForCompaction,
   hasSummaryHeadings,
   normalizeCompaction,

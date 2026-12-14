@@ -577,5 +577,4 @@ module.exports = {
   listJobs,
   cancelJob,
   forgetJobsForProject,
-  jobSummary,
 };
