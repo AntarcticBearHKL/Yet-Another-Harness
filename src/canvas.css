@@ -2603,9 +2603,10 @@ body.workspace-home .workspace-main {
   border-bottom: 2px solid transparent;
   border-radius: 0;
   background: transparent;
-  color: var(--dim);
+  color: var(--type-body-color);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--type-body-size);
+  font-weight: var(--type-body-weight);
   cursor: pointer;
 }
 
