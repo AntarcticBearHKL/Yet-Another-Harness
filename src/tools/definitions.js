@@ -691,7 +691,7 @@ const QUESTION = fn(
 
 const BATCH = fn(
   'batch',
-  'Run several independent tool calls in one model step. Read-only calls run concurrently, adjacent mutating calls run in order, and results are returned in call order. Do not nest batch. Use this for independent reads, searches, Git checks or knowledge lookups instead of spending one model turn per call.',
+  'Run several independent tool calls in one model step. Parallel-safe calls run concurrently; writes to the same file are serialized by a per-file lock, while shell and Git writes stay ordered. Results are returned in call order. Do not nest batch. Use this for independent reads, searches, writes, Git checks or knowledge lookups instead of spending one model turn per call.',
   {
     calls: arr('Tool calls to run, in order', {
       type: 'object',
@@ -823,12 +823,12 @@ const TICKET_TOOLS = [
   ),
   fn(
     'ticket_task_create',
-    'Architect only. Create one task as its own conversation with its own agent, worktree and history. The architect decides the task agent, model and reasoning effort; the task conversation only stores context and results. Give the task conversation a complete prompt and acceptance criteria. Set start to false only when you want to prepare it without running.',
+    'Architect only. Create one task as its own conversation with its own agent, worktree and history. The architect decides the task agent, model and reasoning effort at creation; the model is then fixed for this task. The task conversation only stores context and results. Give the task conversation a complete prompt and acceptance criteria. Set start to false only when you want to prepare it without running.',
     {
       title: str('Task title'),
       prompt: str('Complete prompt for this task conversation'),
       agentId: str('sub-programmer, sub-tester, sub-writer, sub-reviewer or sub-research'),
-      model: str('Model id chosen by the architect; defaults to the only available model'),
+      model: str('Model id chosen by the architect; fixed for this task after creation'),
       reasoningEffort: {
         type: 'string',
         enum: ['low', 'high', 'max'],
@@ -842,14 +842,13 @@ const TICKET_TOOLS = [
   ),
   fn(
     'ticket_task_update',
-    'Architect only. Change the next run of a task: prompt, acceptance, title, agent, model or reasoning effort. The same task conversation is kept. Use reopen to return an accepted task to the queue.',
+    'Architect only. Change the next run of a task: prompt, acceptance, title, agent or reasoning effort. The task model is fixed at creation and cannot change. The same task conversation is kept. Use reopen to return an accepted task to the queue.',
     {
       taskId: str('Task id'),
       title: str('New task title'),
       prompt: str('New prompt for the next run'),
       acceptance: str('New acceptance criteria'),
       agentId: str('Agent for the next run'),
-      model: str('Model id for the next run'),
       reasoningEffort: {
         type: 'string',
         enum: ['low', 'high', 'max'],
@@ -862,12 +861,11 @@ const TICKET_TOOLS = [
   ),
   fn(
     'ticket_task_run',
-    'Architect only. Run a task conversation again, optionally with a new prompt, agent, model and/or reasoning effort. Previous messages stay in the same task conversation; the task itself only keeps context and results.',
+    'Architect only. Run a task conversation again, optionally with a new prompt, agent and/or reasoning effort. The task model is fixed at creation and cannot change. Previous messages stay in the same task conversation; the task itself only keeps context and results.',
     {
       taskId: str('Task id'),
       prompt: str('Prompt for this run; defaults to the stored task prompt'),
       agentId: str('Agent for this run; defaults to the current task agent'),
-      model: str('Model id for this run; defaults to the stored task model'),
       reasoningEffort: {
         type: 'string',
         enum: ['low', 'high', 'max'],

@@ -658,10 +658,10 @@ function createTicketService({
       '- 把工单拆成边界清晰、可独立验收的任务；每个任务是一个单独对话，不要混入无关任务。',
       '- 用 ticket_task_create 创建任务。必须填写 title、prompt、agentId、model、reasoningEffort；prompt 要足以让任务 Agent 独立完成工作。',
       '- 不同 Agent 的工具不同：sub-programmer 写代码、sub-tester 测试、sub-writer 写文档、sub-reviewer 审查、sub-research 只读收集。',
-      `- 可用模型：${availableTaskModels().join(', ')}；推理强度：${TASK_REASONING_EFFORTS.join(' / ')}。由你为每个任务决定 agent、model 和 reasoningEffort。`,
-      '- 任务本身只保存上下文和结果，不在任务里改 agent、model 或 reasoningEffort；这些只由你在 create / update / run 时决定。',
-      '- 用 batch 把独立的读取、Git 检查、知识查询合并成一次工具调用；只读调用会并行执行，减少一轮一调用的往返。',
-      '- 任务结束后用 ticket_task_update 修改下一次使用的 prompt、agentId、model 或 reasoningEffort，再用 ticket_task_run 继续同一个任务；验收通过后 ticket_task_complete。',
+      `- 可用模型：${availableTaskModels().join(', ')}；推理强度：${TASK_REASONING_EFFORTS.join(' / ')}。模型只在创建任务时决定一次，之后不能切换，避免同一段上下文跨模型。`,
+      '- 任务本身只保存上下文和结果，不在任务里改 agent、model 或 reasoningEffort；模型由创建时固定，后续只能由你改 agent 和 reasoningEffort。',
+      '- 用 batch 把独立的读取、写入、Git 检查和知识查询合并成一次工具调用；并行安全调用会同时执行，同一文件的写入会自动串行，减少一轮一调用的往返。',
+      '- 任务结束后用 ticket_task_update 修改下一次使用的 prompt、agentId 或 reasoningEffort，再用 ticket_task_run 继续同一个任务；验收通过后 ticket_task_complete。模型不能在继续时切换。',
       '- 所有任务完成后检查代码和结果，用 git_merge 合并任务分支并处理冲突，然后 ticket_complete。',
       '- 用户看不到这个对话。用 ticket_progress 维护工单当前状态：只在真正有意义的节点更新（理解需求后、任务验收或合并后、等待用户、阻塞时），用一句 headline + 2-4 句人话说明现在到哪、对用户意味着什么、下一步和需要用户做什么；不要写命令、路径、hash、分支、工具名、日志、测试输出或代码细节。ticket_progress 是滚动状态，不会生成新报告。',
       '- 需要用户确认时用 ticket_question（问题和回答都会成为工单记录）：没有安全兜底的重要问题用 mode=blocking 永久等待，非关键偏好用 mode=timed 设置 15-3600 秒无操作时间并在超时后按最佳判断继续。',
@@ -1240,7 +1240,6 @@ function createTicketService({
     if (input.start !== false) {
       startTask(updated.id, taskId, {
         prompt,
-        model,
         reasoningEffort,
       });
     }
@@ -1264,10 +1263,7 @@ function createTicketService({
       ? taskAgentFor(input.agentId || input.agent)
       : getAgent?.(task.agentId) || getAgent?.(DEFAULT_WORKER_AGENT_ID);
     if (!agent) return { ok: false, error: 'task agent not found or not allowed' };
-    const model = normalizeTaskModel(
-      input.model,
-      task.model || llm.FLASH_MODEL_ID
-    );
+    const model = normalizeTaskModel(task.model, llm.FLASH_MODEL_ID);
     if (!model) {
       return {
         ok: false,
@@ -1360,6 +1356,11 @@ function createTicketService({
     if (!actor || actor.nodeConfig?.ticketArchitect !== true) {
       throw new Error('only this ticket architect can update tasks');
     }
+    if (input.model !== undefined) {
+      throw new Error(
+        'task model is fixed when the task is created; change only agentId or reasoningEffort'
+      );
+    }
     const taskId = text(input.taskId, 200);
     const task = (ticket.tasks || []).find((item) => item.id === taskId);
     if (!task) throw new Error('task not found');
@@ -1387,15 +1388,6 @@ function createTicketService({
       if (agent) {
         target.agentId = agent.id;
         target.agentName = agent.name;
-      }
-      if (input.model !== undefined) {
-        const model = normalizeTaskModel(input.model, target.model);
-        if (!model) {
-          throw new Error(
-            `task model is not available; choose ${availableTaskModels().join(', ')}`
-          );
-        }
-        target.model = model;
       }
       if (input.reasoningEffort !== undefined) {
         target.reasoningEffort = normalizeTaskReasoning(
@@ -1441,25 +1433,27 @@ function createTicketService({
     const taskId = text(input.taskId, 200);
     const task = (ticket.tasks || []).find((item) => item.id === taskId);
     if (!task) throw new Error('task not found');
+    if (input.model !== undefined) {
+      throw new Error(
+        'task model is fixed when the task is created; change only agentId or reasoningEffort'
+      );
+    }
     if (
       input.prompt !== undefined ||
       input.agentId ||
       input.agent ||
-      input.model !== undefined ||
       input.reasoningEffort !== undefined
     ) {
       updateTask(ticket.id, actorSessionId, {
         taskId,
         prompt: input.prompt,
         agentId: input.agentId || input.agent,
-        model: input.model,
         reasoningEffort: input.reasoningEffort,
       });
     }
     const started = startTask(ticket.id, taskId, {
       prompt: input.prompt,
       agentId: input.agentId || input.agent,
-      model: input.model,
       reasoningEffort: input.reasoningEffort,
     });
     return { taskId, ...started };

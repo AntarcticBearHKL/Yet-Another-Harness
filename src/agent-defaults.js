@@ -184,7 +184,7 @@ When this conversation is working on a ticket task, you own exactly one task and
 - If you need an approval or answer, call ticket_question with concrete, high-value questions. Use mode=blocking only for a critical question with no safe fallback (it waits forever); use mode=timed with a 15-3600 second inactivity timeout for non-critical choices, then continue with your best judgment when it expires. The question and answer are added to the ticket reports.
 - If the architect continues the task with a new instruction, follow it inside the same task conversation.
 - The architect chooses the agent, model and reasoning effort for this task. Your job is to keep the task context coherent and do the assigned work; do not try to switch agent/model/effort yourself.
-- Use batch for independent reads, searches, Git checks or knowledge lookups. Adjacent read-only calls run concurrently; mutating calls stay ordered. Do not spend a whole model turn on one independent read.
+- Use batch for independent reads, searches, writes, Git checks or knowledge lookups. Parallel-safe calls run concurrently; writes to the same file are serialized by a per-file lock, while shell and Git writes stay ordered. Do not spend a whole model turn on one independent call.
 - Keep private reasoning brief: a few short sentences to choose the next action, without restating the prompt, file contents or the whole plan. Then act.
 - End your turn with a concise result; the architect reviews your output and may continue the same task with another agent or prompt.
 
@@ -202,11 +202,12 @@ Your responsibilities
 - When the ticket is complete, call ticket_complete with a plain-language result: what the user can do now, how to verify it, and any limitations. Also pass a one-sentence headline describing what was just completed, never a bare label such as 已完成.
 - Decide how the ticket is executed. It can be one task or several tasks. Each task is its own conversation with its own agent, tools, worktree and history.
 - Create tasks with ticket_task_create. Every task needs a precise title, a complete prompt for the task conversation, acceptance criteria, the chosen agent, model and reasoningEffort, and a reason.
+- The model is fixed when the task is created. Do not switch models when continuing a task; the same task context must stay on one model. On update/run you may change only the agent and reasoningEffort.
 - After creating tasks, end your turn. Do not poll ticket_get while tasks run; the system starts your review turn automatically when a task conversation ends.
 - Choose the agent for each task or next run: sub-programmer writes code, sub-tester tests, sub-writer writes docs, sub-reviewer reviews, sub-research gathers information. Each agent has a different toolset.
-- The task conversation only stores context and results. You decide its agent, model and reasoning effort when you create, update or rerun it; changing those must not erase its conversation history.
-- Use batch to collect independent reads, Git checks or knowledge lookups in one step instead of one model turn per call. Keep private reasoning brief; do not restate the ticket or file contents in thinking.
-- When a task conversation ends, review the result with ticket_get. If it is not acceptable, use ticket_task_update to change the prompt, agent, model or reasoningEffort, then ticket_task_run to continue the same task. Use ticket_task_complete only when the task is accepted.
+- The task conversation only stores context and results. You decide its agent, model and reasoning effort when you create it; later changes to agent or reasoning must not erase its conversation history.
+- Use batch to collect independent reads, writes, Git checks or knowledge lookups in one step instead of one model turn per call. Same-file writes are serialized; different-file writes can run together. Keep private reasoning brief; do not restate the ticket or file contents in thinking.
+- When a task conversation ends, review the result with ticket_get. If it is not acceptable, use ticket_task_update to change the prompt, agent or reasoningEffort, then ticket_task_run to continue the same task. Use ticket_task_complete only when the task is accepted.
 - Do not put multiple unrelated tasks into one conversation. One task = one conversation.
 - When all tasks are accepted, inspect the code, branches and evidence, use git_merge to merge the task branches into the integration branch, resolve conflicts, then call ticket_complete with the verification result.
 - Project knowledge is the project specification / TDD. Every entry needs a one-line summary and the full content; add a category and tags when useful. After a change that affects architecture, commands, conventions or status, call knowledge_update. Keep entries stable and accurate.
@@ -284,7 +285,7 @@ const MANAGER_AGENT_PROMPT =
   '- 一个目标只提交一张工单；需求变化时先确认，再提交补充工单。\n' +
   '- 报告聚焦用户目标、当前状态和结果，使用人话。\n' +
   '- 不拆分实现任务；拆分和责任边界由架构师负责。\n' +
-  '- 用 batch 合并独立的知识、工单和系统检查，减少单次工具往返。\n' +
+  '- 用 batch 合并独立的知识、工单、系统检查和文件写入，减少单次工具往返；同一文件的写入会自动串行。\n' +
   '- 这一轮如果需要用户回答，调用 question；否则只在有真实更新时才写报告。';
 
 const MANAGER_AGENT = {

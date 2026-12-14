@@ -19,6 +19,9 @@ const gitTools = require('./tools/git');
 const PARALLEL_SAFE_TOOLS = new Set([
   'read',
   'read_file',
+  'write',
+  'edit',
+  'hashline_edit',
   'glob',
   'grep',
   'git_status',
@@ -325,6 +328,44 @@ function normalizeArguments(raw) {
   return JSON.stringify(parsed.value);
 }
 
+const FILE_MUTATION_TOOLS = new Set(['write', 'edit', 'hashline_edit']);
+const FILE_LOCKED_TOOLS = new Set([
+  ...FILE_MUTATION_TOOLS,
+  'read',
+  'read_file',
+]);
+const fileLocks = new Map();
+
+function fileLockKey(value) {
+  const raw = String(value || '').trim();
+  if (!raw) return '';
+  return process.platform === 'win32' ? raw.toLowerCase() : raw;
+}
+
+async function withFileLocks(keys, fn) {
+  const unique = [...new Set(keys.map(fileLockKey).filter(Boolean))].sort();
+  const releases = [];
+  for (const key of unique) {
+    const previous = fileLocks.get(key) || Promise.resolve();
+    let release;
+    const gate = new Promise((resolve) => {
+      release = resolve;
+    });
+    const chained = previous.then(() => gate);
+    fileLocks.set(key, chained);
+    await previous;
+    releases.push(() => {
+      release();
+      if (fileLocks.get(key) === chained) fileLocks.delete(key);
+    });
+  }
+  try {
+    return await fn();
+  } finally {
+    for (const release of releases.reverse()) release();
+  }
+}
+
 async function execute(name, args, context = null) {
   const parsed = parseToolArguments(args);
   if (parsed.error) return `tool error: ${parsed.error}`;
@@ -342,7 +383,15 @@ async function execute(name, args, context = null) {
 
 
     const handler = TOOL_HANDLERS[name];
-    if (handler) return await handler(value, context);
+    if (handler) {
+      if (FILE_LOCKED_TOOLS.has(name)) {
+        return await withFileLocks(
+          [value.filePath, value.path, value.rename],
+          () => handler(value, context)
+        );
+      }
+      return await handler(value, context);
+    }
     if (mcp.isMcpTool(name)) return mcp.execute(name, args);
     return `tool error: unknown tool "${name}"`;
   } catch (error) {
@@ -372,8 +421,8 @@ function isParallelSafe(name) {
 }
 
 /**
- * Execute calls in order, but run adjacent read-only calls concurrently. This
- * keeps mutation order deterministic while avoiding one model round per read.
+ * Execute calls in order, but run adjacent parallel-safe calls concurrently.
+ * File writes use a per-file lock; shell and Git writes stay ordered.
  */
 async function executeMany(calls, context = null) {
   const list = Array.isArray(calls) ? calls : [];
@@ -430,7 +479,6 @@ function batchOutput(calls, outputs) {
 async function batchTool(value, context = null) {
   const calls = Array.isArray(value?.calls) ? value.calls : [];
   if (calls.length === 0) return 'tool error: batch requires a non-empty calls array';
-  if (calls.length > 20) return 'tool error: batch supports at most 20 calls';
   const prepared = [];
   for (const item of calls) {
     const name = callName(item);
