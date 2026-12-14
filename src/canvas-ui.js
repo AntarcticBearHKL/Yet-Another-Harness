@@ -2690,6 +2690,12 @@ function workspaceTicketStatusTone(status) {
   return 'idle';
 }
 
+function workspaceTicketPublishedAt(ticket) {
+  return Number(
+    ticket?.publishedAt || ticket?.createdAt || ticket?.updatedAt || 0
+  );
+}
+
 function workspaceTicketStatusCard(ticket) {
   if (!ticket) return null;
   const headline = String(ticket.statusHeadline || '').trim();
@@ -3366,8 +3372,13 @@ function workspaceHomePage(manager) {
       feed.append(el('div', 'workspace-home-empty', '还没有工单'));
       return;
     }
+    const ordered = [...rows].sort(
+      (left, right) =>
+        workspaceTicketPublishedAt(right.ticket) -
+        workspaceTicketPublishedAt(left.ticket)
+    );
     const list = el('div', 'workspace-home-ticket-list');
-    for (const row of rows) {
+    const appendRow = (row) => {
       const ticket = row.ticket;
       const card = el('button', 'workspace-home-ticket-card');
       card.type = 'button';
@@ -3400,7 +3411,7 @@ function workspaceHomePage(manager) {
         el('span', 'workspace-home-ticket-key', ticket.key || '工单')
       );
       foot.append(footLeft);
-      const at = ticket.statusAt || row.latest?.at || ticket.updatedAt;
+      const at = workspaceTicketPublishedAt(ticket);
       if (at) {
         foot.append(
           el(
@@ -3419,6 +3430,21 @@ function workspaceHomePage(manager) {
         }
       });
       list.append(card);
+    };
+    const active = ordered.filter((row) => row.ticket.status !== 'done');
+    const archived = ordered.filter((row) => row.ticket.status === 'done');
+    for (const row of active) appendRow(row);
+    if (archived.length > 0) {
+      const divider = el('div', 'workspace-home-ticket-archive');
+      divider.append(
+        el(
+          'span',
+          'workspace-home-ticket-archive-label',
+          `归档 · ${archived.length}`
+        )
+      );
+      list.append(divider);
+      for (const row of archived) appendRow(row);
     }
     feed.append(list);
   };
@@ -3651,6 +3677,7 @@ function workspaceHomePage(manager) {
           ticket.architect?.sessionId || '',
           ticket.updatedAt,
           ticket.createdAt,
+          ticket.publishedAt || 0,
           (ticket.taskSessions || [])
             .map((task) => [
               task.id || '',

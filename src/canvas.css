@@ -3189,6 +3189,31 @@ body.workspace-home .workspace-main {
   padding: 0 0 4px;
 }
 
+.workspace-home-ticket-archive {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 14px 0 2px;
+  color: var(--faint);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  user-select: none;
+}
+
+.workspace-home-ticket-archive::before,
+.workspace-home-ticket-archive::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+
+.workspace-home-ticket-archive-label {
+  flex: none;
+  white-space: nowrap;
+}
+
 .workspace-home-ticket-card {
   display: flex;
   flex-direction: column;
