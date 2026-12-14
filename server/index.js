@@ -2091,7 +2091,7 @@ localServer.listen(LOCAL_PORT, HOST, () => {
     getPath: (name) => (name === 'userData' ? DATA_DIR : APP_DATA),
   });
   store.loadChats();
-  store.interruptRuns();
+  const interruptedRuns = store.interruptRuns();
   store.archiveUnfinishedSubagents();
   try {
     const cleaned = store.cleanupOrphans();
@@ -2112,7 +2112,7 @@ localServer.listen(LOCAL_PORT, HOST, () => {
   }
   setTimeout(() => scheduleEnsureChatGitRepos(store.loadChats({ summary: true })), 1000);
   systemNodeService.start();
-  ticketService.start();
+  ticketService.start({ interruptedRuns });
   fs.mkdirSync(DATA_DIR, { recursive: true });
   fs.writeFileSync(PID_FILE, String(process.pid), 'utf8');
   pidWritten = true;

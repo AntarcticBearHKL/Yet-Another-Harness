@@ -525,6 +525,7 @@ function stageText(stage) {
     note: '说明',
     reply: '回复',
     retry: '重试',
+    recovery: '恢复',
     done: '完成',
     blocked: '阻塞',
   };
@@ -873,6 +874,7 @@ function renderTicket(ticket) {
       'hidden',
       !['blocked', 'review'].includes(ticket.status)
     );
+    retry.textContent = ticket.recoveryHalted ? '继续处理' : '重新开始';
   }
   if (activeTab === 'thinking') void loadThinkingPanel(ticket);
 }
@@ -1163,9 +1165,16 @@ async function loadTicket() {
 }
 
 function retryTicket() {
+  const retry = document.getElementById('ticket-retry');
   requestJson('/api/tickets/retry', {
     method: 'POST',
-    body: JSON.stringify({ ticketId, note: '从工单窗口重新开始' }),
+    body: JSON.stringify({
+      ticketId,
+      note:
+        retry?.textContent === '继续处理'
+          ? '从工单窗口继续处理'
+          : '从工单窗口重新开始',
+    }),
   })
     .then(() => {
       detailSignature = '';
