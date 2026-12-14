@@ -3386,8 +3386,13 @@ body.panel-window[data-panel='settings'] #settings-overlay .settings-panel {
   flex: 1;
   gap: 2px;
   min-height: 0;
-  padding: 56px 0 24px;
+  padding: 16px 0 24px;
   overflow-y: auto;
+}
+
+.catalog-list,
+.catalog-categories {
+  --edge-fade: 12px;
 }
 
 .catalog-section + .catalog-section {
@@ -3485,7 +3490,7 @@ body.panel-window[data-panel='settings'] #settings-overlay .settings-panel {
   max-width: 1100px;
   min-height: 0;
   margin: 0 auto;
-  padding: 56px 24px 40px;
+  padding: 24px 24px 40px;
   overflow-y: auto;
 }
 
@@ -6360,7 +6365,6 @@ body.maximized .mcp {
   letter-spacing: 0.1em;
 }
 
-.catalog-side,
 .mcp-side {
   padding: 14px 12px 14px 14px;
 }
@@ -6507,7 +6511,6 @@ body.maximized .mcp {
   grid-template-columns: clamp(210px, 22vw, 260px) minmax(0, 1fr);
 }
 
-.catalog-categories,
 .mcp-server-list {
   padding-top: 48px;
 }
