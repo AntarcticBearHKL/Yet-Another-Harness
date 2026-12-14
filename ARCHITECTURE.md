@@ -64,6 +64,7 @@
 | `src/mcp-ui.js` | MCP 状态、配置、资源、日志界面 |
 | `src/archive-ui.js` | 归档窗口（未完成子会话） |
 | `src/canvas-ui.js` | 项目工作区全部页面与交互 |
+| `src/ticket-shared.js` | 工单/任务窗口共享的 DOM、请求、折叠步骤与用量渲染 |
 | `src/tickets-window.js` | 工单列表、工单详情、任务详情页逻辑 |
 | `src/tasks-window.js` | 任务列表、任务详情、对话页逻辑 |
 | `src/content.js` | 代码/PDF/HTML/文本查看器 |
@@ -159,5 +160,5 @@ npm run check
 
 ## 检查结果
 
-- `npm run check`：76 个 JS、8 个 CSS、5 个 HTML 全部通过。
+- `npm run check`：77 个 JS、8 个 CSS、5 个 HTML 全部通过。
 - 主窗口、项目工作区、工单/任务详情、Agent 配置窗口均重新加载验证。

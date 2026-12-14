@@ -164,6 +164,7 @@ const STATIC_FILES = new Map([
   ['/tasks-window.js', 'tasks-window.js'],
   ['/tickets.css', 'tickets.css'],
   ['/tickets-window.js', 'tickets-window.js'],
+  ['/ticket-shared.js', 'ticket-shared.js'],
   ['/content.html', 'content.html'],
   ['/content.css', 'content.css'],
   ['/content.js', 'content.js'],
