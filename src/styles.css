@@ -284,10 +284,7 @@ body.panel-window #app {
   top: var(--panel-top-inset);
   border-top-left-radius: 12px;
   border-top-right-radius: 12px;
-  box-shadow:
-    0 16px 36px rgba(60, 40, 25, 0.2),
-    0 4px 10px rgba(74, 54, 40, 0.1),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.28);
+  box-shadow: none;
 }
 
 body.panel-window .catalog,

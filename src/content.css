@@ -165,7 +165,7 @@ body.maximized #content-app {
   align-items: center;
   justify-content: space-between;
   flex: none;
-  height: 40px;
+  height: 27px;
   padding: 0 8px 0 20px;
   border-bottom: 1px solid var(--line);
   color: var(--faint);
@@ -185,15 +185,15 @@ body.maximized #content-app {
   display: grid;
   place-items: center;
   flex: none;
-  width: 30px;
-  height: 26px;
+  width: 28px;
+  height: 20px;
   padding: 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: 5px;
   background: transparent;
   color: var(--dim);
   font: inherit;
-  font-size: 19px;
+  font-size: 17px;
   line-height: 1;
   cursor: pointer;
 }
