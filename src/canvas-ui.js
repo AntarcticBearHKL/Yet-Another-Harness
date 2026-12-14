@@ -3388,9 +3388,18 @@ function workspaceHomePage(manager) {
       );
 
       const foot = el('span', 'workspace-home-ticket-foot');
-      foot.append(
+      const footLeft = el('span', 'workspace-home-ticket-foot-left');
+      footLeft.append(
+        el(
+          'span',
+          `workspace-home-ticket-status tone-${workspaceTicketStatusTone(
+            ticket.status
+          )}`,
+          workspaceTicketStatusLabel(ticket.status)
+        ),
         el('span', 'workspace-home-ticket-key', ticket.key || '工单')
       );
+      foot.append(footLeft);
       const at = ticket.statusAt || row.latest?.at || ticket.updatedAt;
       if (at) {
         foot.append(

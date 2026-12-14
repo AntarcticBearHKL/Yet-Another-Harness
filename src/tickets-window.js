@@ -376,10 +376,6 @@ function renderTicketRow(ticket) {
 
   const main = el('div', 'ticket-row-main');
   const head = el('div', 'ticket-row-head');
-  head.append(el('span', 'ticket-row-key', ticket.key));
-  const titleNode = el('span', 'ticket-row-title', ticket.title);
-  if (ticket.titlePending === true) titleNode.classList.add('untitled');
-  head.append(titleNode);
   head.append(
     el(
       'span',
@@ -387,6 +383,10 @@ function renderTicketRow(ticket) {
       statusLabel(ticket.status)
     )
   );
+  head.append(el('span', 'ticket-row-key', ticket.key));
+  const titleNode = el('span', 'ticket-row-title', ticket.title);
+  if (ticket.titlePending === true) titleNode.classList.add('untitled');
+  head.append(titleNode);
   main.append(head);
 
   const meta = el('div', 'ticket-row-meta');

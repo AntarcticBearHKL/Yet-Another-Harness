@@ -3249,6 +3249,40 @@ body.workspace-home .workspace-main {
   line-height: 1.2;
 }
 
+.workspace-home-ticket-foot-left {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.workspace-home-ticket-status {
+  flex: none;
+  color: var(--dim);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.workspace-home-ticket-status.tone-active {
+  color: var(--accent-deep);
+}
+
+.workspace-home-ticket-status.tone-review {
+  color: #7d5d22;
+}
+
+.workspace-home-ticket-status.tone-done {
+  color: #33644a;
+}
+
+.workspace-home-ticket-status.tone-error {
+  color: #963f33;
+}
+
+.workspace-home-ticket-status.tone-idle {
+  color: var(--faint);
+}
+
 .workspace-home-ticket-time {
   margin-left: auto;
   color: inherit;
