@@ -4341,6 +4341,16 @@ function workspaceHomeComposer(manager) {
   box.append(input, send);
   wrap.append(box, status);
 
+  const syncSpace = () => {
+    const host = wrap.parentElement;
+    if (!host) return;
+    host.style.setProperty('--composer-space', `${wrap.offsetHeight}px`);
+  };
+  if (typeof ResizeObserver === 'function') {
+    new ResizeObserver(syncSpace).observe(wrap);
+  }
+  syncSpace();
+
   input.addEventListener('input', () => {
     input.style.height = 'auto';
     input.style.height = `${Math.min(input.scrollHeight, 132)}px`;
