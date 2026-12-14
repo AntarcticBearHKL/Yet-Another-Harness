@@ -92,64 +92,6 @@ function bindTitlebar() {
     ?.addEventListener('click', () => window.yah?.close?.());
 }
 
-function appendTranscriptMessage(host, msg, index) {
-  const role = String(msg.role || 'User');
-  if (role === 'User') {
-    host.append(
-      foldedTextBlock(
-        '用户',
-        msg.text || '',
-        'convo-msg user convo-fold',
-        'convo-user-text convo-fold-body'
-      )
-    );
-    return;
-  }
-  if (role === 'Compact') {
-    host.append(
-      foldedTextBlock(
-        '上下文压缩',
-        msg.text || '',
-        'convo-msg system convo-fold',
-        'convo-text convo-fold-body'
-      )
-    );
-    return;
-  }
-  const card = el('article', 'convo-msg agent');
-  const head = el('div', 'convo-head');
-  head.append(
-    el('span', 'convo-role', 'Agent'),
-    el('span', 'convo-index', `#${index + 1}`)
-  );
-  card.append(head);
-  const steps = Array.isArray(msg.steps) ? msg.steps : [];
-  const finalText = String(msg.text || '').trim();
-  for (const step of steps) {
-    if (step.kind === 'text') {
-      const body = String(step.text || '').trim();
-      if (!body || body === finalText) continue;
-    }
-    const block = stepBlock(step, msg);
-    if (block) card.append(block);
-  }
-  if (finalText) {
-    card.append(
-      foldedTextBlock(
-        '最终输出',
-        finalText,
-        'convo-row convo-output convo-fold',
-        'convo-text convo-fold-body',
-        bestUsageMetrics(msg.usage)
-      )
-    );
-  }
-  if (steps.length === 0 && !finalText) {
-    card.append(el('div', 'convo-status', '等待输出…'));
-  }
-  host.append(card);
-}
-
 function renderTranscript(host, session) {
   if (!host) return;
   const messages = Array.isArray(session?.msgs) ? session.msgs : [];
@@ -194,7 +136,7 @@ function renderTranscript(host, session) {
     if (token !== transcriptRenderToken) return;
     const end = Math.min(cursor + 4, messages.length);
     for (; cursor < end; cursor += 1) {
-      appendTranscriptMessage(host, messages[cursor], cursor);
+      renderConversationMessage(host, messages[cursor], cursor);
     }
     if (cursor < messages.length) {
       requestAnimationFrame(flush);

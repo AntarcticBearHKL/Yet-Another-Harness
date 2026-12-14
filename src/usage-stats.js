@@ -35,6 +35,10 @@
     const output = number(metrics.output);
     const durationMs = number(metrics.durationMs);
     const finishedAt = number(metrics.finishedAt);
+    const firstTokenMs =
+      number(metrics.firstThinkingMs) || number(metrics.firstContentMs);
+    const thinkingTps = number(metrics.thinkingTps);
+    const outputTps = number(metrics.outputTps);
     let startedAt = number(metrics.startedAt);
     if (!startedAt && finishedAt && durationMs) {
       startedAt = finishedAt - durationMs;
@@ -48,6 +52,9 @@
       durationMs,
       startedAt,
       finishedAt,
+      firstTokenMs,
+      thinkingTps,
+      outputTps,
       // Historical rounds do not carry request timestamps. Their price is
       // estimated with the current peak/off-peak window.
       estimatedPrice: !startedAt && !finishedAt,
@@ -97,6 +104,14 @@
     return `${minutes}m${String(seconds).padStart(2, '0')}s`;
   }
 
+  function formatTps(value) {
+    const tps = Number(value) || 0;
+    if (!tps) return '';
+    if (tps >= 100) return tps.toFixed(0);
+    if (tps >= 10) return tps.toFixed(1);
+    return tps.toFixed(2);
+  }
+
   function formatRate(round) {
     if (!round || !round.input) return '';
     const percent = (round.hit / round.input) * 100;
@@ -141,6 +156,15 @@
     } else {
       const time = formatDuration(options?.durationMs || round.durationMs);
       if (time) parts.push(`使用时间 ${time}`);
+    }
+    if (round.firstTokenMs) {
+      parts.push(`首字延迟 ${formatDuration(round.firstTokenMs)}`);
+    }
+    if (round.thinkingTps) {
+      parts.push(`思考速度 ${formatTps(round.thinkingTps)} tok/s`);
+    }
+    if (round.outputTps) {
+      parts.push(`输出速度 ${formatTps(round.outputTps)} tok/s`);
     }
     if (round.input) {
       parts.push(
@@ -211,6 +235,19 @@
     } else if (duration) {
       node.append(item('耗时', formatDuration(duration)));
     }
+    if (round.firstTokenMs) {
+      node.append(item('首字', formatDuration(round.firstTokenMs)));
+    }
+    if (round.thinkingTps) {
+      node.append(
+        item('思考速度', `${formatTps(round.thinkingTps)} tok/s`)
+      );
+    }
+    if (round.outputTps) {
+      node.append(
+        item('输出速度', `${formatTps(round.outputTps)} tok/s`)
+      );
+    }
     if (round.input) {
       node.append(item('输入', formatTokens(round.input)));
       node.append(item('命中', formatTokens(round.hit)));
@@ -239,6 +276,7 @@
     priceFor,
     formatTokens,
     formatDuration,
+    formatTps,
     formatCost,
     formatRate,
     priceNote,

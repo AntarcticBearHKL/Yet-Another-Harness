@@ -2804,7 +2804,7 @@ function latestCompactBlock(msg, streaming) {
       return {
         index,
         kind: 'call',
-        title: '工具调用',
+        title: '调用',
         text: [step.name, step.arguments].filter(Boolean).join('\n'),
         streaming: streaming && isLast,
       };
@@ -2813,7 +2813,7 @@ function latestCompactBlock(msg, streaming) {
       return {
         index,
         kind: 'result',
-        title: step.ok === false ? '工具失败' : '工具结果',
+        title: step.ok === false ? '返回失败' : '返回',
         text: [step.name, step.output].filter(Boolean).join('\n'),
         streaming: false,
       };
@@ -3010,7 +3010,7 @@ function renderAgentMessage(msg, msgIndex, container) {
     head.type = 'button';
     head.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
     head.append(el('span', 'process-group-dot'));
-    head.append(el('span', 'process-group-label', '过程'));
+    head.append(el('span', 'process-group-label', '思考与调用'));
     head.append(el('span', 'process-group-count', String(processCount)));
     if (processErrorCount > 0) {
       const errorChip = el('span', 'process-group-error');

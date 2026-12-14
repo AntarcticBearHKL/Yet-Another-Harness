@@ -1735,3 +1735,175 @@ body.embed-ticket-window .ticket-tabs {
   background: transparent;
   color: var(--faint);
 }
+
+/* --------------------- unified conversation blocks ------------------ */
+
+.ticket-thinking,
+.ticket-convo {
+  gap: 12px;
+}
+
+.ticket-thinking > *,
+.ticket-convo > * {
+  flex: none;
+}
+
+.convo-msg {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(255, 252, 247, 0.5);
+}
+
+.convo-msg.user {
+  border-color: rgba(185, 111, 61, 0.2);
+  background: rgba(185, 111, 61, 0.055);
+}
+
+.convo-msg > * {
+  flex: none;
+}
+
+.convo-msg.agent {
+  background: rgba(255, 252, 247, 0.42);
+}
+
+.convo-head {
+  padding: 0;
+  gap: 8px;
+}
+
+.convo-role {
+  color: var(--accent-deep);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+
+.convo-index {
+  font-size: 10.5px;
+}
+
+.convo-user-text,
+.convo-reply,
+.convo-text {
+  color: var(--text-soft);
+  font-size: 14.5px;
+  font-weight: 400;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.convo-reply {
+  color: var(--text);
+}
+
+.convo-input > summary,
+.convo-msg > .convo-fold > summary {
+  padding: 0;
+  border-top: 0;
+}
+
+.convo-input > .convo-fold-body {
+  padding: 8px 0 0;
+  border-top: 1px solid rgba(74, 54, 40, 0.08);
+}
+
+.convo-input[open] > summary .convo-fold-preview {
+  display: none;
+}
+
+.convo-fold-preview {
+  font-size: 14px;
+}
+
+.convo-reply-stats {
+  padding-top: 0;
+}
+
+.convo-process {
+  overflow: hidden;
+  border: 1px solid rgba(74, 54, 40, 0.12);
+  border-radius: 8px;
+  background: rgba(74, 54, 40, 0.025);
+}
+
+.convo-process > summary {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 8px 10px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.convo-process > summary::-webkit-details-marker {
+  display: none;
+}
+
+.convo-process-label {
+  color: var(--dim);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.convo-process-count {
+  color: var(--faint);
+  font-size: 10.5px;
+}
+
+.convo-process-summary .convo-fold-toggle {
+  margin-left: auto;
+}
+
+.convo-process-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 2px 10px 8px;
+  border-top: 1px solid rgba(74, 54, 40, 0.08);
+}
+
+.convo-trace-row {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.convo-trace-row > summary {
+  padding: 7px 0;
+  border-top: 1px solid rgba(74, 54, 40, 0.07);
+}
+
+.convo-trace-row:first-child > summary {
+  border-top: 0;
+}
+
+.convo-trace-row > summary .convo-step-label {
+  color: var(--dim);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: none;
+}
+
+.convo-trace-row .convo-fold-preview {
+  font-size: 13px;
+}
+
+.convo-trace-row .convo-pre {
+  padding: 2px 0 8px;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.convo-trace-row .block-stats {
+  flex-basis: 100%;
+  padding-top: 2px;
+}

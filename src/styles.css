@@ -1192,8 +1192,8 @@ body.panel-window[data-panel='settings'] #settings-overlay .settings-panel {
 
 .message-card.answer-card .card-body {
   color: var(--text-soft);
-  font-size: 13.5px;
-  line-height: 1.8;
+  font-size: 15px;
+  line-height: 1.75;
 }
 
 .message-card.answer-card .card-body-inner {
@@ -1217,7 +1217,7 @@ body.panel-window[data-panel='settings'] #settings-overlay .settings-panel {
 }
 
 .message-card.process-card .card-body {
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.7;
 }
 
@@ -1251,7 +1251,7 @@ body.panel-window[data-panel='settings'] #settings-overlay .settings-panel {
 
 .message-card.prompt-card .card-body {
   color: var(--text-soft);
-  font-size: 13.5px;
+  font-size: 15px;
   line-height: 1.7;
 }
 
@@ -1460,7 +1460,7 @@ body.panel-window[data-panel='settings'] #settings-overlay .settings-panel {
 
 .message-card.thinking .card-text {
   color: var(--dim);
-  font-size: 13.25px;
+  font-size: 14.5px;
   line-height: 1.7;
 }
 
@@ -4174,7 +4174,7 @@ body.panel-window[data-panel='settings'] #settings-overlay .settings-panel {
   max-width: 860px;
   margin: 0 auto;
   color: var(--text-soft);
-  font-size: 14.5px;
+  font-size: 15px;
   line-height: 1.75;
   overflow-wrap: anywhere;
 }

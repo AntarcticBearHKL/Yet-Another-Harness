@@ -982,64 +982,6 @@ function renderThinkingContext(phase, info) {
   return section;
 }
 
-function renderThinkingMessage(host, message, index) {
-  const role = String(message?.role || 'User');
-  if (role === 'User') {
-    host.append(
-      foldedTextBlock(
-        '用户',
-        message.text || '',
-        'convo-msg user convo-fold',
-        'convo-user-text convo-fold-body'
-      )
-    );
-    return;
-  }
-  if (role === 'Compact') {
-    host.append(
-      foldedTextBlock(
-        '上下文压缩',
-        message.text || '',
-        'convo-msg system convo-fold',
-        'convo-text convo-fold-body'
-      )
-    );
-    return;
-  }
-  const card = el('article', 'convo-msg agent');
-  const head = el('div', 'convo-head');
-  head.append(
-    el('span', 'convo-role', 'Agent'),
-    el('span', 'convo-index', `#${index + 1}`)
-  );
-  card.append(head);
-  const steps = Array.isArray(message.steps) ? message.steps : [];
-  const finalText = String(message.text || '').trim();
-  for (const step of steps) {
-    if (step.kind === 'text') {
-      const body = String(step.text || '').trim();
-      if (!body || body === finalText) continue;
-    }
-    const block = stepBlock(step, message);
-    if (block) card.append(block);
-  }
-  if (finalText) {
-    card.append(
-      foldedTextBlock(
-        '最终输出',
-        finalText,
-        'convo-row convo-output convo-fold',
-        'convo-text convo-fold-body',
-        bestUsageMetrics(message.usage)
-      )
-    );
-  }
-  if (steps.length === 0 && !finalText) {
-    card.append(el('div', 'convo-status', '等待输出…'));
-  }
-  host.append(card);
-}
-
 async function loadThinkingPanel(ticket) {
   const host = document.getElementById('ticket-thinking');
   if (!host) return;
@@ -1180,7 +1122,7 @@ async function loadThinkingPanel(ticket) {
         if (item.kind === 'context') {
           next.append(renderThinkingContext('架构师', architectInfo));
         } else {
-          renderThinkingMessage(next, item.message, item.index);
+          renderConversationMessage(next, item.message, item.index);
         }
       }
       if (cursor < queue.length) {
