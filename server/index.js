@@ -542,6 +542,46 @@ function taskView(ticket, task, summary = false) {
   };
 }
 
+function ticketView(ticket, summary = false) {
+  return {
+    id: ticket.id,
+    key: ticket.key,
+    title: ticket.title,
+    titlePending: ticket.titlePending === true,
+    ...(summary
+      ? {}
+      : {
+          description: ticket.description,
+          acceptance: ticket.acceptance,
+        }),
+    status: ticket.status,
+    progress: ticket.progress,
+    statusHeadline: ticket.statusHeadline || '',
+    statusDetail: ticket.statusDetail || '',
+    statusNext: ticket.statusNext || '',
+    statusNeeds: ticket.statusNeeds || '',
+    statusAt: ticket.statusAt || 0,
+    priority: ticket.priority,
+    architect: ticket.architect || null,
+    taskCount: Array.isArray(ticket.tasks) ? ticket.tasks.length : 0,
+    doneTasks: Array.isArray(ticket.tasks)
+      ? ticket.tasks.filter((task) => task.status === 'done').length
+      : 0,
+    taskSessions: Array.isArray(ticket.tasks)
+      ? ticket.tasks.map((task) => ({
+          id: task.id,
+          sessionId: task.sessionId,
+          title: task.title,
+          status: task.status,
+        }))
+      : [],
+    pendingReview: ticket.pendingReview === true,
+    createdAt: ticket.createdAt,
+    publishedAt: ticket.submittedAt || ticket.createdAt || 0,
+    updatedAt: ticket.updatedAt,
+  };
+}
+
 function handleApi(req, res, url) {
   const { pathname } = url;
 
@@ -1481,44 +1521,47 @@ function handleApi(req, res, url) {
   if (req.method === 'GET' && pathname === '/api/tickets') {
     const managerId = String(url.searchParams.get('managerId') || '');
     const summary = url.searchParams.get('summary') === '1';
-    const tickets = ticketService.list(managerId).map((ticket) => ({
-      id: ticket.id,
-      key: ticket.key,
-      title: ticket.title,
-      titlePending: ticket.titlePending === true,
-      ...(summary
-        ? {}
-        : {
-            description: ticket.description,
-            acceptance: ticket.acceptance,
-          }),
-      status: ticket.status,
-      progress: ticket.progress,
-      statusHeadline: ticket.statusHeadline || '',
-      statusDetail: ticket.statusDetail || '',
-      statusNext: ticket.statusNext || '',
-      statusNeeds: ticket.statusNeeds || '',
-      statusAt: ticket.statusAt || 0,
-      priority: ticket.priority,
-      architect: ticket.architect || null,
-      taskCount: Array.isArray(ticket.tasks) ? ticket.tasks.length : 0,
-      doneTasks: Array.isArray(ticket.tasks)
-        ? ticket.tasks.filter((task) => task.status === 'done').length
-        : 0,
-      taskSessions: Array.isArray(ticket.tasks)
-        ? ticket.tasks.map((task) => ({
-            id: task.id,
-            sessionId: task.sessionId,
-            title: task.title,
-            status: task.status,
-          }))
-        : [],
-      pendingReview: ticket.pendingReview === true,
-      createdAt: ticket.createdAt,
-      publishedAt: ticket.submittedAt || ticket.createdAt || 0,
-      updatedAt: ticket.updatedAt,
-    }));
-    sendJson(res, 200, { ok: true, tickets });
+    const archivedLimit = url.searchParams.get('archivedLimit');
+    if (archivedLimit !== null) {
+      const page = ticketService.listPage(managerId, {
+        archivedOffset: Number(url.searchParams.get('archivedOffset') || 0),
+        archivedLimit: Number(archivedLimit) || 10,
+        includeTicketId: url.searchParams.get('includeTicketId') || '',
+      });
+      sendJson(res, 200, {
+        ok: true,
+        tickets: page.tickets.map((ticket) => ticketView(ticket, summary)),
+        archivedTotal: page.archivedTotal,
+        archivedOffset: page.archivedOffset,
+        archivedLimit: page.archivedLimit,
+        hasMoreArchived: page.hasMoreArchived,
+      });
+      return true;
+    }
+    sendJson(res, 200, {
+      ok: true,
+      tickets: ticketService
+        .list(managerId)
+        .map((ticket) => ticketView(ticket, summary)),
+    });
+    return true;
+  }
+
+  if (req.method === 'GET' && pathname === '/api/tickets/archive') {
+    const managerId = String(url.searchParams.get('managerId') || '');
+    const page = ticketService.listPage(managerId, {
+      archivedOnly: true,
+      archivedOffset: Number(url.searchParams.get('offset') || 0),
+      archivedLimit: Number(url.searchParams.get('limit') || 10),
+    });
+    sendJson(res, 200, {
+      ok: true,
+      tickets: page.tickets.map((ticket) => ticketView(ticket, true)),
+      archivedTotal: page.archivedTotal,
+      archivedOffset: page.archivedOffset,
+      archivedLimit: page.archivedLimit,
+      hasMoreArchived: page.hasMoreArchived,
+    });
     return true;
   }
 

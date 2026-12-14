@@ -3272,11 +3272,17 @@ function workspaceHomePage(manager) {
   feedWrap.append(feed);
   page.append(pendingHost, contextHost, feedWrap);
 
+  const ARCHIVE_PAGE_SIZE = 10;
   let signature = '';
   let pendingSignature = '';
   let lastSelection = null;
   let loading = false;
   let gitWarmed = false;
+  let archivedExtra = [];
+  let archivedTotal = 0;
+  let archivedLoading = false;
+  let archivedLoadedAt = 0;
+  let keepArchiveScroll = false;
   const openQuestionIds = new Set();
   const categories = ['progress', 'report', 'question', 'process'];
   const reportNav = window.YahMountainNav?.attach({
@@ -3437,11 +3443,7 @@ function workspaceHomePage(manager) {
     if (archived.length > 0) {
       const divider = el('div', 'workspace-home-ticket-archive');
       divider.append(
-        el(
-          'span',
-          'workspace-home-ticket-archive-label',
-          `归档 · ${archived.length}`
-        )
+        el('span', 'workspace-home-ticket-archive-label', '归档')
       );
       list.append(divider);
       for (const row of archived) appendRow(row);
@@ -3509,6 +3511,7 @@ function workspaceHomePage(manager) {
     if (loading || !canvasOverlayOpen() || document.hidden) return;
     loading = true;
     try {
+      const includeTicketId = String(canvasState.homeTicketId || '').trim();
       const [reportsResult, nodesResult, ticketsResult] = await Promise.all([
         requestJson(
           `/api/reports?managerId=${encodeURIComponent(manager.id)}&limit=200&summary=1`
@@ -3517,16 +3520,30 @@ function workspaceHomePage(manager) {
           `/api/system-nodes?managerId=${encodeURIComponent(manager.id)}&summary=1`
         ),
         requestJson(
-          `/api/tickets?managerId=${encodeURIComponent(manager.id)}&summary=1`
+          `/api/tickets?managerId=${encodeURIComponent(
+            manager.id
+          )}&summary=1&archivedLimit=${ARCHIVE_PAGE_SIZE}${
+            includeTicketId
+              ? `&includeTicketId=${encodeURIComponent(includeTicketId)}`
+              : ''
+          }`
         ),
       ]);
       const items = Array.isArray(reportsResult?.reports)
         ? reportsResult.reports
         : [];
       const nodes = Array.isArray(nodesResult?.nodes) ? nodesResult.nodes : [];
-      const tickets = Array.isArray(ticketsResult?.tickets)
+      const baseTickets = Array.isArray(ticketsResult?.tickets)
         ? ticketsResult.tickets
         : [];
+      const baseIds = new Set(baseTickets.map((ticket) => ticket.id));
+      archivedExtra = archivedExtra.filter(
+        (ticket) => !baseIds.has(ticket.id)
+      );
+      const tickets = [...baseTickets, ...archivedExtra];
+      if (Number.isFinite(Number(ticketsResult?.archivedTotal))) {
+        archivedTotal = Number(ticketsResult.archivedTotal);
+      }
       if (notificationState.primedManagerId !== manager.id) {
         notificationState.seenTickets.clear();
         notificationState.seenReports.clear();
@@ -3765,8 +3782,10 @@ function workspaceHomePage(manager) {
           renderOverview(rows);
         }
         if (selectionChanged) feed.scrollTop = 0;
-        else if (wasAtBottom) feed.scrollTop = feed.scrollHeight;
-        else feed.scrollTop = previousScrollTop;
+        else if (wasAtBottom && !keepArchiveScroll) {
+          feed.scrollTop = feed.scrollHeight;
+        } else feed.scrollTop = previousScrollTop;
+        keepArchiveScroll = false;
         reportNav?.refresh();
       }
 
@@ -3812,6 +3831,53 @@ function workspaceHomePage(manager) {
       loading = false;
     }
   };
+
+  const archivedOffset = () =>
+    Math.min(ARCHIVE_PAGE_SIZE + archivedExtra.length, archivedTotal);
+
+  const loadMoreArchived = async () => {
+    if (archivedLoading || archivedOffset() >= archivedTotal) return;
+    archivedLoading = true;
+    try {
+      const data = await requestJson(
+        `/api/tickets/archive?managerId=${encodeURIComponent(
+          manager.id
+        )}&offset=${archivedOffset()}&limit=${ARCHIVE_PAGE_SIZE}`
+      );
+      const items = Array.isArray(data?.tickets) ? data.tickets : [];
+      const known = new Set(archivedExtra.map((ticket) => ticket.id));
+      for (const ticket of items) {
+        if (known.has(ticket.id)) continue;
+        archivedExtra.push(ticket);
+        known.add(ticket.id);
+      }
+      if (Number.isFinite(Number(data?.archivedTotal))) {
+        archivedTotal = Number(data.archivedTotal);
+      }
+      archivedLoadedAt = Date.now();
+      if (items.length > 0) {
+        keepArchiveScroll = true;
+        await load();
+      }
+    } catch (error) {
+      console.error('load archived tickets failed', error);
+    } finally {
+      archivedLoading = false;
+    }
+  };
+
+  feed.addEventListener(
+    'scroll',
+    () => {
+      if (archivedLoading || canvasState.homeTicketId) return;
+      if (Date.now() - archivedLoadedAt < 700) return;
+      const remaining =
+        feed.scrollHeight - feed.scrollTop - feed.clientHeight;
+      if (remaining > 120) return;
+      void loadMoreArchived();
+    },
+    { passive: true }
+  );
 
   const activate = () => {
     canvasState.homeFeedRefresh = () => {

@@ -255,10 +255,10 @@ body.embed-ticket-window .ticket-tabs {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin: 12px 0 0;
+  margin: 16px 0 2px;
   color: var(--type-label-color);
-  font-size: var(--type-label-size);
-  font-weight: var(--type-label-weight);
+  font-size: 13px;
+  font-weight: 600;
   letter-spacing: 0.14em;
   user-select: none;
 }
@@ -267,8 +267,8 @@ body.embed-ticket-window .ticket-tabs {
 .tickets-archive-divider::after {
   content: '';
   flex: 1;
-  height: 1px;
-  background: var(--line);
+  height: 2px;
+  background: rgba(74, 54, 40, 0.22);
 }
 
 .tickets-archive-divider-label {

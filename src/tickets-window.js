@@ -411,8 +411,13 @@ function renderTicketRow(ticket) {
   return row;
 }
 
+const ARCHIVE_PAGE_SIZE = 10;
 let allTickets = [];
 let ticketQuery = '';
+let archivedExtra = [];
+let archivedTotal = 0;
+let archivedLoading = false;
+let archivedLoadedAt = 0;
 
 function ticketMatches(ticket, query) {
   if (!query) return true;
@@ -439,11 +444,9 @@ function publishedAt(ticket) {
   );
 }
 
-function renderArchiveDivider(count) {
+function renderArchiveDivider() {
   const divider = el('div', 'tickets-archive-divider');
-  divider.append(
-    el('span', 'tickets-archive-divider-label', `归档 · ${count}`)
-  );
+  divider.append(el('span', 'tickets-archive-divider-label', '归档'));
   return divider;
 }
 
@@ -451,6 +454,7 @@ function renderTicketRows() {
   const list = document.getElementById('tickets-list');
   const empty = document.getElementById('tickets-empty');
   if (!list) return;
+  const scrollTop = list.scrollTop;
   clear(list);
   const filtered = allTickets
     .filter((ticket) => ticketMatches(ticket, ticketQuery))
@@ -459,7 +463,7 @@ function renderTicketRows() {
   const archived = filtered.filter((ticket) => ticket.status === 'done');
   for (const ticket of active) list.append(renderTicketRow(ticket));
   if (archived.length > 0) {
-    list.append(renderArchiveDivider(archived.length));
+    list.append(renderArchiveDivider());
     for (const ticket of archived) list.append(renderTicketRow(ticket));
   }
   if (empty) {
@@ -468,6 +472,7 @@ function renderTicketRows() {
       : '还没有工单。';
     empty.classList.toggle('hidden', filtered.length > 0);
   }
+  list.scrollTop = scrollTop;
   document.title = `YAH - 工单 · ${filtered.length}`;
 }
 
@@ -475,9 +480,19 @@ async function loadTickets() {
   if (!pageActive || document.hidden) return;
   try {
     const data = await requestJson(
-      `/api/tickets?managerId=${encodeURIComponent(managerId)}`
+      `/api/tickets?managerId=${encodeURIComponent(
+        managerId
+      )}&archivedLimit=${ARCHIVE_PAGE_SIZE}`
     );
-    allTickets = Array.isArray(data?.tickets) ? data.tickets : [];
+    const baseTickets = Array.isArray(data?.tickets) ? data.tickets : [];
+    const baseIds = new Set(baseTickets.map((ticket) => ticket.id));
+    archivedExtra = archivedExtra.filter(
+      (ticket) => !baseIds.has(ticket.id)
+    );
+    allTickets = [...baseTickets, ...archivedExtra];
+    if (Number.isFinite(Number(data?.archivedTotal))) {
+      archivedTotal = Number(data.archivedTotal);
+    }
     renderTicketRows();
   } catch (error) {
     const empty = document.getElementById('tickets-empty');
@@ -485,6 +500,38 @@ async function loadTickets() {
       empty.textContent = `加载失败：${error.message}`;
       empty.classList.remove('hidden');
     }
+  }
+}
+
+function archivedOffset() {
+  return Math.min(ARCHIVE_PAGE_SIZE + archivedExtra.length, archivedTotal);
+}
+
+async function loadMoreArchivedTickets() {
+  if (archivedLoading || archivedOffset() >= archivedTotal) return;
+  archivedLoading = true;
+  try {
+    const data = await requestJson(
+      `/api/tickets/archive?managerId=${encodeURIComponent(
+        managerId
+      )}&offset=${archivedOffset()}&limit=${ARCHIVE_PAGE_SIZE}`
+    );
+    const items = Array.isArray(data?.tickets) ? data.tickets : [];
+    const known = new Set(archivedExtra.map((ticket) => ticket.id));
+    for (const ticket of items) {
+      if (known.has(ticket.id)) continue;
+      archivedExtra.push(ticket);
+      known.add(ticket.id);
+    }
+    if (Number.isFinite(Number(data?.archivedTotal))) {
+      archivedTotal = Number(data.archivedTotal);
+    }
+    archivedLoadedAt = Date.now();
+    if (items.length > 0) await loadTickets();
+  } catch (error) {
+    console.error('load archived tickets failed', error);
+  } finally {
+    archivedLoading = false;
   }
 }
 
@@ -1424,6 +1471,18 @@ function initManager() {
     ticketQuery = String(event.target?.value || '').trim();
     renderTicketRows();
   });
+  const list = document.getElementById('tickets-list');
+  list?.addEventListener(
+    'scroll',
+    () => {
+      if (archivedLoading) return;
+      if (Date.now() - archivedLoadedAt < 700) return;
+      const remaining = list.scrollHeight - list.scrollTop - list.clientHeight;
+      if (remaining > 120) return;
+      void loadMoreArchivedTickets();
+    },
+    { passive: true }
+  );
   void loadTickets();
   setInterval(() => void loadTickets(), 2000);
 }

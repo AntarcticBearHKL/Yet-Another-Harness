@@ -414,6 +414,42 @@ function createTicketService({
       .sort((left, right) => (right.updatedAt || 0) - (left.updatedAt || 0));
   }
 
+  function ticketPublishedAt(ticket) {
+    return Number(
+      ticket?.submittedAt || ticket?.createdAt || ticket?.updatedAt || 0
+    );
+  }
+
+  function listPage(managerId = '', options = {}) {
+    const wanted = String(managerId || '').trim();
+    const all = readState()
+      .tickets.filter((ticket) => !wanted || ticket.managerId === wanted)
+      .sort((left, right) => ticketPublishedAt(right) - ticketPublishedAt(left));
+    const archived = all.filter((ticket) => ticket.status === 'done');
+    const active = all.filter((ticket) => ticket.status !== 'done');
+    const offset = Math.max(0, Number(options.archivedOffset) || 0);
+    const limit = Math.max(
+      1,
+      Math.min(100, Number(options.archivedLimit) || 10)
+    );
+    const page = archived.slice(offset, offset + limit);
+    const tickets = options.archivedOnly ? page : [...active, ...page];
+    const includeId = String(options.includeTicketId || '').trim();
+    if (!options.archivedOnly && includeId) {
+      const selected = all.find((ticket) => ticket.id === includeId);
+      if (selected && !tickets.some((ticket) => ticket.id === selected.id)) {
+        tickets.push(selected);
+      }
+    }
+    return {
+      tickets,
+      archivedTotal: archived.length,
+      archivedOffset: offset,
+      archivedLimit: limit,
+      hasMoreArchived: offset + page.length < archived.length,
+    };
+  }
+
   function get(ticketId) {
     const key = String(ticketId || '').trim();
     if (!key) return null;
@@ -2153,6 +2189,7 @@ function createTicketService({
 
   return {
     list,
+    listPage,
     get,
     ticketForSession,
     markReportRead,
