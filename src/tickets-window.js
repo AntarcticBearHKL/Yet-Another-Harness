@@ -756,9 +756,14 @@ function renderTaskOverview(ticket) {
       el(
         'div',
         'ticket-task-overview-meta',
-        `${task.agentName || task.agentId || '未分配'} · ${
-          (task.runs || []).length
-        } 轮对话`
+        [
+          task.agentName || task.agentId || '未分配',
+          task.model,
+          task.reasoningEffort,
+          `${(task.runs || []).length} 轮对话`,
+        ]
+          .filter(Boolean)
+          .join(' · ')
       )
     );
     if (task.result) {

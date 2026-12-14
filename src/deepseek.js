@@ -553,7 +553,11 @@ async function streamChat({
 }) {
   if (gateway?.configFile) {
     return streamGatewayChat({
-      gateway: { ...gateway, model: MODEL, provider: PROVIDER },
+      gateway: {
+        ...gateway,
+        model: gateway.model || MODEL,
+        provider: gateway.provider || PROVIDER,
+      },
       body,
       onDelta,
       onFirstToken,
@@ -561,7 +565,7 @@ async function streamChat({
       sessionId,
     });
   }
-  if (body && typeof body === 'object') body.model = MODEL;
+  if (body && typeof body === 'object') body.model = body.model || MODEL;
   const key = String(apiKey || '').trim();
   if (!key) throw new Error('missing API key');
 
@@ -709,9 +713,9 @@ function isContextOverflow(error) {
   );
 }
 
-function messageRequest(messages) {
+function messageRequest(messages, model = MODEL) {
   return {
-    model: MODEL,
+    model: String(model || MODEL),
     messages,
     stream: true,
     stream_options: { include_usage: true },
@@ -733,7 +737,7 @@ async function summarizeMessages({
   ];
   const first = await streamChat({
     apiKey,
-    body: messageRequest(base),
+    body: messageRequest(base, gateway?.model || MODEL),
     signal,
     sessionId,
     gateway,
@@ -743,11 +747,14 @@ async function summarizeMessages({
 
   const retry = await streamChat({
     apiKey,
-    body: messageRequest([
-      ...base,
-      { role: 'assistant', content: String(first.content || '') },
-      { role: 'user', content: SUMMARY_NUDGE },
-    ]),
+    body: messageRequest(
+      [
+        ...base,
+        { role: 'assistant', content: String(first.content || '') },
+        { role: 'user', content: SUMMARY_NUDGE },
+      ],
+      gateway?.model || MODEL
+    ),
     signal,
     sessionId,
     gateway,
@@ -779,7 +786,11 @@ async function compactHistory({
     history,
     system,
     Number.POSITIVE_INFINITY,
-    { provider: PROVIDER, api: API, model: MODEL },
+    {
+      provider: PROVIDER,
+      api: API,
+      model: gateway?.model || MODEL,
+    },
     compaction
   );
   const systemCount = messages[0]?.role === 'system' ? 1 : 0;
@@ -818,10 +829,19 @@ async function compactHistory({
 }
 
 async function runAudit({ apiKey, prompt, signal, sessionId, gateway = null }) {
-  if (gateway) gateway = { ...gateway, model: MODEL, provider: PROVIDER };
+  if (gateway) {
+    gateway = {
+      ...gateway,
+      model: gateway.model || MODEL,
+      provider: gateway.provider || PROVIDER,
+    };
+  }
   const result = await streamChat({
     apiKey,
-    body: messageRequest([{ role: 'user', content: String(prompt || '') }]),
+    body: messageRequest(
+      [{ role: 'user', content: String(prompt || '') }],
+      gateway?.model || MODEL
+    ),
     signal,
     sessionId,
     gateway,
@@ -837,6 +857,7 @@ async function runAudit({ apiKey, prompt, signal, sessionId, gateway = null }) {
  */
 async function runAgent({
   apiKey,
+  model = '',
   system,
   history,
   mcpDisabled,
@@ -858,13 +879,20 @@ async function runAgent({
   sessionId,
   gateway = null,
 }) {
-  if (gateway) gateway = { ...gateway, model: MODEL, provider: PROVIDER };
+  const runModel = String(model || gateway?.model || MODEL).trim() || MODEL;
+  if (gateway) {
+    gateway = {
+      ...gateway,
+      model: runModel,
+      provider: gateway.provider || PROVIDER,
+    };
+  }
   const routeModel = gateway
     ? gateway.model || `task:${gateway.task || 'chat'}`
-    : MODEL;
+    : runModel;
   const route = gateway
     ? { provider: 'gateway', api: 'yah', model: routeModel }
-    : { provider: PROVIDER, api: API, model: MODEL };
+    : { provider: PROVIDER, api: API, model: routeModel };
   const messages = messagesFromHistory(history, system, MAX_HISTORY, route, compaction);
   const utilityGateway = gateway ? { ...gateway, task: 'chat' } : null;
   let currentCompaction = normalizeCompaction(compaction);
@@ -1021,19 +1049,32 @@ async function runAgent({
       finalText += '\n\n';
     }
 
-    for (const call of result.toolCalls) {
-      const startedAt = Date.now();
+    const toolCalls = result.toolCalls.map((call) => ({
+      ...call,
+      startedAt: Date.now(),
+    }));
+    for (const call of toolCalls) {
       onToolCall?.({
         name: call.name,
         arguments: call.arguments,
         round,
-        startedAt,
+        startedAt: call.startedAt,
       });
-      const output = await tools.execute(
-        call.name,
-        call.arguments,
-        toolContext
-      );
+    }
+    const hasPauseTool = toolCalls.some(
+      (call) => call.name === 'question' || call.name === 'ticket_question'
+    );
+    const toolOutputs = [];
+    if (hasPauseTool) {
+      for (const call of toolCalls) {
+        toolOutputs.push(await tools.execute(call.name, call.arguments, toolContext));
+      }
+    } else {
+      toolOutputs.push(...(await tools.executeMany(toolCalls, toolContext)));
+    }
+    for (let index = 0; index < toolCalls.length; index += 1) {
+      const call = toolCalls[index];
+      const output = String(toolOutputs[index] ?? '');
       const questionnairePause = output.startsWith(QUESTIONNAIRE_PAUSE);
       onToolResult?.({
         name: call.name,
@@ -1043,8 +1084,8 @@ async function runAgent({
           : output,
         ok: !/^tool error/i.test(output),
         round,
-        startedAt,
-        durationMs: Date.now() - startedAt,
+        startedAt: call.startedAt,
+        durationMs: Date.now() - call.startedAt,
       });
       messages.push({
         role: 'tool',

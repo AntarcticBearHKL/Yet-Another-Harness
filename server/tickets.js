@@ -7,6 +7,10 @@ const store = require('../src/store');
 const deepseek = require('../src/deepseek');
 const llm = require('./llm');
 const {
+  DEFAULT_REASONING_EFFORT,
+  normalizeReasoningEffort,
+} = require('../src/reasoning');
+const {
   LEAD_ENGINEER_AGENT_ID,
   MANAGER_AGENT_ID,
   DEFAULT_WORKER_AGENT_ID,
@@ -19,6 +23,30 @@ const TASK_AGENT_IDS = [
   'sub-reviewer',
   'sub-research',
 ];
+
+const TASK_REASONING_EFFORTS = ['low', 'high', 'max'];
+
+function availableTaskModels() {
+  try {
+    const models = llm.getConfig().models || [];
+    return models.map((model) => String(model.id || '')).filter(Boolean);
+  } catch {
+    return [llm.FLASH_MODEL_ID];
+  }
+}
+
+function normalizeTaskModel(value, fallback = llm.FLASH_MODEL_ID) {
+  const requested = String(value || '').trim();
+  const models = availableTaskModels();
+  if (requested) return models.includes(requested) ? requested : '';
+  if (models.includes(fallback)) return fallback;
+  return models[0] || llm.FLASH_MODEL_ID;
+}
+
+function normalizeTaskReasoning(value, fallback = DEFAULT_REASONING_EFFORT) {
+  const requested = String(value || '').trim();
+  return normalizeReasoningEffort(requested || fallback);
+}
 
 const OPEN_STATUSES = new Set([
   'draft',
@@ -558,6 +586,8 @@ function createTicketService({
               (task, index) =>
                 `${index + 1}. ${task.id} · ${task.title} · ${task.status} · ${
                   task.agentName || task.agentId
+                } · ${task.model || llm.FLASH_MODEL_ID} · ${
+                  task.reasoningEffort || DEFAULT_REASONING_EFFORT
                 }${
                   Array.isArray(task.branches) && task.branches.length
                     ? ` · branch ${task.branches
@@ -584,6 +614,9 @@ function createTicketService({
       `你是工单 ${ticket.key} 的任务执行 Agent。这个任务有自己的独立对话，只处理这个任务。`,
       `工单目标：${ticket.description || '（未填写）'}`,
       `任务：${task.title}`,
+      `执行配置：${task.model || llm.FLASH_MODEL_ID} · 推理强度 ${
+        task.reasoningEffort || DEFAULT_REASONING_EFFORT
+      }`,
       task.acceptance ? `任务验收标准：${task.acceptance}` : '',
       task.reason ? `任务来源：${task.reason}` : '',
       '',
@@ -592,6 +625,7 @@ function createTicketService({
       '',
       '规则：',
       '- 只处理这个任务，不要处理其他工单或其他任务。',
+      '- 任务对话只保存上下文和结果；agent、模型、推理强度由架构师决定，不要在任务内切换。',
       '- 你的工作目录就是这个任务的独立 worktree。用相对路径修改文件，不要写主工作区的绝对路径；不要合并、不要 push。架构师负责合并分支。',
       '- 用户看不到这个对话。不要写 ticket_report 或用户报告；把结果、验证、阻塞和需要补充的信息写在最终结果里，架构师会读取并转成用户语言。需要用户确认时用 ticket_question：没有安全兜底的重要问题用 mode=blocking 永久等待，非关键偏好用 mode=timed 设置 15-3600 秒无操作时间并在超时后按最佳判断继续。',
       '- 完成本轮后结束并给出简短、可核对的结果；架构师会检查输出，必要时换一个 Agent 或 prompt 继续同一个任务。',
@@ -606,7 +640,9 @@ function createTicketService({
       ? [
           `刚结束的任务：${task.id} · ${task.title}`,
           `任务状态：${task.status}`,
-          `执行 Agent：${task.agentName || task.agentId}`,
+          `执行 Agent：${task.agentName || task.agentId} · ${
+            task.model || llm.FLASH_MODEL_ID
+          } · ${task.reasoningEffort || DEFAULT_REASONING_EFFORT}`,
           `结果：${clip(task.result || '（无结果）', 8000)}`,
         ].join('\n')
       : '';
@@ -620,9 +656,12 @@ function createTicketService({
       '',
       '你的职责：',
       '- 把工单拆成边界清晰、可独立验收的任务；每个任务是一个单独对话，不要混入无关任务。',
-      '- 用 ticket_task_create 创建任务。必须填写 title、prompt、agentId；prompt 要足以让任务 Agent 独立完成工作。',
+      '- 用 ticket_task_create 创建任务。必须填写 title、prompt、agentId、model、reasoningEffort；prompt 要足以让任务 Agent 独立完成工作。',
       '- 不同 Agent 的工具不同：sub-programmer 写代码、sub-tester 测试、sub-writer 写文档、sub-reviewer 审查、sub-research 只读收集。',
-      '- 任务结束后用 ticket_task_update 修改下一次使用的 prompt 或 agentId，再用 ticket_task_run 继续同一个任务；验收通过后 ticket_task_complete。',
+      `- 可用模型：${availableTaskModels().join(', ')}；推理强度：${TASK_REASONING_EFFORTS.join(' / ')}。由你为每个任务决定 agent、model 和 reasoningEffort。`,
+      '- 任务本身只保存上下文和结果，不在任务里改 agent、model 或 reasoningEffort；这些只由你在 create / update / run 时决定。',
+      '- 用 batch 把独立的读取、Git 检查、知识查询合并成一次工具调用；只读调用会并行执行，减少一轮一调用的往返。',
+      '- 任务结束后用 ticket_task_update 修改下一次使用的 prompt、agentId、model 或 reasoningEffort，再用 ticket_task_run 继续同一个任务；验收通过后 ticket_task_complete。',
       '- 所有任务完成后检查代码和结果，用 git_merge 合并任务分支并处理冲突，然后 ticket_complete。',
       '- 用户看不到这个对话。用 ticket_progress 维护工单当前状态：只在真正有意义的节点更新（理解需求后、任务验收或合并后、等待用户、阻塞时），用一句 headline + 2-4 句人话说明现在到哪、对用户意味着什么、下一步和需要用户做什么；不要写命令、路径、hash、分支、工具名、日志、测试输出或代码细节。ticket_progress 是滚动状态，不会生成新报告。',
       '- 需要用户确认时用 ticket_question（问题和回答都会成为工单记录）：没有安全兜底的重要问题用 mode=blocking 永久等待，非关键偏好用 mode=timed 设置 15-3600 秒无操作时间并在超时后按最佳判断继续。',
@@ -678,7 +717,11 @@ function createTicketService({
         runId,
         skillsText: '',
         agentConfig,
-        reasoningEffort: sessionStore.loadSettings().reasoningEffort || 'high',
+        model: String(meta?.model || '').trim(),
+        reasoningEffort:
+          meta?.reasoningEffort ||
+          sessionStore.loadSettings().reasoningEffort ||
+          DEFAULT_REASONING_EFFORT,
       });
       return { ok: true, runId };
     } catch (error) {
@@ -1093,6 +1136,16 @@ function createTicketService({
     if (!prompt) throw new Error('task prompt is required');
     const agent = taskAgentFor(input.agentId || input.agent);
     if (!agent) throw new Error('task agent not found or not allowed');
+    const model = normalizeTaskModel(input.model, llm.FLASH_MODEL_ID);
+    if (!model) {
+      throw new Error(
+        `task model is not available; choose ${availableTaskModels().join(', ')}`
+      );
+    }
+    const reasoningEffort = normalizeTaskReasoning(
+      input.reasoningEffort,
+      sessionStore.loadSettings().reasoningEffort || DEFAULT_REASONING_EFFORT
+    );
     const taskId = id('task');
     const sessionId = crypto.randomUUID();
     let worktree = null;
@@ -1140,6 +1193,8 @@ function createTicketService({
       reason: text(input.reason, 5000),
       agentId: agent.id,
       agentName: agent.name,
+      model,
+      reasoningEffort,
       sessionId,
       status: 'created',
       autoStart: input.start !== false,
@@ -1173,7 +1228,7 @@ function createTicketService({
         agentName: '架构师',
       };
       pushFlow(entry, 'planning', actorFor(actor), `创建任务：${title}`, {
-        note: `Agent：${agent.name} · ${task.reason}`,
+        note: `Agent：${agent.name} · 模型：${model} · 推理：${reasoningEffort} · ${task.reason}`,
         result: prompt,
       });
       applyHumanStatus(entry, actorFor(actor), {
@@ -1183,7 +1238,11 @@ function createTicketService({
       });
     });
     if (input.start !== false) {
-      startTask(updated.id, taskId, { prompt });
+      startTask(updated.id, taskId, {
+        prompt,
+        model,
+        reasoningEffort,
+      });
     }
     return get(ticket.id)?.tasks.find((item) => item.id === taskId) || task;
   }
@@ -1205,6 +1264,22 @@ function createTicketService({
       ? taskAgentFor(input.agentId || input.agent)
       : getAgent?.(task.agentId) || getAgent?.(DEFAULT_WORKER_AGENT_ID);
     if (!agent) return { ok: false, error: 'task agent not found or not allowed' };
+    const model = normalizeTaskModel(
+      input.model,
+      task.model || llm.FLASH_MODEL_ID
+    );
+    if (!model) {
+      return {
+        ok: false,
+        error: `task model is not available; choose ${availableTaskModels().join(', ')}`,
+      };
+    }
+    const reasoningEffort = normalizeTaskReasoning(
+      input.reasoningEffort,
+      task.reasoningEffort ||
+        sessionStore.loadSettings().reasoningEffort ||
+        DEFAULT_REASONING_EFFORT
+    );
     let activeSession = session;
     if (session.agentId !== agent.id) {
       activeSession = sessionStore.updateSessionNode(session.id, {
@@ -1217,6 +1292,8 @@ function createTicketService({
       target.prompt = prompt;
       target.agentId = agent.id;
       target.agentName = agent.name;
+      target.model = model;
+      target.reasoningEffort = reasoningEffort;
       target.status = 'running';
       target.startedAt = target.startedAt || Date.now();
       target.updatedAt = Date.now();
@@ -1226,6 +1303,8 @@ function createTicketService({
         at: Date.now(),
         agentId: agent.id,
         agentName: agent.name,
+        model,
+        reasoningEffort,
         prompt,
         status: 'running',
         result: '',
@@ -1252,7 +1331,13 @@ function createTicketService({
     const started = startSessionRun(
       activeSession,
       buildTaskPrompt(fresh, target, prompt),
-      { ticketId: ticket.id, kind: 'task', taskId }
+      {
+        ticketId: ticket.id,
+        kind: 'task',
+        taskId,
+        model,
+        reasoningEffort,
+      }
     );
     if (!started.ok && !started.busy) {
       updateTicket(ticket.id, (entry) => {
@@ -1303,6 +1388,21 @@ function createTicketService({
         target.agentId = agent.id;
         target.agentName = agent.name;
       }
+      if (input.model !== undefined) {
+        const model = normalizeTaskModel(input.model, target.model);
+        if (!model) {
+          throw new Error(
+            `task model is not available; choose ${availableTaskModels().join(', ')}`
+          );
+        }
+        target.model = model;
+      }
+      if (input.reasoningEffort !== undefined) {
+        target.reasoningEffort = normalizeTaskReasoning(
+          input.reasoningEffort,
+          target.reasoningEffort
+        );
+      }
       if (target.status === 'done' && input.reopen === true) {
         target.status = 'created';
         target.autoStart = false;
@@ -1315,11 +1415,17 @@ function createTicketService({
       pushTaskStep(entry, target, '架构师更新任务', {
         actor: actorFor(actor),
         note: text(input.reason, 4000),
-        result: `Agent：${target.agentName} · ${target.prompt}`,
+        result: `Agent：${target.agentName} · 模型：${
+          target.model || llm.FLASH_MODEL_ID
+        } · 推理：${target.reasoningEffort || DEFAULT_REASONING_EFFORT} · ${
+          target.prompt
+        }`,
       });
       pushFlow(entry, 'planning', actorFor(actor), `更新任务：${target.title}`, {
         note: text(input.reason, 4000),
-        result: `Agent：${target.agentName}`,
+        result: `Agent：${target.agentName} · 模型：${
+          target.model || llm.FLASH_MODEL_ID
+        } · 推理：${target.reasoningEffort || DEFAULT_REASONING_EFFORT}`,
       });
     });
     return updated;
@@ -1335,16 +1441,26 @@ function createTicketService({
     const taskId = text(input.taskId, 200);
     const task = (ticket.tasks || []).find((item) => item.id === taskId);
     if (!task) throw new Error('task not found');
-    if (input.prompt !== undefined || input.agentId || input.agent) {
+    if (
+      input.prompt !== undefined ||
+      input.agentId ||
+      input.agent ||
+      input.model !== undefined ||
+      input.reasoningEffort !== undefined
+    ) {
       updateTask(ticket.id, actorSessionId, {
         taskId,
         prompt: input.prompt,
         agentId: input.agentId || input.agent,
+        model: input.model,
+        reasoningEffort: input.reasoningEffort,
       });
     }
     const started = startTask(ticket.id, taskId, {
       prompt: input.prompt,
       agentId: input.agentId || input.agent,
+      model: input.model,
+      reasoningEffort: input.reasoningEffort,
     });
     return { taskId, ...started };
   }

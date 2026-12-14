@@ -887,6 +887,8 @@ function renderTaskHeader(task) {
   clear(meta);
   const entries = [
     ['Agent', task.agentName || task.agentId || '—'],
+    ['模型', task.model || '—'],
+    ['推理', task.reasoningEffort || '—'],
     ['轮次', String(Number(task.runs) || 0)],
     ['创建', dateText(task.createdAt)],
     ['更新', dateText(task.updatedAt)],

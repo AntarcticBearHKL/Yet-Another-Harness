@@ -520,6 +520,8 @@ function taskView(ticket, task, summary = false) {
     status: task.status,
     agentId: task.agentId,
     agentName: task.agentName,
+    model: task.model || '',
+    reasoningEffort: task.reasoningEffort || '',
     sessionId: task.sessionId,
     runs: Array.isArray(task.runs) ? task.runs.length : 0,
     createdAt: task.createdAt,

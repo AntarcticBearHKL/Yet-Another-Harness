@@ -70,6 +70,7 @@
     ['websearch', 'search'],
     ['webfetch', 'search'],
     ['shell', 'system'],
+    ['batch', 'system'],
     ['systeminfo', 'system'],
     ['mouse', 'system'],
     ['code_view', 'view'],

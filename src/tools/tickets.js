@@ -285,6 +285,8 @@ function ticketTaskCreate(args = {}, context = null) {
         title: task.title,
         agentId: task.agentId,
         agentName: task.agentName,
+        model: task.model,
+        reasoningEffort: task.reasoningEffort,
         status: task.status,
         sessionId: task.sessionId,
       },
@@ -313,6 +315,8 @@ function ticketTaskUpdate(args = {}, context = null) {
         prompt: task?.prompt,
         agentId: task?.agentId,
         agentName: task?.agentName,
+        model: task?.model,
+        reasoningEffort: task?.reasoningEffort,
         status: task?.status,
       },
     });

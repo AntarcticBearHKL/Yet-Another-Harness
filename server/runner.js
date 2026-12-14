@@ -29,7 +29,7 @@ const pendingApprovals = new Map();
 const pendingQuestions = new Map();
 const sessionAgentConfigs = new Map();
 
-function gatewayFor(settings, agentConfig, sessionId, task = '') {
+function gatewayFor(settings, agentConfig, sessionId, task = '', model = '') {
   let config;
   try {
     config = llm.getConfig();
@@ -37,10 +37,13 @@ function gatewayFor(settings, agentConfig, sessionId, task = '') {
     return null;
   }
   if (config.models.length === 0) return null;
+  const selected = String(model || '').trim();
+  const modelConfig = config.models.find((item) => item.id === selected);
+  const modelId = modelConfig?.id || llm.FLASH_MODEL_ID;
   return {
     configFile: llm.configFile(),
-    model: llm.FLASH_MODEL_ID,
-    provider: llm.FLASH_PROVIDER,
+    model: modelId,
+    provider: modelConfig?.provider || llm.FLASH_PROVIDER,
     task: task || taskForAgent(agentConfig),
     apiKey: String(
       process.env.OPENCODE_API_KEY || settings.apiKey || ''
@@ -778,6 +781,7 @@ function startRun({
   runId,
   skillsText = '',
   agentConfig = null,
+  model = '',
   reasoningEffort = 'high',
 }) {
   const id = String(runId || '').trim();
@@ -807,7 +811,13 @@ function startRun({
     agentConfig ||
     sessionAgentConfigs.get(sessionId) ||
     getAgent(DEFAULT_WORKER_AGENT_ID);
-  const gateway = gatewayFor(settings, resolvedAgentConfig, sessionId);
+  const gateway = gatewayFor(
+    settings,
+    resolvedAgentConfig,
+    sessionId,
+    '',
+    model
+  );
   if (!apiKey && !gateway) {
     throw Object.assign(new Error('no API key configured'), {
       code: 'no_key',
@@ -889,9 +899,19 @@ function startRun({
     projectYahDirs[0] ||
     ensureYahDirs(baseDirs)[0] ||
     null;
+  const sessionToolOverride =
+    session.nodeRole !== 'work' &&
+    Array.isArray(session.nodeConfig?.tools)
+      ? session.nodeConfig.tools.map(String).filter(Boolean)
+      : null;
   const toolContext = {
     enforceProjectRoots: true,
     sessionId,
+    allowedTools:
+      sessionToolOverride ||
+      (Array.isArray(resolvedAgentConfig?.tools)
+        ? resolvedAgentConfig.tools
+        : null),
     sessionTitle: session.title,
     nodeRole: session.nodeRole,
     managerId:
@@ -908,11 +928,6 @@ function startRun({
   };
 
   let goalAction = null;
-  const sessionToolOverride =
-    session.nodeRole !== 'work' &&
-    Array.isArray(session.nodeConfig?.tools)
-      ? session.nodeConfig.tools.map(String).filter(Boolean)
-      : null;
   const effectiveMcpDisabled =
     session.nodeRole === 'work' || resolvedAgentConfig?.kind === 'agent'
       ? ['*']
@@ -923,6 +938,7 @@ function startRun({
     .runAgent({
       apiKey,
       gateway,
+      model: String(model || gateway?.model || '').trim(),
       system,
       history,
       mcpDisabled: effectiveMcpDisabled,

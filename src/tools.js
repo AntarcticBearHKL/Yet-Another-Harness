@@ -16,7 +16,34 @@ const ticketTools = require('./tools/tickets');
 const knowledgeTools = require('./tools/knowledge');
 const gitTools = require('./tools/git');
 
+const PARALLEL_SAFE_TOOLS = new Set([
+  'read',
+  'read_file',
+  'glob',
+  'grep',
+  'git_status',
+  'git_diff',
+  'git_log',
+  'git_show',
+  'git_blame',
+  'knowledge_get',
+  'ticket_get',
+  'ticket_list',
+  'background_list',
+  'systeminfo',
+  'SystemInfo',
+  'system_info',
+  'webfetch',
+  'web_search',
+  'websearch',
+  'code_view',
+  'pdf_view',
+  'html_view',
+]);
+const BATCH_FORBIDDEN = new Set(['batch', 'question', 'ticket_question']);
+
 const TOOL_HANDLERS = {
+  batch: batchTool,
   read: files.readTool,
   read_file: files.readTool,
   write: files.writeTool,
@@ -323,12 +350,114 @@ async function execute(name, args, context = null) {
   }
 }
 
+function callArguments(value) {
+  if (value === undefined || value === null) return '{}';
+  return typeof value === 'string' ? value : JSON.stringify(value);
+}
+
+function callName(value) {
+  return String(value?.name || '').trim();
+}
+
+function toolAllowed(name, context) {
+  if (!Array.isArray(context?.allowedTools)) return true;
+  if (String(name).startsWith('mcp__')) return true;
+  const allowed = new Set(context.allowedTools.map(String));
+  if (allowed.has('web_search')) allowed.add('websearch');
+  return allowed.has(String(name));
+}
+
+function isParallelSafe(name) {
+  return PARALLEL_SAFE_TOOLS.has(name);
+}
+
+/**
+ * Execute calls in order, but run adjacent read-only calls concurrently. This
+ * keeps mutation order deterministic while avoiding one model round per read.
+ */
+async function executeMany(calls, context = null) {
+  const list = Array.isArray(calls) ? calls : [];
+  const outputs = new Array(list.length);
+  let cursor = 0;
+  while (cursor < list.length) {
+    const call = list[cursor];
+    const name = callName(call);
+    const args = callArguments(call.arguments ?? call.args);
+    if (isParallelSafe(name, args)) {
+      const group = [];
+      while (cursor < list.length) {
+        const next = list[cursor];
+        const nextName = callName(next);
+        const nextArgs = callArguments(next.arguments ?? next.args);
+        if (!isParallelSafe(nextName, nextArgs)) break;
+        group.push({ index: cursor, name: nextName, args: nextArgs });
+        cursor += 1;
+      }
+      const values = await Promise.all(
+        group.map((item) => execute(item.name, item.args, context))
+      );
+      for (let i = 0; i < group.length; i += 1) {
+        outputs[group[i].index] = values[i];
+      }
+      continue;
+    }
+    outputs[cursor] = await execute(name, args, context);
+    cursor += 1;
+  }
+  return outputs;
+}
+
+function batchOutput(calls, outputs) {
+  const chunks = [];
+  let total = 0;
+  for (let index = 0; index < calls.length; index += 1) {
+    const name = callName(calls[index]);
+    const output = String(outputs[index] ?? '');
+    const ok = !output.startsWith('tool error:');
+    const clipped =
+      output.length > 20000 ? `${output.slice(0, 20000)}\n... [truncated]` : output;
+    const chunk = `=== ${index + 1}. ${name} · ${ok ? 'ok' : 'error'} ===\n${clipped}`;
+    total += chunk.length;
+    if (total > 80000) {
+      chunks.push('=== batch output truncated ===');
+      break;
+    }
+    chunks.push(chunk);
+  }
+  return chunks.join('\n\n');
+}
+
+async function batchTool(value, context = null) {
+  const calls = Array.isArray(value?.calls) ? value.calls : [];
+  if (calls.length === 0) return 'tool error: batch requires a non-empty calls array';
+  if (calls.length > 20) return 'tool error: batch supports at most 20 calls';
+  const prepared = [];
+  for (const item of calls) {
+    const name = callName(item);
+    if (!name) return 'tool error: every batch call requires a name';
+    if (BATCH_FORBIDDEN.has(name)) {
+      return `tool error: ${name} cannot run inside batch`;
+    }
+    if (!toolAllowed(name, context)) {
+      return `tool error: tool "${name}" is not allowed for this agent`;
+    }
+    const args = callArguments(item.arguments ?? item.args);
+    prepared.push({ name, arguments: args });
+  }
+  const outputs = await executeMany(prepared, context);
+  return batchOutput(prepared, outputs);
+}
+
 function statusLabel(name, args) {
   let value = {};
   try {
     value = unwrapToolArguments(JSON.parse(args || '{}'));
   } catch {
     /* ignore */
+  }
+  if (name === 'batch') {
+    const count = Array.isArray(value.calls) ? value.calls.length : 0;
+    return `batch: ${count} calls`;
   }
   if (name === 'web_search' || name === 'websearch') {
     const query = Array.from(String(value.query ?? '')).slice(0, 48).join('');
@@ -599,6 +728,8 @@ module.exports = {
   configure,
   definitions,
   execute,
+  executeMany,
+  isParallelSafe,
   normalizeArguments,
   statusLabel,
 };
