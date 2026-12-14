@@ -398,7 +398,13 @@ function renderTicketRow(ticket) {
       el('span', 'ticket-row-sub ticket-row-progress-text', headline)
     );
   }
-  meta.append(el('span', 'ticket-row-sub', dateText(ticket.updatedAt)));
+  meta.append(
+    el(
+      'span',
+      'ticket-row-sub',
+      dateText(ticket.publishedAt || ticket.createdAt || ticket.updatedAt)
+    )
+  );
   main.append(meta);
 
   row.append(main);
@@ -427,15 +433,35 @@ function ticketMatches(ticket, query) {
   return haystack.includes(query.toLowerCase());
 }
 
+function publishedAt(ticket) {
+  return Number(
+    ticket.publishedAt || ticket.createdAt || ticket.updatedAt || 0
+  );
+}
+
+function renderArchiveDivider(count) {
+  const divider = el('div', 'tickets-archive-divider');
+  divider.append(
+    el('span', 'tickets-archive-divider-label', `归档 · ${count}`)
+  );
+  return divider;
+}
+
 function renderTicketRows() {
   const list = document.getElementById('tickets-list');
   const empty = document.getElementById('tickets-empty');
   if (!list) return;
   clear(list);
-  const filtered = allTickets.filter((ticket) =>
-    ticketMatches(ticket, ticketQuery)
-  );
-  for (const ticket of filtered) list.append(renderTicketRow(ticket));
+  const filtered = allTickets
+    .filter((ticket) => ticketMatches(ticket, ticketQuery))
+    .sort((left, right) => publishedAt(right) - publishedAt(left));
+  const active = filtered.filter((ticket) => ticket.status !== 'done');
+  const archived = filtered.filter((ticket) => ticket.status === 'done');
+  for (const ticket of active) list.append(renderTicketRow(ticket));
+  if (archived.length > 0) {
+    list.append(renderArchiveDivider(archived.length));
+    for (const ticket of archived) list.append(renderTicketRow(ticket));
+  }
   if (empty) {
     empty.textContent = ticketQuery
       ? '没有匹配的工单。'

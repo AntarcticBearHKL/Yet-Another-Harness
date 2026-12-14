@@ -1515,6 +1515,7 @@ function handleApi(req, res, url) {
         : [],
       pendingReview: ticket.pendingReview === true,
       createdAt: ticket.createdAt,
+      publishedAt: ticket.submittedAt || ticket.createdAt || 0,
       updatedAt: ticket.updatedAt,
     }));
     sendJson(res, 200, { ok: true, tickets });
