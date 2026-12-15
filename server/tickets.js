@@ -1009,6 +1009,78 @@ function createTicketService({
     return result;
   }
 
+  function managerDraftTurn(ticket, manager) {
+    const session = sessionStore.getSession(manager.id);
+    const messages = Array.isArray(session?.msgs) ? session.msgs : [];
+    const start = Math.max(0, Number(ticket?.draftStartSeq) || 0);
+    const recent = messages.slice(start);
+    let lastUser = '';
+    let lastAgent = null;
+    for (const message of recent) {
+      if (message?.role === 'User' || message?.role === 'user') {
+        lastUser = String(message.text || '').trim();
+        lastAgent = null;
+      } else if (message?.role === 'Agent') {
+        lastAgent = message;
+      }
+    }
+    return { recent, lastUser, lastAgent };
+  }
+
+  function messageHasOpenToolCall(message) {
+    const steps = Array.isArray(message?.steps) ? message.steps : [];
+    const open = [];
+    for (const step of steps) {
+      if (step?.kind === 'call') {
+        open.push(String(step.name || ''));
+      } else if (step?.kind === 'result') {
+        const name = String(step.name || '');
+        const index = open.indexOf(name);
+        if (index >= 0) open.splice(index, 1);
+      }
+    }
+    return open.some(Boolean);
+  }
+
+  function managerTurnFinished(ticket) {
+    const manager = managerFor(ticket?.managerId);
+    if (!manager) return false;
+    const { lastAgent } = managerDraftTurn(ticket, manager);
+    if (!lastAgent) return false;
+    if (messageHasOpenToolCall(lastAgent)) return false;
+    const finalText = String(lastAgent.text || '').trim();
+    const steps = Array.isArray(lastAgent.steps) ? lastAgent.steps : [];
+    return Boolean(finalText || steps.length > 0);
+  }
+
+  async function autoSubmitDraft(ticketId) {
+    const ticket = get(ticketId);
+    if (!ticket || ticket.status !== 'draft') return null;
+    const manager = managerFor(ticket.managerId);
+    if (!manager) return null;
+    if (runner.activeRunForSession?.(manager.id)) return null;
+    const { lastUser } = managerDraftTurn(ticket, manager);
+    const description = text(ticket.description, 16000) || lastUser;
+    if (!description) return null;
+    const firstLine =
+      description
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .find(Boolean) || '';
+    const currentTitle = String(ticket.title || '').trim();
+    const title =
+      currentTitle && currentTitle !== '未命名'
+        ? currentTitle
+        : firstLine.slice(0, 60) || '新工单';
+    return submitForManager(manager.id, {
+      title,
+      description,
+      acceptance: ticket.acceptance || '',
+      priority: ticket.priority || 'normal',
+      auto: true,
+    });
+  }
+
   function managerReply(managerId, ticketId, message) {
     const manager = managerFor(managerId);
     if (!manager) return null;
@@ -1174,9 +1246,18 @@ function createTicketService({
       entry.draftStartSeq = Number.isFinite(Number(entry.draftStartSeq))
         ? Number(entry.draftStartSeq)
         : 0;
-      pushFlow(entry, 'submitted', actorFor(manager), '提交工单', {
-        note: description,
-      });
+      pushFlow(
+        entry,
+        'submitted',
+        actorFor(manager),
+        input.auto === true ? '自动提交工单' : '提交工单',
+        {
+          note:
+            input.auto === true
+              ? '项目经理本轮已结束但还没有提交临时工单，系统自动转正并启动架构师。'
+              : description,
+        }
+      );
       applyHumanStatus(entry, actorFor(manager), {
         headline: '已提交，架构师正在分析',
         detail: `${entry.title} 已进入执行。接下来会先拆解任务，再逐项实现和检查。`,
@@ -2690,6 +2771,19 @@ function createTicketService({
         }
       }
     }
+    const drafts = readState().tickets.filter(
+      (ticket) => ticket?.status === 'draft'
+    );
+    for (const draft of drafts) {
+      try {
+        if (!managerTurnFinished(draft)) continue;
+        void autoSubmitDraft(draft.id).catch((error) => {
+          console.error('auto submit draft failed', draft.id, error);
+        });
+      } catch (error) {
+        console.error('auto submit draft failed', draft?.id, error);
+      }
+    }
   }
 
   function start(options = {}) {
@@ -2856,6 +2950,7 @@ function createTicketService({
     ensureDraft,
     beginManagerTurn,
     managerReply,
+    autoSubmitDraft,
     submitForManager,
     createTask,
     updateTask,

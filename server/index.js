@@ -469,6 +469,23 @@ function filterSkillsForSession(sessionId, skills) {
   );
 }
 
+function scheduleAutoSubmitDraft(session, ticket) {
+  const ticketId = String(ticket?.id || '').trim();
+  if (!ticketId) return;
+  setTimeout(() => {
+    try {
+      const latest = ticketService.get(ticketId);
+      if (!latest || latest.status !== 'draft') return;
+      if (runner.activeRunForSession?.(session.id)) return;
+      void ticketService.autoSubmitDraft(ticketId).catch((error) => {
+        console.error('auto submit draft failed', error);
+      });
+    } catch (error) {
+      console.error('auto submit draft failed', error);
+    }
+  }, 150).unref?.();
+}
+
 function watchManagerReply(session, runId, agentSeq, ticket) {
   if (!session?.id || !runId) return;
   const unsubscribe = runner.subscribe(session.id, (event) => {
@@ -484,14 +501,17 @@ function watchManagerReply(session, runId, agentSeq, ticket) {
         step.ok !== false &&
         (step.name === 'ticket_report' || step.name === 'ticket_submit')
     );
-    if (communicated) return;
-    const summary = String(event.payload?.text || message?.text || '').trim();
-    if (!summary) return;
-    try {
-      ticketService.managerReply(session.id, ticket?.id || '', summary);
-    } catch (error) {
-      console.error('manager reply report failed', error);
+    if (!communicated) {
+      const summary = String(event.payload?.text || message?.text || '').trim();
+      if (summary) {
+        try {
+          ticketService.managerReply(session.id, ticket?.id || '', summary);
+        } catch (error) {
+          console.error('manager reply report failed', error);
+        }
+      }
     }
+    scheduleAutoSubmitDraft(session, ticket);
   });
 }
 
