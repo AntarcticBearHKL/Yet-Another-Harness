@@ -210,7 +210,6 @@ function createTicketService({
   const watchers = new Map();
   const titleJobs = new Map();
   let timer = null;
-  let recoveryTimer = null;
   let cachedState = null;
   let cachedMtime = 0;
 
@@ -260,131 +259,6 @@ function createTicketService({
     } catch {
       cachedMtime = 0;
     }
-  }
-
-  const RECOVERY_LIMIT = 3;
-  const RECOVERY_DELAY_MS = 1500;
-
-  function lastAgentMessage(sessionId) {
-    const session = sessionStore.getSession(sessionId);
-    if (!session) return null;
-    const messages = Array.isArray(session.msgs) ? session.msgs : [];
-    for (let index = messages.length - 1; index >= 0; index -= 1) {
-      if (messages[index]?.role === 'Agent') return messages[index];
-    }
-    return null;
-  }
-
-  function appendInterruptedStep(sessionId, label) {
-    const message = lastAgentMessage(sessionId);
-    if (!message || !Number.isInteger(message.seq)) return;
-    const steps = Array.isArray(message.steps) ? message.steps : [];
-    if (steps.some((step) => step?.kind === 'status' && step.label === label)) {
-      return;
-    }
-    try {
-      sessionStore.updateMessage(sessionId, message.seq, {
-        ...message,
-        steps: [...steps, { kind: 'status', label, ok: false }],
-      });
-    } catch (error) {
-      console.error('annotate interrupted session failed', error);
-    }
-  }
-
-  function pendingToolCalls(sessionId) {
-    const message = lastAgentMessage(sessionId);
-    const steps = Array.isArray(message?.steps) ? message.steps : [];
-    const open = [];
-    for (const step of steps) {
-      if (step?.kind === 'call') {
-        open.push({
-          name: String(step.name || ''),
-          arguments: String(step.arguments || ''),
-        });
-      } else if (step?.kind === 'result') {
-        const index = open.findIndex(
-          (call) => call.name === String(step.name || '')
-        );
-        if (index >= 0) open.splice(index, 1);
-      }
-    }
-    return open
-      .filter((call) => call.name)
-      .slice(-5)
-      .map((call) => `- ${call.name}(${call.arguments.slice(0, 300)})`);
-  }
-
-  function recoveryInstruction(sessionId, kind) {
-    const pending = pendingToolCalls(sessionId);
-    return [
-      kind === 'task'
-        ? '上一轮任务执行因应用崩溃或关闭而中断。'
-        : '上一轮架构师运行因应用崩溃或关闭而中断。',
-      '请先核对当前工单、任务状态和工作区里的实际改动，判断哪些已经完成、哪些可能只做了一半。',
-      pending.length > 0
-        ? `中断时还没有返回结果的工具调用（可能已经开始执行，请先核对，不要盲目重复）：\n${pending.join('\n')}`
-        : '',
-      kind === 'task'
-        ? '在保留已有成果的前提下继续完成原任务；不要从头重做，也不要回退或丢弃已有修改。结束时给出简短、可核对的结果。'
-        : '在保留已有成果的前提下继续推进工单：检查或启动任务、验收结果、合并改动，全部完成后收尾。不要重复创建已经存在的任务。',
-    ]
-      .filter(Boolean)
-      .join('\n');
-  }
-
-  function settleRun(ticketId, meta, success) {
-    updateTicket(ticketId, (entry) => {
-      if (
-        meta?.kind === 'architect' &&
-        entry.architectRun &&
-        (!meta.runId || entry.architectRun.runId === meta.runId)
-      ) {
-        entry.architectRun = null;
-      }
-      if (success) {
-        entry.recoveryAttempts = 0;
-        entry.recoveryHalted = false;
-      }
-    });
-  }
-
-  function blockRecovery(ticketId, taskId, headline, detail) {
-    updateTicket(ticketId, (entry) => {
-      entry.architectRun = null;
-      entry.pendingReview = false;
-      entry.recoveryHalted = true;
-      if (taskId) {
-        const task = (entry.tasks || []).find((item) => item.id === taskId);
-        if (task) {
-          if (task.status === 'running') {
-            task.status = 'blocked';
-            task.updatedAt = Date.now();
-          }
-          const run = [...(task.runs || [])]
-            .reverse()
-            .find((candidate) => candidate.status === 'running');
-          if (run) {
-            run.status = 'interrupted';
-            run.endedAt = Date.now();
-            run.result = run.result || '自动恢复失败，执行已中断';
-          }
-          pushTaskStep(entry, task, '恢复失败，已暂停', {
-            note: detail,
-          });
-        }
-      }
-      if (entry.status !== 'done' && entry.status !== 'cancelled') {
-        entry.status = 'blocked';
-      }
-      pushFlow(entry, 'blocked', null, headline, { note: detail });
-      applyHumanStatus(entry, null, {
-        headline,
-        detail,
-        next: '可以点击重新开始继续处理。',
-        needs: '自动恢复已暂停，请确认后继续。',
-      });
-    });
   }
 
   function notifyTicket(ticket) {
@@ -813,9 +687,7 @@ function createTicketService({
       ticketBlock(ticket),
       mode === 'initial'
         ? '请先分析需求，然后决定如何执行：可以直接创建一个任务完成全部工作，也可以拆成多个独立任务。'
-        : mode === 'recover'
-          ? recoveryInstruction(ticket.architect?.sessionId, 'architect')
-          : '请检查刚结束的任务结果，决定下一步：接受任务、修改 prompt / Agent 后继续同一个任务，或完成工单。',
+        : '请检查刚结束的任务结果，决定下一步：接受任务、修改 prompt / Agent 后继续同一个任务，或完成工单。',
       taskText,
       '',
       '你的职责：',
@@ -872,7 +744,7 @@ function createTicketService({
     }
     watchSession(session.id);
     const watcher = watchers.get(session.id);
-    const runId = String(meta?.runId || '').trim() || crypto.randomUUID();
+    const runId = crypto.randomUUID();
     watcher.current = { ...meta, runId };
     try {
       runner.startRun({
@@ -1233,106 +1105,38 @@ function createTicketService({
       return { ok: false, busy: true };
     }
     const tasks = Array.isArray(ticket.tasks) ? ticket.tasks : [];
-    const recovery = mode === 'recover';
-    const runId = crypto.randomUUID();
     const nextStatus =
-      mode === 'initial' || (recovery && tasks.length === 0)
+      mode === 'initial'
         ? 'analyzing'
         : tasks.some((item) => item.status === 'running')
           ? 'in_progress'
           : 'review';
-    let recoveryBlocked = false;
     const updated = updateTicket(ticket.id, (entry) => {
-      if (recovery) {
-        const attempts = Number(entry.recoveryAttempts) || 0;
-        if (attempts >= RECOVERY_LIMIT) {
-          recoveryBlocked = true;
-          entry.architectRun = null;
-          entry.status = 'blocked';
-          entry.pendingReview = false;
-          entry.recoveryHalted = true;
-          pushFlow(
-            entry,
-            'blocked',
-            actorFor(session),
-            '恢复多次失败，暂停自动处理',
-            { note: `连续 ${RECOVERY_LIMIT} 次中断。` }
-          );
-          applyHumanStatus(entry, actorFor(session), {
-            headline: '处理多次中断，已暂停',
-            detail:
-              '工单执行连续被中断，系统已停止自动恢复，避免在异常状态下继续修改。',
-            next: '可以点击重新开始继续处理。',
-            needs: '请确认当前工作区状态后再继续。',
-          });
-          return;
-        }
-        entry.recoveryAttempts = attempts + 1;
-        entry.recoveryLastAt = Date.now();
-        entry.recoveryHalted = false;
-        appendInterruptedStep(
-          session.id,
-          '上次架构师运行因应用崩溃或关闭而中断，正在自动恢复。'
-        );
-        pushFlow(
-          entry,
-          'recovery',
-          actorFor(session),
-          '恢复被中断的架构师轮次',
-          { note: '应用上次在架构师执行中关闭。' }
-        );
-      }
       if (!entry.result) entry.status = nextStatus;
       entry.pendingReview = false;
       entry.architectRounds = Number(entry.architectRounds) || 0;
       entry.architectRounds += 1;
-      entry.architectRun = {
-        runId,
-        mode,
-        taskId: task?.id || null,
-        startedAt: Date.now(),
-      };
       pushFlow(
         entry,
-        mode === 'initial'
-          ? 'architecture'
-          : recovery
-            ? 'recovery'
-            : 'review',
+        mode === 'initial' ? 'architecture' : 'review',
         actorFor(session),
-        mode === 'initial'
-          ? '架构师开始分析工单'
-          : recovery
-            ? '架构师开始恢复检查'
-            : '架构师开始检查任务结果',
+        mode === 'initial' ? '架构师开始分析工单' : '架构师开始检查任务结果',
         { note: task ? `${task.title}` : '' }
       );
     });
-    if (recoveryBlocked) {
-      return { ok: false, halted: true, error: 'recovery limit reached' };
-    }
     const prompt = buildArchitectPrompt(updated, mode, task);
     const started = startSessionRun(session, prompt, {
       ticketId: ticket.id,
       kind: 'architect',
       mode,
       taskId: task?.id || null,
-      runId,
     });
     if (!started.ok && !started.busy) {
       updateTicket(ticket.id, (entry) => {
-        if (entry.architectRun?.runId === runId) entry.architectRun = null;
         entry.status = 'blocked';
         entry.pendingReview = false;
-        entry.recoveryHalted = true;
         pushFlow(entry, 'blocked', actorFor(session), '架构师启动失败', {
           note: started.error || 'unknown error',
-        });
-        applyHumanStatus(entry, actorFor(session), {
-          headline: '执行出错，已暂停',
-          detail: '架构师这一步没有正常启动，需要重新开始。',
-          next: '可以点击重新开始继续处理。',
-          needs: '请查看错误信息，必要时补充说明。',
         });
       });
     }
@@ -1489,16 +1293,7 @@ function createTicketService({
     if (runner.activeRunForSession?.(session.id)) {
       return { ok: false, busy: true };
     }
-    const recovery = input.recovery === true;
-    const runId = crypto.randomUUID();
-    const prompt = recovery
-      ? [
-          recoveryInstruction(session.id, 'task'),
-          task.prompt ? `原任务要求：\n${task.prompt}` : '',
-        ]
-          .filter(Boolean)
-          .join('\n\n')
-      : text(input.prompt, 16000) || task.prompt;
+    const prompt = text(input.prompt, 16000) || task.prompt;
     if (!prompt) return { ok: false, error: 'task prompt is required' };
     const agent = input.agentId || input.agent
       ? taskAgentFor(input.agentId || input.agent)
@@ -1523,86 +1318,10 @@ function createTicketService({
         agentId: agent.id,
       }) || session;
     }
-    let recoveryBlocked = false;
     updateTicket(ticket.id, (entry) => {
       const target = entry.tasks.find((item) => item.id === taskId);
       if (!target) return;
-      if (recovery) {
-        const attempts = Number(entry.recoveryAttempts) || 0;
-        if (attempts >= RECOVERY_LIMIT) {
-          recoveryBlocked = true;
-          entry.status = 'blocked';
-          entry.pendingReview = false;
-          entry.recoveryHalted = true;
-          entry.architectRun = null;
-          target.status = 'blocked';
-          target.updatedAt = Date.now();
-          const pendingRun = [...(target.runs || [])]
-            .reverse()
-            .find((run) => run.status === 'running');
-          if (pendingRun) {
-            pendingRun.status = 'interrupted';
-            pendingRun.endedAt = Date.now();
-            pendingRun.result =
-              pendingRun.result || '应用崩溃或关闭导致执行中断';
-          }
-          pushTaskStep(entry, target, '自动恢复已暂停', {
-            note: `连续 ${RECOVERY_LIMIT} 次中断，等待人工继续。`,
-          });
-          pushFlow(
-            entry,
-            'blocked',
-            actorFor(activeSession),
-            '恢复多次失败，暂停自动处理',
-            { note: target.title }
-          );
-          applyHumanStatus(entry, actorFor(activeSession), {
-            headline: '处理多次中断，已暂停',
-            detail:
-              '任务执行连续被中断，系统已停止自动恢复，避免在异常状态下继续修改。',
-            next: '可以点击重新开始继续处理。',
-            needs: '请确认当前工作区状态后再继续。',
-          });
-          return;
-        }
-        entry.recoveryAttempts = attempts + 1;
-        entry.recoveryLastAt = Date.now();
-        entry.recoveryHalted = false;
-        const interruptedRun = [...(target.runs || [])]
-          .reverse()
-          .find(
-            (run) =>
-              run.status === 'running' ||
-              (input.interruptedRunId &&
-                (run.runId === input.interruptedRunId ||
-                  run.id === input.interruptedRunId))
-          );
-        if (interruptedRun) {
-          interruptedRun.status = 'interrupted';
-          interruptedRun.endedAt = Date.now();
-          interruptedRun.result =
-            interruptedRun.result || '应用崩溃或关闭导致执行中断';
-        }
-        appendInterruptedStep(
-          activeSession.id,
-          '上次任务执行因应用崩溃或关闭而中断，正在自动恢复。'
-        );
-        pushTaskStep(entry, target, '检测到中断，正在自动恢复', {
-          actor: actorFor(activeSession),
-          note: '保留已有改动，检查实际进度后继续。',
-        });
-        pushFlow(
-          entry,
-          'recovery',
-          actorFor(activeSession),
-          `恢复中断的任务：${target.title}`,
-          { note: '应用上次在任务执行中关闭。' }
-        );
-      } else {
-        target.prompt = prompt;
-        entry.recoveryAttempts = 0;
-        entry.recoveryHalted = false;
-      }
+      target.prompt = prompt;
       target.agentId = agent.id;
       target.agentName = agent.name;
       target.model = model;
@@ -1613,7 +1332,6 @@ function createTicketService({
       target.runs = Array.isArray(target.runs) ? target.runs : [];
       target.runs.push({
         id: id('taskrun'),
-        runId,
         at: Date.now(),
         agentId: agent.id,
         agentName: agent.name,
@@ -1639,9 +1357,6 @@ function createTicketService({
         next: '完成后由架构师验收。',
       });
     });
-    if (recoveryBlocked) {
-      return { ok: false, halted: true, error: 'recovery limit reached' };
-    }
     const fresh = get(ticket.id);
     const target = fresh.tasks.find((item) => item.id === taskId);
     if (!target) return { ok: false, error: 'task not found after update' };
@@ -1654,7 +1369,6 @@ function createTicketService({
         taskId,
         model,
         reasoningEffort,
-        runId,
       }
     );
     if (!started.ok && !started.busy) {
@@ -1662,31 +1376,10 @@ function createTicketService({
         const item = entry.tasks.find((task) => task.id === taskId);
         if (item) {
           item.status = 'blocked';
-          item.updatedAt = Date.now();
-          const run = (item.runs || []).find(
-            (candidate) => candidate.runId === runId
-          );
-          if (run) {
-            run.status = 'error';
-            run.result = started.error || 'unknown error';
-            run.endedAt = Date.now();
-          }
           pushTaskStep(entry, item, '启动失败', {
             note: started.error || 'unknown error',
           });
         }
-        entry.status = 'blocked';
-        entry.pendingReview = false;
-        entry.recoveryHalted = true;
-        pushFlow(entry, 'blocked', actorFor(activeSession), '任务启动失败', {
-          note: started.error || 'unknown error',
-        });
-        applyHumanStatus(entry, actorFor(activeSession), {
-          headline: '执行出错，已暂停',
-          detail: '任务这一步没有正常启动，需要重新开始。',
-          next: '可以点击重新开始继续处理。',
-          needs: '请查看错误信息，必要时补充说明。',
-        });
       });
     }
     return started;
@@ -2242,66 +1935,52 @@ function createTicketService({
 
   function handleRunDone(meta, sessionId, event) {
     const ticket = get(meta.ticketId);
-    if (!ticket) {
-      settleRun(meta?.ticketId, meta, true);
+    if (!ticket) return;
+    const session = sessionStore.getSession(sessionId);
+    if (meta.kind === 'architect') {
+      handleArchitectDone(meta, session, event);
       return;
     }
-    try {
-      const session = sessionStore.getSession(sessionId);
-      if (meta.kind === 'architect') {
-        handleArchitectDone(meta, session, event);
-        return;
-      }
-      if (meta.kind === 'task') {
-        const task = (ticket.tasks || []).find((item) => item.id === meta.taskId);
-        if (task) handleTaskDone(meta, ticket, task, session, event);
-      }
-    } finally {
-      settleRun(meta?.ticketId, meta, true);
+    if (meta.kind === 'task') {
+      const task = (ticket.tasks || []).find((item) => item.id === meta.taskId);
+      if (task) handleTaskDone(meta, ticket, task, session, event);
     }
   }
 
   function handleRunError(meta, sessionId, event) {
     const ticket = get(meta.ticketId);
-    if (!ticket) {
-      settleRun(meta?.ticketId, meta, false);
-      return;
-    }
+    if (!ticket) return;
     const session = sessionStore.getSession(sessionId);
     const actor = actorFor(session);
     const message = clip(event?.payload?.error || 'request failed', 4000);
-    try {
-      updateTicket(ticket.id, (entry) => {
-        if (meta.kind === 'task') {
-          const task = (entry.tasks || []).find((item) => item.id === meta.taskId);
-          if (task) {
-            task.status = 'blocked';
-            task.updatedAt = Date.now();
-            const run = (task.runs || []).slice(-1)[0];
-            if (run) {
-              run.status = 'error';
-              run.result = message;
-              run.endedAt = Date.now();
-            }
-            pushTaskStep(entry, task, '任务对话出错', {
-              actor,
-              note: message,
-            });
+    updateTicket(ticket.id, (entry) => {
+      if (meta.kind === 'task') {
+        const task = (entry.tasks || []).find((item) => item.id === meta.taskId);
+        if (task) {
+          task.status = 'blocked';
+          task.updatedAt = Date.now();
+          const run = (task.runs || []).slice(-1)[0];
+          if (run) {
+            run.status = 'error';
+            run.result = message;
+            run.endedAt = Date.now();
           }
-        } else {
-          entry.status = 'blocked';
+          pushTaskStep(entry, task, '任务对话出错', {
+            actor,
+            note: message,
+          });
         }
-        pushFlow(entry, 'blocked', actor, '执行出错', { note: message });
-        applyHumanStatus(entry, actor, {
-          headline: '执行出错，已暂停',
-          detail: '这一步没有正常完成，需要重新开始或补充说明。',
-          next: '可以重试这张工单。',
-          needs: '请查看错误信息，必要时补充需求。',
-        });
+      } else {
+        entry.status = 'blocked';
+      }
+      pushFlow(entry, 'blocked', actor, '执行出错', { note: message });
+      applyHumanStatus(entry, actor, {
+        headline: '执行出错，已暂停',
+        detail: '这一步没有正常完成，需要重新开始或补充说明。',
+        next: '可以重试这张工单。',
+        needs: '请查看错误信息，必要时补充需求。',
       });
-    } finally {
-      settleRun(meta?.ticketId, meta, false);
-    }
+    });
   }
 
   function retry(ticketId, actorSessionId = '', input = {}) {
@@ -2330,22 +2009,6 @@ function createTicketService({
     const tasks = Array.isArray(ticket.tasks) ? ticket.tasks : [];
     updateTicket(ticket.id, (entry) => {
       entry.status = tasks.length > 0 ? 'review' : 'analyzing';
-      entry.architectRun = null;
-      entry.recoveryAttempts = 0;
-      entry.recoveryHalted = false;
-      for (const item of entry.tasks || []) {
-        if (item.status !== 'running') continue;
-        item.status = 'blocked';
-        item.updatedAt = Date.now();
-        const run = [...(item.runs || [])]
-          .reverse()
-          .find((candidate) => candidate.status === 'running');
-        if (run) {
-          run.status = 'interrupted';
-          run.endedAt = Date.now();
-          run.result = run.result || '人工重新开始前的残留执行';
-        }
-      }
       pushFlow(entry, 'retry', actorFor(actor || manager), '重新开始', {
         note: text(input.note, 1000),
       });
@@ -2366,7 +2029,6 @@ function createTicketService({
     for (const ticket of state.tickets) {
       if (!OPEN_STATUSES.has(ticket.status)) continue;
       if (ticket.status === 'draft') continue;
-      if (ticket.recoveryHalted) continue;
       const tasks = Array.isArray(ticket.tasks) ? ticket.tasks : [];
       for (const task of tasks) {
         if (task.status !== 'created' || task.autoStart === false) continue;
@@ -2384,315 +2046,7 @@ function createTicketService({
     }
   }
 
-  function lastAgentText(sessionId) {
-    return String(lastAgentMessage(sessionId)?.text || '').trim();
-  }
-
-  function finishRecoveredRun(ticket, meta) {
-    const task =
-      meta.kind === 'task'
-        ? (ticket.tasks || []).find((item) => item.id === meta.taskId)
-        : null;
-    const sessionId =
-      meta.kind === 'task' ? task?.sessionId : ticket.architect?.sessionId;
-    if (!sessionId) {
-      blockRecovery(
-        ticket.id,
-        task?.id || '',
-        '恢复失败，已暂停',
-        '找不到这次执行对应的会话，无法自动接续。'
-      );
-      return false;
-    }
-    if (meta.kind === 'task' && task && task.status !== 'running') {
-      settleRun(ticket.id, meta, true);
-      return true;
-    }
-    handleRunDone(meta, sessionId, {
-      payload: { text: lastAgentText(sessionId) },
-    });
-    return true;
-  }
-
-  function failRecoveredRun(ticket, meta, error) {
-    const task =
-      meta.kind === 'task'
-        ? (ticket.tasks || []).find((item) => item.id === meta.taskId)
-        : null;
-    const sessionId =
-      meta.kind === 'task' ? task?.sessionId : ticket.architect?.sessionId;
-    if (!sessionId) {
-      blockRecovery(
-        ticket.id,
-        task?.id || '',
-        '恢复失败，已暂停',
-        '找不到这次执行对应的会话，无法自动接续。'
-      );
-      return false;
-    }
-    handleRunError(meta, sessionId, {
-      payload: { error: error || 'run failed' },
-    });
-    return true;
-  }
-
-  function resumeTaskRun(ticket, task, runId) {
-    const session = sessionStore.getSession(task.sessionId);
-    if (!session) {
-      blockRecovery(
-        ticket.id,
-        task.id,
-        '恢复失败，已暂停',
-        '任务会话已经不存在，无法自动接续执行。'
-      );
-      return { ok: false, blocked: true };
-    }
-    const started = startTask(ticket.id, task.id, {
-      recovery: true,
-      interruptedRunId: runId,
-    });
-    if (
-      !started?.ok &&
-      !started?.busy &&
-      !started?.halted
-    ) {
-      const latest = get(ticket.id);
-      if (latest?.status === 'blocked' || latest?.recoveryHalted) {
-        return { ok: false, blocked: true };
-      }
-      blockRecovery(
-        ticket.id,
-        task.id,
-        '恢复失败，已暂停',
-        started?.error || '任务无法重新启动。'
-      );
-      return { ok: false, blocked: true };
-    }
-    return started;
-  }
-
-  function resumeArchitectRun(ticket, mode = 'recover', task = null) {
-    let current = get(ticket.id) || ticket;
-    if (!current.architect?.sessionId || !architectSession(current)) {
-      const manager = getManagerForTicket(current);
-      if (!manager) {
-        blockRecovery(
-          current.id,
-          '',
-          '恢复失败，已暂停',
-          '找不到这张工单的项目经理，无法创建架构师。'
-        );
-        return { ok: false, blocked: true };
-      }
-      try {
-        const session = createArchitectSession(current, manager);
-        current =
-          updateTicket(current.id, (entry) => {
-            entry.architect = {
-              sessionId: session.id,
-              title: session.title || `架构师 · ${entry.key}`,
-              agentId: LEAD_ENGINEER_AGENT_ID,
-              agentName: '架构师',
-              startedAt: entry.architect?.startedAt || Date.now(),
-            };
-            pushFlow(
-              entry,
-              'architecture',
-              actorFor(manager),
-              '重新创建专属架构师',
-              { note: session.id }
-            );
-          }) || current;
-      } catch (error) {
-        blockRecovery(
-          current.id,
-          '',
-          '恢复失败，已暂停',
-          `创建架构师失败：${error.message || error}`
-        );
-        return { ok: false, blocked: true };
-      }
-    }
-    let session = architectSession(current);
-    if (!session) {
-      blockRecovery(
-        current.id,
-        '',
-        '恢复失败，已暂停',
-        '架构师会话已经不存在，无法自动接续执行。'
-      );
-      return { ok: false, blocked: true };
-    }
-    if (
-      current.status === 'analyzing' &&
-      (!Array.isArray(session.msgs) || session.msgs.length === 0)
-    ) {
-      try {
-        copyManagerConversation(current, session.id);
-        session = sessionStore.getSession(session.id) || session;
-      } catch (error) {
-        console.error('copy manager conversation during recovery failed', error);
-      }
-    }
-    const started = startArchitect(current.id, mode, task);
-    if (
-      !started?.ok &&
-      !started?.busy &&
-      !started?.halted
-    ) {
-      const latest = get(current.id);
-      if (latest?.status === 'blocked' || latest?.recoveryHalted) {
-        return { ok: false, blocked: true };
-      }
-      blockRecovery(
-        current.id,
-        '',
-        '恢复失败，已暂停',
-        started?.error || '架构师无法重新启动。'
-      );
-      return { ok: false, blocked: true };
-    }
-    return started;
-  }
-
-  function recoverTicket(ticket, interruptedSessions) {
-    let current = ticket;
-    const tasks = () =>
-      Array.isArray(current.tasks) ? current.tasks : [];
-    const architectRun = current.architectRun;
-    let architectSettled = false;
-    const architectMeta = architectRun
-      ? {
-          ticketId: current.id,
-          kind: 'architect',
-          runId: architectRun.runId,
-          mode: architectRun.mode || 'recover',
-          taskId: architectRun.taskId || null,
-        }
-      : null;
-    if (architectRun) {
-      const run =
-        typeof sessionStore.getRun === 'function'
-          ? sessionStore.getRun(architectRun.runId)
-          : null;
-      if (run?.status === 'done') {
-        finishRecoveredRun(current, architectMeta);
-        current = get(current.id) || current;
-        if (current.status === 'blocked' || current.recoveryHalted) return;
-        architectSettled = true;
-      } else if (run && run.status !== 'interrupted' && run.status !== 'running') {
-        failRecoveredRun(
-          current,
-          architectMeta,
-          run.error || '架构师执行失败'
-        );
-        return;
-      } else if (!tasks().some((task) => task.status === 'running')) {
-        resumeArchitectRun(current, 'recover');
-        return;
-      }
-    }
-
-    let recoveredTask = false;
-    let finishedTask = false;
-    for (const task of tasks().filter((item) => item.status === 'running')) {
-      const lastRun =
-        [...(task.runs || [])]
-          .reverse()
-          .find((run) => run.status === 'running') ||
-        [...(task.runs || [])].reverse().find((run) => run.runId);
-      const runId = lastRun?.runId || '';
-      const run =
-        runId && typeof sessionStore.getRun === 'function'
-          ? sessionStore.getRun(runId)
-          : null;
-      const meta = {
-        ticketId: current.id,
-        kind: 'task',
-        taskId: task.id,
-        runId,
-      };
-      if (run?.status === 'done') {
-        finishRecoveredRun(current, meta);
-        current = get(current.id) || current;
-        if (current.status === 'blocked' || current.recoveryHalted) return;
-        finishedTask = true;
-        continue;
-      }
-      if (run && run.status !== 'interrupted' && run.status !== 'running') {
-        failRecoveredRun(current, meta, run.error || '任务执行失败');
-        return;
-      }
-      const started = resumeTaskRun(current, task, runId);
-      if (started?.halted || started?.blocked) return;
-      recoveredTask = Boolean(started?.ok);
-      current = get(current.id) || current;
-      if (current.recoveryHalted || current.status === 'blocked') return;
-    }
-
-    if (recoveredTask || finishedTask) return;
-    if (architectRun && !architectSettled) return;
-    if (current.status === 'blocked' || current.recoveryHalted) return;
-    if (current.status === 'analyzing') {
-      resumeArchitectRun(current, 'recover');
-      return;
-    }
-    if (
-      current.architect?.sessionId &&
-      interruptedSessions.has(current.architect.sessionId)
-    ) {
-      resumeArchitectRun(current, 'recover');
-      return;
-    }
-    if (current.pendingReview) {
-      const reviewTask = tasks().find((task) => task.status === 'review');
-      resumeArchitectRun(current, 'review', reviewTask || null);
-      return;
-    }
-    if (tasks().some((task) => task.status === 'created')) return;
-    if (
-      current.status === 'in_progress' ||
-      current.status === 'review'
-    ) {
-      resumeArchitectRun(current, 'recover');
-    }
-  }
-
-  function recoverInterruptedWork(interruptedRuns = []) {
-    const interruptedSessions = new Set(
-      interruptedRuns
-        .map((run) => String(run?.sessionId || '').trim())
-        .filter(Boolean)
-    );
-    for (const ticket of readState().tickets) {
-      if (!ticket) continue;
-      if (
-        ticket.status === 'draft' ||
-        ticket.status === 'done' ||
-        ticket.status === 'cancelled'
-      ) {
-        continue;
-      }
-      if (ticket.recoveryHalted) continue;
-      try {
-        recoverTicket(ticket, interruptedSessions);
-      } catch (error) {
-        console.error('ticket recovery failed', ticket.id, error);
-        try {
-          blockRecovery(
-            ticket.id,
-            '',
-            '恢复失败，已暂停',
-            `自动恢复时出错：${error.message || error}`
-          );
-        } catch {
-          /* ignore */
-        }
-      }
-    }
-  }
-
-  function start(options = {}) {
+  function start() {
     if (timer) return;
     fs.mkdirSync(path.dirname(file), { recursive: true });
     for (const ticket of readState().tickets) {
@@ -2706,18 +2060,6 @@ function createTicketService({
         if (session) watchTicketSession?.(session);
       }
     }
-    const interruptedRuns = Array.isArray(options?.interruptedRuns)
-      ? options.interruptedRuns
-      : [];
-    recoveryTimer = setTimeout(() => {
-      recoveryTimer = null;
-      try {
-        recoverInterruptedWork(interruptedRuns);
-      } catch (error) {
-        console.error('ticket recovery failed', error);
-      }
-    }, RECOVERY_DELAY_MS);
-    recoveryTimer.unref?.();
     timer = setInterval(() => {
       try {
         tick();
@@ -2729,8 +2071,6 @@ function createTicketService({
   }
 
   function stop() {
-    if (recoveryTimer) clearTimeout(recoveryTimer);
-    recoveryTimer = null;
     if (timer) clearInterval(timer);
     timer = null;
     for (const watcher of watchers.values()) {

@@ -2574,48 +2574,13 @@ function listActiveRuns() {
     }));
 }
 
-function getRun(runId) {
-  const id = String(runId || '').trim();
-  if (!id) return null;
-  const row = openDb()
-    .prepare(
-      'SELECT id, session_id, status, started_at, ended_at, error FROM runs WHERE id = ?'
-    )
-    .get(id);
-  if (!row) return null;
-  return {
-    runId: String(row.id),
-    sessionId: String(row.session_id),
-    status: String(row.status || 'running'),
-    startedAt: Number(row.started_at) || 0,
-    endedAt: row.ended_at === null ? null : Number(row.ended_at),
-    error: row.error ? String(row.error) : '',
-  };
-}
-
 function interruptRuns() {
-  const database = openDb();
-  const rows = database
+  openDb()
     .prepare(
-      `SELECT id, session_id, started_at FROM runs
-       WHERE status IN ('running', 'queued')
-       ORDER BY started_at ASC`
+      `UPDATE runs SET status = 'interrupted', ended_at = ?
+       WHERE status IN ('running', 'queued')`
     )
-    .all();
-  const now = Date.now();
-  if (rows.length > 0) {
-    database
-      .prepare(
-        `UPDATE runs SET status = 'interrupted', ended_at = ?
-         WHERE status IN ('running', 'queued')`
-      )
-      .run(now);
-  }
-  return rows.map((row) => ({
-    runId: String(row.id),
-    sessionId: String(row.session_id),
-    startedAt: Number(row.started_at) || 0,
-  }));
+    .run(Date.now());
 }
 
 function normalizeSystemNode(row) {
@@ -2793,7 +2758,6 @@ module.exports = {
   listEvents,
   createRun,
   updateRun,
-  getRun,
   activeRunForSession,
   listActiveRuns,
   interruptRuns,
