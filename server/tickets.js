@@ -209,7 +209,9 @@ function createTicketService({
   const file = path.join(dataDir, 'tickets.json');
   const watchers = new Map();
   const titleJobs = new Map();
+  const continueTimers = new Map();
   let timer = null;
+  let startupContinueTimer = null;
   let cachedState = null;
   let cachedMtime = 0;
 
@@ -1931,12 +1933,48 @@ function createTicketService({
         note: clip(event?.payload?.text || '', 5000),
       });
     });
+    scheduleTicketContinue(ticket.id, 500);
+  }
+
+  function handleManagerDone(meta, session, event) {
+    const ticket = get(meta.ticketId);
+    if (!ticket || ticket.status !== 'draft') return;
+    const messages = Array.isArray(session?.msgs) ? session.msgs : [];
+    let lastAgent = null;
+    for (let index = messages.length - 1; index >= 0; index -= 1) {
+      if (messages[index]?.role === 'Agent') {
+        lastAgent = messages[index];
+        break;
+      }
+    }
+    const steps = Array.isArray(lastAgent?.steps) ? lastAgent.steps : [];
+    const communicated = steps.some(
+      (step) =>
+        step?.kind === 'result' &&
+        step.ok !== false &&
+        (step.name === 'ticket_report' || step.name === 'ticket_submit')
+    );
+    if (!communicated) {
+      const summary = String(event?.payload?.text || lastAgent?.text || '').trim();
+      if (summary) {
+        try {
+          managerReply(session.id, ticket.id, summary);
+        } catch (error) {
+          console.error('manager reply report failed', error);
+        }
+      }
+    }
+    scheduleManagerContinue(ticket.id, 600);
   }
 
   function handleRunDone(meta, sessionId, event) {
     const ticket = get(meta.ticketId);
     if (!ticket) return;
     const session = sessionStore.getSession(sessionId);
+    if (meta.kind === 'manager') {
+      handleManagerDone(meta, session, event);
+      return;
+    }
     if (meta.kind === 'architect') {
       handleArchitectDone(meta, session, event);
       return;
@@ -1948,6 +1986,7 @@ function createTicketService({
   }
 
   function handleRunError(meta, sessionId, event) {
+    if (meta.kind === 'manager') return;
     const ticket = get(meta.ticketId);
     if (!ticket) return;
     const session = sessionStore.getSession(sessionId);
@@ -2024,6 +2063,113 @@ function createTicketService({
     return get(ticket.id);
   }
 
+  function scheduleManagerContinue(ticketId, delay = 500) {
+    const key = `manager:${String(ticketId || '')}`;
+    if (!ticketId) return;
+    const existing = continueTimers.get(key);
+    if (existing) clearTimeout(existing);
+    const timerId = setTimeout(() => {
+      continueTimers.delete(key);
+      try {
+        runManagerContinue(ticketId);
+      } catch (error) {
+        console.error('auto continue manager failed', error);
+      }
+    }, delay);
+    timerId.unref?.();
+    continueTimers.set(key, timerId);
+  }
+
+  function runManagerContinue(ticketId) {
+    const ticket = get(ticketId);
+    if (!ticket || ticket.status !== 'draft') return;
+    const manager = managerFor(ticket.managerId);
+    if (!manager) return;
+    if (runner.activeRunForSession?.(manager.id)) return;
+    const start = Math.max(0, Number(ticket.draftStartSeq) || 0);
+    const messages = Array.isArray(manager.msgs)
+      ? manager.msgs.slice(start)
+      : [];
+    if (
+      !messages.some(
+        (message) => message?.role === 'User' || message?.role === 'user'
+      )
+    ) {
+      return;
+    }
+    startSessionRun(manager, '继续', {
+      ticketId: ticket.id,
+      kind: 'manager',
+    });
+  }
+
+  function scheduleTicketContinue(ticketId, delay = 500) {
+    const key = `ticket:${String(ticketId || '')}`;
+    if (!ticketId) return;
+    const existing = continueTimers.get(key);
+    if (existing) clearTimeout(existing);
+    const timerId = setTimeout(() => {
+      continueTimers.delete(key);
+      try {
+        runTicketContinue(ticketId);
+      } catch (error) {
+        console.error('auto continue ticket failed', error);
+      }
+    }, delay);
+    timerId.unref?.();
+    continueTimers.set(key, timerId);
+  }
+
+  function runTicketContinue(ticketId) {
+    const ticket = get(ticketId);
+    if (!ticket || ticket.status === 'done' || ticket.status === 'cancelled') {
+      return;
+    }
+    if (ticket.status === 'draft') {
+      scheduleManagerContinue(ticket.id, 0);
+      return;
+    }
+    const tasks = Array.isArray(ticket.tasks) ? ticket.tasks : [];
+    if (tasks.some((task) => task.status === 'running')) return;
+    if (tasks.some((task) => task.status === 'created' && task.autoStart !== false)) {
+      return;
+    }
+    if (ticket.pendingReview) return;
+    const session = architectSession(ticket);
+    if (!session) return;
+    if (runner.activeRunForSession?.(session.id)) return;
+    startSessionRun(session, '继续', {
+      ticketId: ticket.id,
+      kind: 'architect',
+    });
+  }
+
+  function resumeOpenConversations() {
+    for (const ticket of readState().tickets) {
+      if (!ticket) continue;
+      if (ticket.status === 'done' || ticket.status === 'cancelled') continue;
+      if (ticket.status === 'draft') {
+        scheduleManagerContinue(ticket.id, 0);
+        continue;
+      }
+      const tasks = Array.isArray(ticket.tasks) ? ticket.tasks : [];
+      let resumedTask = false;
+      for (const task of tasks) {
+        if (task.status !== 'running') continue;
+        const session = sessionStore.getSession(task.sessionId);
+        if (!session) continue;
+        if (runner.activeRunForSession?.(session.id)) continue;
+        const started = startSessionRun(session, '继续', {
+          ticketId: ticket.id,
+          kind: 'task',
+          taskId: task.id,
+        });
+        if (started?.ok) resumedTask = true;
+      }
+      if (!resumedTask) scheduleTicketContinue(ticket.id, 0);
+    }
+  }
+
   function tick() {
     const state = readState();
     for (const ticket of state.tickets) {
@@ -2068,9 +2214,22 @@ function createTicketService({
       }
     }, 2500);
     timer.unref?.();
+    startupContinueTimer = setTimeout(() => {
+      startupContinueTimer = null;
+      try {
+        resumeOpenConversations();
+      } catch (error) {
+        console.error('resume ticket conversations failed', error);
+      }
+    }, 1500);
+    startupContinueTimer.unref?.();
   }
 
   function stop() {
+    if (startupContinueTimer) clearTimeout(startupContinueTimer);
+    startupContinueTimer = null;
+    for (const timerId of continueTimers.values()) clearTimeout(timerId);
+    continueTimers.clear();
     if (timer) clearInterval(timer);
     timer = null;
     for (const watcher of watchers.values()) {
@@ -2196,6 +2355,7 @@ function createTicketService({
     ensureDraft,
     beginManagerTurn,
     managerReply,
+    scheduleManagerContinue,
     submitForManager,
     createTask,
     updateTask,

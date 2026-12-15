@@ -476,6 +476,18 @@ function watchManagerReply(session, runId, agentSeq, ticket) {
     if (event.type !== 'run.done' && event.type !== 'run.error') return;
     unsubscribe();
     if (event.type !== 'run.done') return;
+    let latest = ticket?.id ? ticketService.get(ticket.id) : null;
+    if (!latest) {
+      try {
+        latest =
+          ticketService
+            .list(session.id)
+            .find((item) => item.status === 'draft') || null;
+      } catch {
+        latest = null;
+      }
+    }
+    if (!latest || latest.status !== 'draft') return;
     const message = store.getSession(session.id)?.msgs?.[agentSeq];
     const steps = Array.isArray(message?.steps) ? message.steps : [];
     const communicated = steps.some(
@@ -484,13 +496,20 @@ function watchManagerReply(session, runId, agentSeq, ticket) {
         step.ok !== false &&
         (step.name === 'ticket_report' || step.name === 'ticket_submit')
     );
-    if (communicated) return;
-    const summary = String(event.payload?.text || message?.text || '').trim();
-    if (!summary) return;
+    if (!communicated) {
+      const summary = String(event.payload?.text || message?.text || '').trim();
+      if (summary) {
+        try {
+          ticketService.managerReply(session.id, latest.id, summary);
+        } catch (error) {
+          console.error('manager reply report failed', error);
+        }
+      }
+    }
     try {
-      ticketService.managerReply(session.id, ticket?.id || '', summary);
+      ticketService.scheduleManagerContinue(latest.id, 500);
     } catch (error) {
-      console.error('manager reply report failed', error);
+      console.error('schedule manager continue failed', error);
     }
   });
 }
