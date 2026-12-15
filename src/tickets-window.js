@@ -526,7 +526,6 @@ function stageText(stage) {
     reply: '回复',
     retry: '重试',
     recovery: '恢复',
-    continue: '继续',
     done: '完成',
     blocked: '阻塞',
   };
@@ -877,7 +876,6 @@ function renderTicket(ticket) {
     );
     retry.textContent = ticket.recoveryHalted ? '继续处理' : '重新开始';
   }
-  updateTicketContinue(ticket);
   if (activeTab === 'thinking') void loadThinkingPanel(ticket);
 }
 
@@ -1166,73 +1164,6 @@ async function loadTicket() {
   }
 }
 
-function updateTicketContinue(ticket) {
-  const host = document.getElementById('ticket-continue');
-  if (!host) return;
-  const open =
-    Boolean(ticket) &&
-    ticket.status !== 'done' &&
-    ticket.status !== 'cancelled';
-  host.classList.toggle('hidden', !open);
-  if (!open) {
-    const status = document.getElementById('ticket-continue-status');
-    if (status) status.textContent = '';
-  }
-}
-
-function resizeContinueInput(input) {
-  if (!input) return;
-  input.style.height = 'auto';
-  input.style.height = `${Math.min(input.scrollHeight, 120)}px`;
-}
-
-async function sendTicketContinue() {
-  const ticket = currentTicket;
-  const input = document.getElementById('ticket-continue-input');
-  const button = document.getElementById('ticket-continue-send');
-  const status = document.getElementById('ticket-continue-status');
-  if (!ticket || !input || !button) return;
-  if (ticket.status === 'done' || ticket.status === 'cancelled') return;
-  if (button.disabled) return;
-  const message = String(input.value || '').trim() || '继续';
-  if (status) status.textContent = '';
-  button.disabled = true;
-  try {
-    if (ticket.status === 'draft') {
-      if (!ticket.managerId) throw new Error('找不到项目经理会话');
-      await requestJson('/api/send', {
-        method: 'POST',
-        body: JSON.stringify({
-          chatId: ticket.managerId,
-          text: message,
-          requestId: `ticket-continue-${Date.now()}-${Math.random()
-            .toString(36)
-            .slice(2, 8)}`,
-        }),
-      });
-    } else {
-      await requestJson('/api/tickets/continue', {
-        method: 'POST',
-        body: JSON.stringify({ ticketId: ticket.id, text: message }),
-      });
-    }
-    input.value = '';
-    input.style.height = 'auto';
-    detailSignature = '';
-    void loadTicket();
-    setTimeout(() => {
-      if (activeTab === 'thinking' && currentTicket) {
-        void loadThinkingPanel(currentTicket);
-      }
-    }, 260);
-  } catch (error) {
-    if (status) status.textContent = error.message || '发送失败';
-  } finally {
-    button.disabled = false;
-    input.focus();
-  }
-}
-
 function retryTicket() {
   const retry = document.getElementById('ticket-retry');
   requestJson('/api/tickets/retry', {
@@ -1353,18 +1284,6 @@ function initTicket() {
   bindTitlebar();
   setupTicketNavs();
   document.getElementById('ticket-retry')?.addEventListener('click', retryTicket);
-  const continueInput = document.getElementById('ticket-continue-input');
-  continueInput?.addEventListener('input', () =>
-    resizeContinueInput(continueInput)
-  );
-  continueInput?.addEventListener('keydown', (event) => {
-    if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
-    event.preventDefault();
-    void sendTicketContinue();
-  });
-  document
-    .getElementById('ticket-continue-send')
-    ?.addEventListener('click', () => void sendTicketContinue());
   document
     .getElementById('ticket-back')
     ?.addEventListener('click', leaveTicketDetail);

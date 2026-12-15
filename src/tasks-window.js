@@ -567,74 +567,7 @@ function renderTaskOverviewPanel(task) {
   }
 }
 
-function updateTaskContinue(task) {
-  const host = document.getElementById('task-continue');
-  if (!host) return;
-  const open =
-    Boolean(task) &&
-    Boolean(task.ticketId) &&
-    Boolean(task.sessionId) &&
-    task.ticketStatus !== 'done' &&
-    task.ticketStatus !== 'cancelled';
-  host.classList.toggle('hidden', !open);
-  if (!open) {
-    const status = document.getElementById('task-continue-status');
-    if (status) status.textContent = '';
-  }
-}
-
-function resizeTaskContinueInput(input) {
-  if (!input) return;
-  input.style.height = 'auto';
-  input.style.height = `${Math.min(input.scrollHeight, 120)}px`;
-}
-
-async function sendTaskContinue() {
-  const summary = tasks.find((item) => item.id === selectedTaskId) || null;
-  const task =
-    selectedTaskDetail?.id === selectedTaskId
-      ? { ...selectedTaskDetail, ticketStatus: summary?.ticketStatus }
-      : summary;
-  const input = document.getElementById('task-continue-input');
-  const button = document.getElementById('task-continue-send');
-  const status = document.getElementById('task-continue-status');
-  if (!task || !task.ticketId || !input || !button) return;
-  if (task.ticketStatus === 'done' || task.ticketStatus === 'cancelled') return;
-  if (button.disabled) return;
-  const message = String(input.value || '').trim() || '继续';
-  if (status) status.textContent = '';
-  button.disabled = true;
-  try {
-    await requestJson('/api/tickets/continue', {
-      method: 'POST',
-      body: JSON.stringify({
-        ticketId: task.ticketId,
-        taskId: task.id,
-        text: message,
-      }),
-    });
-    input.value = '';
-    input.style.height = 'auto';
-    conversationDirty = true;
-    viewSignature = '';
-    void loadTasks();
-    setTimeout(() => {
-      if (activeTaskTab === 'conversation' && selectedTaskId === task.id) {
-        const current =
-          selectedTaskDetail?.id === task.id ? selectedTaskDetail : task;
-        renderTaskConversation(current);
-      }
-    }, 300);
-  } catch (error) {
-    if (status) status.textContent = error.message || '发送失败';
-  } finally {
-    button.disabled = false;
-    input.focus();
-  }
-}
-
 function renderTaskConversation(task) {
-  updateTaskContinue(task);
   const systemHost = document.getElementById('task-system');
   const convo = document.getElementById('task-convo');
   if (conversationDirty) {
@@ -736,12 +669,6 @@ function renderSelectedTask() {
   renderTaskHeader(summary);
   const detail =
     selectedTaskDetail?.id === summary.id ? selectedTaskDetail : null;
-  if (detail) {
-    updateTaskContinue({
-      ...detail,
-      ticketStatus: summary.ticketStatus || detail.ticketStatus,
-    });
-  }
   if (!detail) {
     if (activeTaskTab === 'conversation') {
       renderTaskConversation(summary);
@@ -756,7 +683,6 @@ function renderSelectedTask() {
     detail.id,
     detail.sessionId,
     detail.status,
-    detail.ticketStatus,
     detail.updatedAt,
     detail.prompt,
     detail.acceptance,
@@ -916,18 +842,6 @@ function init() {
     renderTaskList();
   });
   document.getElementById('task-back')?.addEventListener('click', leaveTaskDetail);
-  const continueInput = document.getElementById('task-continue-input');
-  continueInput?.addEventListener('input', () =>
-    resizeTaskContinueInput(continueInput)
-  );
-  continueInput?.addEventListener('keydown', (event) => {
-    if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
-    event.preventDefault();
-    void sendTaskContinue();
-  });
-  document
-    .getElementById('task-continue-send')
-    ?.addEventListener('click', () => void sendTaskContinue());
   for (const button of document.querySelectorAll('#task-tabs .ticket-tab')) {
     button.addEventListener('click', () => setTaskTab(button.dataset.tab));
   }
