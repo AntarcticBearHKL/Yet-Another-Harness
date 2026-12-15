@@ -1907,3 +1907,91 @@ body.embed-ticket-window .ticket-tabs {
   flex-basis: 100%;
   padding-top: 2px;
 }
+
+/* --------------------- continue conversation input ------------------ */
+
+.convo-continue {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0 2px;
+  padding: 10px 0 12px;
+  border-top: 1px solid rgba(74, 54, 40, 0.1);
+}
+
+#ticket-panel-thinking .convo-continue {
+  margin-right: 48px;
+}
+
+.convo-continue.hidden {
+  display: none;
+}
+
+.convo-continue-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 2px 0 4px;
+  border-bottom: 1px solid var(--line);
+}
+
+.convo-continue-row:focus-within {
+  border-bottom-color: rgba(185, 111, 61, 0.45);
+}
+
+.convo-continue-input {
+  flex: 1;
+  min-width: 0;
+  min-height: 28px;
+  max-height: 120px;
+  box-sizing: border-box;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  outline: none;
+  resize: none;
+}
+
+.convo-continue-input::placeholder {
+  color: var(--faint);
+}
+
+.convo-continue-send {
+  flex: none;
+  height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--accent-deep);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.convo-continue-send:hover {
+  background: rgba(185, 111, 61, 0.08);
+  color: var(--accent);
+}
+
+.convo-continue-send:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.convo-continue-status {
+  padding: 0 2px;
+  color: #a44b3e;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.convo-continue-status:empty {
+  display: none;
+}

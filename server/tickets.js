@@ -2140,6 +2140,7 @@ function createTicketService({
       if (!ticket || ticket.status === 'done' || ticket.status === 'cancelled') {
         return;
       }
+      if (!ticket.pendingReview) return;
       const session = architectSession(ticket);
       if (!session) return;
       if (runner.activeRunForSession?.(session.id)) {
@@ -2359,6 +2360,200 @@ function createTicketService({
     });
     startArchitect(ticket.id, tasks.length > 0 ? 'review' : 'initial');
     return get(ticket.id);
+  }
+
+  function continueTicket(ticketId, input = {}) {
+    const ticket = get(ticketId);
+    if (!ticket) {
+      return { ok: false, notFound: true, error: 'ticket not found' };
+    }
+    if (ticket.status === 'done' || ticket.status === 'cancelled') {
+      return { ok: false, error: 'ticket is already closed' };
+    }
+    if (ticket.status === 'draft') {
+      return {
+        ok: false,
+        error: 'draft ticket should continue in the manager conversation',
+      };
+    }
+    const message = text(input.text, 16000) || '继续';
+    const taskId = text(input.taskId, 200);
+    if (taskId) {
+      const ticketTask = (ticket.tasks || []).find(
+        (item) => item.id === taskId
+      );
+      if (!ticketTask) {
+        return { ok: false, notFound: true, error: 'task not found' };
+      }
+      const session = sessionStore.getSession(ticketTask.sessionId);
+      if (!session) {
+        return { ok: false, error: 'task session not found' };
+      }
+      if (runner.activeRunForSession?.(session.id)) {
+        return { ok: false, busy: true, error: '任务正在执行中，请稍后再继续' };
+      }
+      const agent =
+        getAgent?.(ticketTask.agentId) || getAgent?.(DEFAULT_WORKER_AGENT_ID);
+      if (!agent) return { ok: false, error: 'task agent not found' };
+      let activeSession = session;
+      if (session.agentId !== agent.id) {
+        activeSession =
+          sessionStore.updateSessionNode(session.id, { agentId: agent.id }) ||
+          session;
+      }
+      const runId = crypto.randomUUID();
+      updateTicket(ticket.id, (entry) => {
+        if (entry.status === 'done' || entry.status === 'cancelled') return;
+        const target = (entry.tasks || []).find((item) => item.id === taskId);
+        if (!target) return;
+        target.status = 'running';
+        target.updatedAt = Date.now();
+        target.startedAt = target.startedAt || Date.now();
+        target.runs = Array.isArray(target.runs) ? target.runs : [];
+        target.runs.push({
+          id: id('taskrun'),
+          runId,
+          at: Date.now(),
+          agentId: agent.id,
+          agentName: agent.name,
+          model: target.model,
+          reasoningEffort: target.reasoningEffort,
+          prompt: message,
+          status: 'running',
+          result: '',
+          continuation: true,
+        });
+        target.runs = target.runs.slice(-30);
+        pushTaskStep(entry, target, '继续对话', {
+          actor: actorFor(activeSession),
+          note: message,
+        });
+        entry.status = 'in_progress';
+        entry.pendingReview = false;
+        entry.recoveryAttempts = 0;
+        entry.recoveryHalted = false;
+        pushFlow(
+          entry,
+          'continue',
+          actorFor(activeSession),
+          `继续任务：${target.title}`,
+          { note: message }
+        );
+        applyHumanStatus(entry, actorFor(activeSession), {
+          headline: `已收到继续指令：${target.title}`,
+          detail: '任务 Agent 正在根据当前对话决定下一步。',
+          next: '完成后由架构师验收。',
+        });
+      });
+      const started = startSessionRun(activeSession, message, {
+        ticketId: ticket.id,
+        kind: 'task',
+        taskId,
+        model: ticketTask.model,
+        reasoningEffort: ticketTask.reasoningEffort,
+        runId,
+      });
+      if (!started.ok && !started.busy) {
+        updateTicket(ticket.id, (entry) => {
+          const item = (entry.tasks || []).find((task) => task.id === taskId);
+          if (item) {
+            item.status = 'blocked';
+            item.updatedAt = Date.now();
+            const run = (item.runs || []).find(
+              (candidate) => candidate.runId === runId
+            );
+            if (run) {
+              run.status = 'error';
+              run.result = started.error || 'unknown error';
+              run.endedAt = Date.now();
+            }
+            pushTaskStep(entry, item, '继续对话失败', {
+              note: started.error || 'unknown error',
+            });
+          }
+          entry.status = 'blocked';
+          pushFlow(entry, 'blocked', actorFor(activeSession), '继续对话失败', {
+            note: started.error || 'unknown error',
+          });
+          applyHumanStatus(entry, actorFor(activeSession), {
+            headline: '继续对话失败，已暂停',
+            detail: started.error || 'unknown error',
+            next: '可以再次输入继续。',
+          });
+        });
+      }
+      return {
+        ok: started.ok,
+        busy: started.busy,
+        error: started.error,
+        runId: started.runId,
+        kind: 'task',
+        taskId,
+      };
+    }
+    const session = architectSession(ticket);
+    if (!session) return { ok: false, error: 'architect session unavailable' };
+    if (runner.activeRunForSession?.(session.id)) {
+      return { ok: false, busy: true, error: '架构师正在执行中，请稍后再继续' };
+    }
+    const runId = crypto.randomUUID();
+    let closed = false;
+    updateTicket(ticket.id, (entry) => {
+      if (entry.status === 'done' || entry.status === 'cancelled') {
+        closed = true;
+        return;
+      }
+      if (entry.status !== 'analyzing') entry.status = 'in_progress';
+      entry.pendingReview = false;
+      entry.recoveryAttempts = 0;
+      entry.recoveryHalted = false;
+      entry.architectRun = {
+        runId,
+        mode: 'continue',
+        taskId: null,
+        startedAt: Date.now(),
+      };
+      pushFlow(entry, 'continue', actorFor(session), '继续对话', {
+        note: message,
+      });
+      applyHumanStatus(entry, actorFor(session), {
+        headline: '已收到继续指令，正在处理',
+        detail: '架构师正在根据当前对话和工单状态决定下一步。',
+        next: '等待新的进展。',
+      });
+    });
+    if (closed) {
+      return { ok: false, error: 'ticket is already closed' };
+    }
+    const started = startSessionRun(session, message, {
+      ticketId: ticket.id,
+      kind: 'architect',
+      mode: 'continue',
+      taskId: null,
+      runId,
+    });
+    if (!started.ok && !started.busy) {
+      updateTicket(ticket.id, (entry) => {
+        if (entry.architectRun?.runId === runId) entry.architectRun = null;
+        entry.status = 'blocked';
+        entry.pendingReview = false;
+        pushFlow(entry, 'blocked', actorFor(session), '继续对话失败', {
+          note: started.error || 'unknown error',
+        });
+        applyHumanStatus(entry, actorFor(session), {
+          headline: '继续对话失败，已暂停',
+          detail: started.error || 'unknown error',
+          next: '可以再次输入继续。',
+        });
+      });
+    }
+    return {
+      ok: started.ok,
+      busy: started.busy,
+      error: started.error,
+      runId: started.runId,
+      kind: 'architect',
+    };
   }
 
   function tick() {
@@ -2868,6 +3063,7 @@ function createTicketService({
     answer,
     comment,
     retry,
+    continueTicket,
     deleteTicket,
     removeForManager,
     start,

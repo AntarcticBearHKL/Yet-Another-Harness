@@ -80,6 +80,19 @@
         <section id="task-panel-conversation" class="ticket-panel-view">
           <div id="task-system" class="ticket-system-host"></div>
           <div id="task-convo" class="ticket-convo task-convo-full"></div>
+          <div id="task-continue" class="convo-continue hidden">
+            <div class="convo-continue-row">
+              <textarea
+                id="task-continue-input"
+                class="convo-continue-input"
+                rows="1"
+                placeholder="输入继续或补充说明…"
+                spellcheck="false"
+              ></textarea>
+              <button id="task-continue-send" class="convo-continue-send" type="button">继续</button>
+            </div>
+            <div id="task-continue-status" class="convo-continue-status"></div>
+          </div>
         </section>
       </section>
     </main>

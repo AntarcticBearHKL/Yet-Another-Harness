@@ -1731,6 +1731,30 @@ function handleApi(req, res, url) {
     return true;
   }
 
+  if (req.method === 'POST' && pathname === '/api/tickets/continue') {
+    readJson(req)
+      .then((body) => {
+        const ticketId = String(body?.ticketId || '').trim();
+        const taskId = String(body?.taskId || '').trim();
+        const message = String(body?.text || '').trim();
+        const result = ticketService.continueTicket(ticketId, {
+          text: message,
+          taskId,
+        });
+        if (!result?.ok) {
+          sendJson(
+            res,
+            result?.notFound ? 404 : result?.busy ? 409 : 400,
+            { error: result?.error || 'continue failed', busy: result?.busy === true }
+          );
+          return;
+        }
+        sendJson(res, 200, result);
+      })
+      .catch((error) => sendJson(res, 400, { error: error.message }));
+    return true;
+  }
+
   if (req.method === 'GET' && pathname === '/api/archive') {
     const sessionId = String(url.searchParams.get('sessionId') || '');
     const session = sessionId ? store.getSession(sessionId) : null;
